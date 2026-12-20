@@ -76,6 +76,24 @@ class UpdateTest {
     }
 
     @Test
+    fun startupRevalidatesFreshReleasesAndForcesAFullCheckForOldOrMissingValidators() {
+        val versions = androidReleases("[${entry("0.0.2")}]").versions
+        val record = UpdateRecord(100, versions, "W/\"release-list\"")
+        assertEquals(record.etag, record.validator(101))
+        assertEquals(record, json.decodeFromString<UpdateRecord>(json.encodeToString(record)))
+        assertNull(record.validator(100 + CHECK_INTERVAL))
+        assertNull(record.validator(99))
+        assertNull(record.copy(releases = emptyList()).validator(110))
+        assertNull(record.copy(etag = "\n").validator(110))
+        val legacy =
+            json.decodeFromString<UpdateRecord>(
+                """{"checked_at":100,"releases":${json.encodeToString(versions)}}"""
+            )
+        assertEquals(versions, legacy.releases)
+        assertNull(legacy.validator(101))
+    }
+
+    @Test
     fun updateClientIsRestrictedToHttpsReleaseHosts() {
         assertTrue(
             acceptsUpdateUrl("https://release-assets.githubusercontent.com/download".toHttpUrl())

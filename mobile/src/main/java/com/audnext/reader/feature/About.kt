@@ -130,33 +130,32 @@ private fun LaunchUpdateRow(state: UpdateState, updater: AppUpdates) {
 }
 
 @Composable
-internal fun UpdateReminder(updater: AppUpdates, visible: Boolean, open: () -> Unit) {
+internal fun UpdateReminder(updater: AppUpdates, open: () -> Unit) {
     val state by updater.state.collectAsStateWithLifecycle()
     val release = state.available ?: return
     if (!state.prompt) return
-    if (visible) {
-        LaunchedEffect(release.version) { updater.dismiss(false) }
-        return
-    }
-    val later = { updater.dismiss(true) }
     AlertDialog(
-        onDismissRequest = later,
+        onDismissRequest = updater::dismiss,
         title = { Text("发现新版本 ${release.version}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Hint(
+                    if (state.ready) "安装包已下载 · ${sizeText(release.size)}"
+                    else "安装包 · ${sizeText(release.size)}",
+                    Modifier.padding(bottom = 10.dp),
+                )
                 if (release.notes.isNotBlank()) Text(release.notes, lineHeight = 22.sp)
-                Hint(sizeText(release.size), Modifier.padding(top = 10.dp))
             }
         },
         confirmButton = {
-            TextButton({
-                updater.dismiss(false)
+            Button({
+                if (state.ready) updater.dismiss() else updater.download()
                 open()
             }) {
-                Text("查看更新")
+                Text(if (state.ready) "前往安装" else "下载更新")
             }
         },
-        dismissButton = { TextButton(later) { Text("稍后") } },
+        dismissButton = { TextButton(updater::dismiss) { Text("稍后") } },
     )
 }
 
@@ -293,6 +292,16 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (releases.none { it.version == "0.0.3" })
+                        item {
+                            Section("0.0.3")
+                            Text(
+                                "· 新增 13 种音效，超重低音和清澈人声排在最前\n" +
+                                    "· 快节奏可与音效同时开启\n" +
+                                    "· 启动时发现新版可直接点「下载更新」，选择「稍后」下次启动仍会提醒",
+                                lineHeight = 24.sp,
+                            )
+                        }
                     if (releases.none { it.version == "0.0.2" })
                         item {
                             Section("0.0.2")
@@ -442,8 +451,6 @@ private fun UpdateCard(
             Text("新版本 ${release.version}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
             Hint(sizeText(release.size))
         }
-        if (release.notes.isNotBlank())
-            Text(release.notes, Modifier.padding(top = 9.dp), fontSize = 14.sp, lineHeight = 22.sp)
         Spacer(Modifier.height(10.dp))
         when {
             state.received != null -> {
@@ -485,6 +492,8 @@ private fun UpdateCard(
                 }
             }
         }
+        if (release.notes.isNotBlank())
+            Text(release.notes, Modifier.padding(top = 9.dp), fontSize = 14.sp, lineHeight = 22.sp)
         TextButton(website, Modifier.align(Alignment.End)) { Text("前往发布页") }
     }
 }
@@ -494,6 +503,11 @@ private fun HelpSheet(r: Reader?, close: () -> Unit) {
     val items = buildList {
         add("连接站点" to "输入 Audnext 站点地址或扫码，使用站点账号登录。")
         add("播放与跳转" to "轻点底栏封面，播放或暂停并展开播放器。长按或上滑只展开。双击播放器封面左右侧可快退或快进。")
+        add(
+            "音效" to
+                "在播放器「更多 → 音效」中切换试听，点「恢复原声」关闭。快节奏与「跳过静音」共用一个开关。" +
+                    "选择仅保存在本机当前账号下。支持单声道和双声道，其他声道布局保留原声。"
+        )
         add("播放通知" to "如果通知中心没有播放栏，请在「我的 → 通知设置」中允许 Audnext 发送通知。")
         add("收藏与书单" to "点爱心收藏，长按书封可加入书单或播放队列。")
         add("书签与字幕" to "长按封面添加书签，在「更多」选择本机字幕。")

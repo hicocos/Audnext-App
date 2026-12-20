@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.audnext.reader.BuildConfig
 import com.audnext.reader.core.json
+import com.audnext.reader.data.Connectivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -37,19 +38,25 @@ internal data class UpdateState(
 // All screens and the launch reminder observe one process-wide operation, independent of a reader
 // login.
 @Singleton
-class AppUpdates @Inject constructor(@param:ApplicationContext private val context: Context) {
+class AppUpdates
+@Inject
+constructor(
+    @param:ApplicationContext private val context: Context,
+    private val connectivity: Connectivity,
+) {
     private val store = context.updateStore
     private val autoKey = booleanPreferencesKey("startup")
     private val recordKey = stringPreferencesKey("releases")
-    private val laterKey = stringPreferencesKey("dismissed_version")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val source by lazy { UpdateSource() }
     private val mutable = MutableStateFlow(UpdateState())
     internal val state = mutable.asStateFlow()
     private var checking: Job? = null
     private var transfer: Job? = null
-    private var dismissed: String? = null
-    private var manual = false
+    private var cached: UpdateRecord? = null
+    private var foreground = false
+    private var startup: Job? = null
+    private var promptAllowed = false
     private var launchChoice: Boolean? = null
     private val root
         get() = File(context.cacheDir, "app-updates")
@@ -62,7 +69,6 @@ class AppUpdates @Inject constructor(@param:ApplicationContext private val conte
                 .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
                 .first()
         val auto = launchChoice ?: prefs[autoKey] ?: true
-        dismissed = prefs[laterKey]
         val record =
             prefs[recordKey]
                 ?.let { runCatching { json.decodeFromString<UpdateRecord>(it) }.getOrNull() }
@@ -88,38 +94,60 @@ class AppUpdates @Inject constructor(@param:ApplicationContext private val conte
                 ready = ready,
             )
         }
-        record
+        cached = record
     }
 
-    init {
-        scope.launch {
-            val record = loaded.await()
-            if (state.value.launchCheck && !manual) {
-                if (record?.fresh(System.currentTimeMillis()) == true) remind()
-                else refresh(automatic = true)
+    // A media service can keep the process alive across multiple visits to the activity.
+    fun onForeground() {
+        if (foreground) return
+        foreground = true
+        promptAllowed = true
+        startup = scope.launch {
+            loaded.await()
+            if (!state.value.launchCheck || !promptAllowed || state.value.downloadActive)
+                return@launch
+            if (connectivity.network.value == null) {
+                remindFromCache()
+                if (state.value.prompt) return@launch
+                connectivity.network.filterNotNull().first()
             }
+            if (state.value.launchCheck && promptAllowed) refresh(automatic = true)
         }
     }
 
+    fun onBackground() {
+        foreground = false
+        dismiss()
+    }
+
+    private fun remindFromCache() {
+        if (state.value.ready || cached?.fresh(System.currentTimeMillis()) == true) remind()
+    }
+
     private fun remind() {
-        val release = state.value.available ?: return
-        if (state.value.launchCheck && !manual && release.version != dismissed)
+        val current = state.value
+        if (
+            promptAllowed &&
+                current.launchCheck &&
+                current.available != null &&
+                !current.downloadActive
+        )
             mutable.update { it.copy(prompt = true) }
     }
 
     fun setAutomatic(enabled: Boolean) {
         launchChoice = enabled
-        mutable.update { it.copy(launchCheck = enabled, prompt = enabled && it.prompt) }
+        if (!enabled) dismiss()
+        mutable.update { it.copy(launchCheck = enabled) }
         scope.launch { save { it[autoKey] = enabled } }
     }
 
-    fun dismiss(later: Boolean) {
-        val version = state.value.available?.version
+    fun dismiss() {
+        // "Later" applies only to this visit. Old dismissed_version records are intentionally
+        // ignored.
+        promptAllowed = false
+        startup?.cancel()
         mutable.update { it.copy(prompt = false) }
-        if (later && version != null) {
-            dismissed = version
-            scope.launch { save { it[laterKey] = version } }
-        }
     }
 
     private suspend fun save(change: (MutablePreferences) -> Unit) {
@@ -131,7 +159,7 @@ class AppUpdates @Inject constructor(@param:ApplicationContext private val conte
     }
 
     fun check() {
-        manual = true
+        dismiss()
         scope.launch {
             loaded.await()
             refresh(automatic = false)
@@ -143,28 +171,35 @@ class AppUpdates @Inject constructor(@param:ApplicationContext private val conte
         checking = scope.launch {
             mutable.update { it.copy(checking = true, error = null) }
             try {
-                val releases = source.releases()
-                val now = System.currentTimeMillis()
-                val record = UpdateRecord(now, releases)
+                val record = source.releases(if (automatic) cached else null)
+                val changed = record != cached
+                cached = record
                 mutable.update { old ->
-                    val same = old.available == record.current()
+                    val same =
+                        old.available?.let { previous ->
+                            val latest = record.current()
+                            previous.version == latest?.version &&
+                                previous.sha256 == latest.sha256 &&
+                                previous.size == latest.size
+                        } == true
                     old.copy(
-                        catalog = releases,
-                        checkedAt = now,
+                        catalog = record.releases,
+                        checkedAt = record.checkedAt,
                         checking = false,
                         ready = same && old.ready,
                         downloadError = null,
                         prompt = false,
                     )
                 }
-                save { it[recordKey] = json.encodeToString(record) }
                 if (automatic) remind()
+                if (changed) save { it[recordKey] = json.encodeToString(record) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 mutable.update {
                     it.copy(checking = false, error = (e as? UpdateError)?.reason ?: "检查失败，请重试")
                 }
+                if (automatic) remindFromCache()
             }
         }
     }
@@ -172,6 +207,7 @@ class AppUpdates @Inject constructor(@param:ApplicationContext private val conte
     fun download() {
         val release = state.value.available ?: return
         if (transfer?.isActive == true || state.value.checking) return
+        dismiss()
         transfer = scope.launch {
             val file = target(release)
             var part: File? = null

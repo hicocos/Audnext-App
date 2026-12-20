@@ -727,7 +727,7 @@ internal fun PlayerControls(
         HorizontalDivider(color = colors.outlineVariant)
         Spacer(Modifier.height(7.dp))
     }
-    Row(
+    BoxWithConstraints(
         Modifier.fillMaxWidth()
             .liquid(GlassKind.Control, radius = 28.dp)
             .padding(
@@ -735,15 +735,29 @@ internal fun PlayerControls(
                 vertical = if (glass.enabled) 3.dp else 0.dp,
             )
     ) {
-        PlayerTool("目录", Icons.AutoMirrored.Outlined.QueueMusic, short = short) {
-            r.sheet = "chapters"
+        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val fitsEffects = maxWidth >= 288.dp * fontScale.coerceAtLeast(1f)
+        Row(Modifier.fillMaxWidth()) {
+            PlayerTool("目录", Icons.AutoMirrored.Outlined.QueueMusic, short = short) {
+                r.sheet = "chapters"
+            }
+            PlayerTool("倍速", value = speedText(state.speed), short = short) { r.sheet = "speed" }
+            PlayerTool("定时", Icons.Outlined.Bedtime, active = state.sleepLabel != null, short = short) {
+                r.sheet = "timer"
+            }
+            if (fitsEffects) {
+                PlayerTool(
+                    "音效",
+                    Icons.Outlined.Equalizer,
+                    active = r.prefs.soundEffect != SoundEffect.ORIGINAL || r.prefs.skipSilence,
+                    short = short,
+                ) {
+                    r.sheet = "effects"
+                }
+            }
+            PlayerTool("书签", Icons.Outlined.BookmarkBorder, short = short) { r.sheet = "marks" }
+            PlayerTool("更多", Icons.Rounded.MoreHoriz, short = short) { r.sheet = "more" }
         }
-        PlayerTool("倍速", value = speedText(state.speed), short = short) { r.sheet = "speed" }
-        PlayerTool("定时", Icons.Outlined.Bedtime, active = state.sleepLabel != null, short = short) {
-            r.sheet = "timer"
-        }
-        PlayerTool("书签", Icons.Outlined.BookmarkBorder, short = short) { r.sheet = "marks" }
-        PlayerTool("更多", Icons.Rounded.MoreHoriz, short = short) { r.sheet = "more" }
     }
 }
 

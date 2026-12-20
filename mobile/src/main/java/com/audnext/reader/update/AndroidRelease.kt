@@ -127,8 +127,17 @@ internal fun androidReleases(body: String): ReleasePage {
 }
 
 @Serializable
-internal data class UpdateRecord(val checkedAt: Long, val releases: List<AndroidRelease>) {
+internal data class UpdateRecord(
+    val checkedAt: Long,
+    val releases: List<AndroidRelease>,
+    val etag: String? = null,
+) {
     fun fresh(now: Long) = checkedAt > 0 && now - checkedAt in 0 until CHECK_INTERVAL
 
     fun current() = releases.firstOrNull()?.takeIf { it.valid() }
+
+    // An unchanged first page can reuse our catalog until the next full six-hour refresh.
+    fun validator(now: Long) = etag?.takeIf {
+        fresh(now) && current() != null && it.length in 1..256 && it.all { c -> c in ' '..'~' }
+    }
 }

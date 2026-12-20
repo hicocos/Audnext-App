@@ -29,6 +29,16 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) requestPlaybackNotifications()
     }
 
+    override fun onStart() {
+        super.onStart()
+        reader.appUpdates.onForeground()
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) reader.appUpdates.onBackground()
+        super.onStop()
+    }
+
     private fun requestPlaybackNotifications() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val permission = Manifest.permission.POST_NOTIFICATIONS

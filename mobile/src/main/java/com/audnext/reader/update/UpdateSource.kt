@@ -47,7 +47,8 @@ internal class UpdateSource {
     private suspend fun <T> get(
         url: String,
         timeout: Long,
-        read: (ResponseBody, () -> Boolean) -> T,
+        validator: String? = null,
+        read: (Response, () -> Boolean) -> T,
     ): T = suspendCancellableCoroutine { continuation ->
         val request =
             Request.Builder()
@@ -58,6 +59,10 @@ internal class UpdateSource {
                     if (url.startsWith(FEED)) "application/vnd.github+json"
                     else "application/octet-stream",
                 )
+                .apply {
+                    if (url.startsWith(FEED)) header("Cache-Control", "no-cache")
+                    if (validator != null) header("If-None-Match", validator)
+                }
                 .build()
         val call = http.newCall(request)
         call.timeout().timeout(timeout, TimeUnit.SECONDS)
@@ -72,10 +77,9 @@ internal class UpdateSource {
                     try {
                         val result = response.use {
                             if (it.code in setOf(429, 403)) throw UpdateError("请稍后再试")
-                            if (it.code != 200) throw UpdateError("暂时无法获取更新")
-                            read(it.body ?: throw IOException("Empty response")) {
-                                continuation.isActive
-                            }
+                            if (it.code != 200 && !(it.code == 304 && validator != null))
+                                throw UpdateError("暂时无法获取更新")
+                            read(it) { continuation.isActive }
                         }
                         if (continuation.isActive) continuation.resume(result)
                     } catch (e: Exception) {
@@ -86,29 +90,34 @@ internal class UpdateSource {
         )
     }
 
-    suspend fun releases(): List<AndroidRelease> {
+    suspend fun releases(cached: UpdateRecord? = null): UpdateRecord {
         val list = mutableListOf<AndroidRelease>()
+        var etag: String? = null
         for (page in 1..5) {
+            val validator = if (page == 1) cached?.validator(System.currentTimeMillis()) else null
             val result =
-                get("$FEED?per_page=$BATCH&page=$page", 18L) { body, _ ->
+                get("$FEED?per_page=$BATCH&page=$page", 18L, validator) { response, _ ->
+                    if (response.code == 304) return@get null
+                    if (page == 1) etag = response.header("ETag")
+                    val body = response.body ?: throw IOException("Empty response")
                     val source = body.source()
                     if (body.contentLength() > MAX_FEED_SIZE || source.request(MAX_FEED_SIZE + 1))
                         throw UpdateError("更新信息过大")
                     androidReleases(source.readUtf8())
-                }
+                } ?: return requireNotNull(cached)
             list.addAll(result.versions)
             if (result.count < BATCH || list.size >= 12) break
         }
         if (list.isEmpty()) throw UpdateError("未获取到安卓版本")
-        return list
-            .distinctBy { it.version }
-            .sortedByDescending { Version.parse(it.version) }
-            .take(12)
+        val releases =
+            list.distinctBy { it.version }.sortedByDescending { Version.parse(it.version) }.take(12)
+        return UpdateRecord(System.currentTimeMillis(), releases, etag)
     }
 
     suspend fun download(release: AndroidRelease, file: File, progress: (Long) -> Unit) {
         require(release.valid())
-        get(release.download, 600L) { body, active ->
+        get(release.download, 600L) { response, active ->
+            val body = response.body ?: throw IOException("Empty response")
             if (body.contentLength() >= 0 && body.contentLength() != release.size)
                 throw UpdateError("安装包大小不符")
             savePackage(body.byteStream(), file, release) { bytes ->

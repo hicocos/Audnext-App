@@ -119,12 +119,10 @@ fun Audnext(vm: ReaderModel) {
                     bedtime,
                 ) {
                     if (ready && material != null) {
-                        UpdateReminder(
-                            vm.appUpdates,
-                            visible = guestAbout || currentRoute == "about",
-                        ) {
+                        UpdateReminder(vm.appUpdates) {
                             if (account == null) guestAbout = true
-                            else nav.navigate("about") { launchSingleTop = true }
+                            else if (currentRoute != "about")
+                                nav.navigate("about") { launchSingleTop = true }
                         }
                     }
                     LaunchedEffect(account) { if (account != null) guestAbout = false }

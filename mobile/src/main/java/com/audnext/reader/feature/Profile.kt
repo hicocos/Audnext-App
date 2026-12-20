@@ -289,6 +289,7 @@ fun PreferenceScreen(startSection: Int = 0) {
                             RowItem(Icons.Outlined.Speed, "默认播放倍速", value = speedText(pref.speed)) {
                                 speed = true
                             }
+                            SoundEffectSetting { r.sheet = "effects" }
                             Hint("快进与后退", Modifier.padding(9.dp))
                             ChipLine(jumps.map { "$it 秒" }, jumps.indexOf(pref.jumpSeconds)) { i ->
                                 r.preferences { it.copy(jumpSeconds = jumps[i]) }

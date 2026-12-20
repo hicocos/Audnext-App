@@ -105,8 +105,9 @@ constructor(
     private var timerFinishChapter = false
     private var pausedSince = 0L
     private var rewindOnResume = false
+    private val renderers = SoundRenderersFactory(context)
     val player: ExoPlayer =
-        ExoPlayer.Builder(context)
+        ExoPlayer.Builder(context, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -137,8 +138,7 @@ constructor(
                             prefs.unmeteredStreams != preferences.unmeteredStreams
                         preferences = prefs
                         if (changedNetworkRule) respectNetworkPreference()
-                        if (player.skipSilenceEnabled != prefs.skipSilence)
-                            player.skipSilenceEnabled = prefs.skipSilence
+                        applyAudioPreferences()
                         active?.let {
                             val target = prefs.speedFor(it.book.itemId)
                             if (player.playbackParameters.speed != target) applySpeed(target)
@@ -174,6 +174,12 @@ constructor(
 
     private val meteredBlocked: Boolean
         get() = preferences.unmeteredStreams && connectivity.metered.value
+
+    private fun applyAudioPreferences() {
+        renderers.effect = preferences.soundEffect
+        if (player.skipSilenceEnabled != preferences.skipSilence)
+            player.skipSilenceEnabled = preferences.skipSilence
+    }
 
     /**
      * Applies equally to the UI, a queue, a headset, Android Auto and widget playback. A cost
@@ -393,7 +399,7 @@ constructor(
             currentCoroutineContext().ensureActive()
             check(accounts.current.value === connection) { "账号已切换" }
             preferences = settings.forUser(connection.id).first()
-            player.skipSilenceEnabled = preferences.skipSilence
+            applyAudioPreferences()
             player.volume = 1f
             val order = preferences.activeOrder?.takeIf { it.bookId == request.item }
             if (request.collection == null && order != null) {

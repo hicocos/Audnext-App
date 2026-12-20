@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.audnext.reader.core.json
+import com.audnext.reader.domain.SoundEffect
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
@@ -71,7 +72,11 @@ data class Preferences(
     val showTimeLeft: Boolean = true,
     val useCoverGestures: Boolean = true,
     val skipSilence: Boolean = false,
+    val soundEffectKey: String = SoundEffect.ORIGINAL.key,
 ) {
+    val soundEffect: SoundEffect
+        get() = SoundEffect.from(soundEffectKey)
+
     fun speedFor(item: String) = (titleSpeeds[item] ?: speed).coerceIn(.5f, 3f)
 
     fun speedChange(item: String?, value: Float): Preferences =

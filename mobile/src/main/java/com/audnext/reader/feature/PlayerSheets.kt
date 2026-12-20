@@ -27,10 +27,14 @@ import kotlinx.coroutines.*
 @Composable
 fun PlayerSheets() {
     val r = reader
+    val close = { r.sheet = null }
+    if (r.sheet == "effects") {
+        SoundEffectsSheet(close)
+        return
+    }
     val state by r.controls.state.collectAsStateWithLifecycle()
     if (state.owner != r.id) return
     val book = state.book ?: return
-    val close = { r.sheet = null }
     when (r.sheet) {
         "queue" -> QueueSheet(state, close)
         "chapters" -> Sheet("目录", close) { ChapterDirectory(book, state.positionMs, true) }
@@ -81,6 +85,7 @@ fun PlayerSheets() {
                 }
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     RowItem(Icons.Outlined.AutoStories, "书籍详情", book.title) { r.book(book.itemId) }
+                    SoundEffectSetting { r.sheet = "effects" }
                     RowItem(Icons.AutoMirrored.Outlined.PlaylistAdd, "加入书单") {
                         close()
                         r.addToList = book
