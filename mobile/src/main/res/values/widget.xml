@@ -1,0 +1,12 @@
+<resources>
+    <string name="widget_name">Audnext 续听</string>
+    <string name="widget_summary">在桌面继续收听、暂停或前后跳转。</string>
+    <string name="widget_open">打开 Audnext 继续收听</string>
+    <string name="widget_play">播放</string>
+    <string name="widget_pause">暂停</string>
+    <string name="widget_back">后退</string>
+    <string name="widget_forward">快进</string>
+    <string name="shortcut_resume">继续收听</string>
+    <string name="shortcut_find">找书</string>
+    <string name="widget_mark">在当前位置加书签</string>
+</resources>

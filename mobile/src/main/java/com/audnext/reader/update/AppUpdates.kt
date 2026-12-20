@@ -1,0 +1,240 @@
+package com.audnext.reader.update
+
+import android.content.Context
+import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.preferencesDataStore
+import com.audnext.reader.BuildConfig
+import com.audnext.reader.core.json
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.serialization.encodeToString
+
+private val Context.updateStore by preferencesDataStore(name = "android_updates")
+
+internal data class UpdateState(
+    val launchCheck: Boolean = true,
+    val checkedAt: Long = 0,
+    val checking: Boolean = false,
+    val error: String? = null,
+    val catalog: List<AndroidRelease> = emptyList(),
+    val received: Long? = null,
+    val ready: Boolean = false,
+    val downloadError: String? = null,
+    val prompt: Boolean = false,
+) {
+    val available
+        get() = catalog.firstOrNull()?.takeIf { it.newerThan(BuildConfig.VERSION_NAME) }
+
+    val downloadActive
+        get() = received != null
+}
+
+// All screens and the launch reminder observe one process-wide operation, independent of a reader
+// login.
+@Singleton
+class AppUpdates @Inject constructor(@param:ApplicationContext private val context: Context) {
+    private val store = context.updateStore
+    private val autoKey = booleanPreferencesKey("startup")
+    private val recordKey = stringPreferencesKey("releases")
+    private val laterKey = stringPreferencesKey("dismissed_version")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val source by lazy { UpdateSource() }
+    private val mutable = MutableStateFlow(UpdateState())
+    internal val state = mutable.asStateFlow()
+    private var checking: Job? = null
+    private var transfer: Job? = null
+    private var dismissed: String? = null
+    private var manual = false
+    private var launchChoice: Boolean? = null
+    private val root
+        get() = File(context.cacheDir, "app-updates")
+
+    private fun target(release: AndroidRelease) = File(File(root, "ready"), release.filename)
+
+    private val loaded = scope.async {
+        val prefs =
+            store.data
+                .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+                .first()
+        val auto = launchChoice ?: prefs[autoKey] ?: true
+        dismissed = prefs[laterKey]
+        val record =
+            prefs[recordKey]
+                ?.let { runCatching { json.decodeFromString<UpdateRecord>(it) }.getOrNull() }
+                ?.takeIf { it.current() != null && it.releases.all(AndroidRelease::valid) }
+        val next = record?.current()?.takeIf { it.newerThan(BuildConfig.VERSION_NAME) }
+        val ready =
+            withContext(Dispatchers.IO) {
+                root
+                    .listFiles()
+                    ?.filter { it.isFile && it.name.startsWith("partial-") }
+                    ?.forEach { it.delete() }
+                File(root, "ready")
+                    .listFiles()
+                    ?.filter { it.name != next?.filename }
+                    ?.forEach { it.delete() }
+                next != null && target(next).isFile && target(next).length() == next.size
+            }
+        mutable.update {
+            it.copy(
+                launchCheck = launchChoice ?: auto,
+                checkedAt = record?.checkedAt ?: 0,
+                catalog = record?.releases.orEmpty(),
+                ready = ready,
+            )
+        }
+        record
+    }
+
+    init {
+        scope.launch {
+            val record = loaded.await()
+            if (state.value.launchCheck && !manual) {
+                if (record?.fresh(System.currentTimeMillis()) == true) remind()
+                else refresh(automatic = true)
+            }
+        }
+    }
+
+    private fun remind() {
+        val release = state.value.available ?: return
+        if (state.value.launchCheck && !manual && release.version != dismissed)
+            mutable.update { it.copy(prompt = true) }
+    }
+
+    fun setAutomatic(enabled: Boolean) {
+        launchChoice = enabled
+        mutable.update { it.copy(launchCheck = enabled, prompt = enabled && it.prompt) }
+        scope.launch { save { it[autoKey] = enabled } }
+    }
+
+    fun dismiss(later: Boolean) {
+        val version = state.value.available?.version
+        mutable.update { it.copy(prompt = false) }
+        if (later && version != null) {
+            dismissed = version
+            scope.launch { save { it[laterKey] = version } }
+        }
+    }
+
+    private suspend fun save(change: (MutablePreferences) -> Unit) {
+        try {
+            store.edit { change(it) }
+        } catch (_: IOException) {
+            mutable.update { it.copy(error = "无法保存更新设置") }
+        }
+    }
+
+    fun check() {
+        manual = true
+        scope.launch {
+            loaded.await()
+            refresh(automatic = false)
+        }
+    }
+
+    private fun refresh(automatic: Boolean) {
+        if (checking?.isActive == true || transfer?.isActive == true) return
+        checking = scope.launch {
+            mutable.update { it.copy(checking = true, error = null) }
+            try {
+                val releases = source.releases()
+                val now = System.currentTimeMillis()
+                val record = UpdateRecord(now, releases)
+                mutable.update { old ->
+                    val same = old.available == record.current()
+                    old.copy(
+                        catalog = releases,
+                        checkedAt = now,
+                        checking = false,
+                        ready = same && old.ready,
+                        downloadError = null,
+                        prompt = false,
+                    )
+                }
+                save { it[recordKey] = json.encodeToString(record) }
+                if (automatic) remind()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                mutable.update {
+                    it.copy(checking = false, error = (e as? UpdateError)?.reason ?: "检查失败，请重试")
+                }
+            }
+        }
+    }
+
+    fun download() {
+        val release = state.value.available ?: return
+        if (transfer?.isActive == true || state.value.checking) return
+        transfer = scope.launch {
+            val file = target(release)
+            var part: File? = null
+            val job = currentCoroutineContext().job
+            mutable.update {
+                it.copy(received = 0, ready = false, downloadError = null, prompt = false)
+            }
+            try {
+                part =
+                    withContext(Dispatchers.IO) {
+                        file.parentFile?.mkdirs()
+                        if (root.usableSpace < release.size + 4L * 1024 * 1024)
+                            throw UpdateError("可用空间不足")
+                        File.createTempFile("partial-", ".apk", root)
+                    }
+                val tmp = part
+                source.download(release, tmp) { bytes ->
+                    if (job.isActive)
+                        mutable.update {
+                            if (it.received == null) it else it.copy(received = bytes)
+                        }
+                }
+                withContext(Dispatchers.IO) {
+                    validatePackage(context, tmp, release)
+                    ensureActive()
+                    if (!tmp.renameTo(file)) throw UpdateError("无法保存安装包")
+                }
+                mutable.update { it.copy(received = null, ready = true) }
+            } catch (e: CancellationException) {
+                mutable.update { it.copy(received = null) }
+                throw e
+            } catch (e: Exception) {
+                mutable.update {
+                    it.copy(
+                        received = null,
+                        downloadError = (e as? UpdateError)?.reason ?: "下载失败，请重试",
+                    )
+                }
+            } finally {
+                part?.delete()
+            }
+        }
+    }
+
+    fun cancel() {
+        transfer?.cancel()
+    }
+
+    internal suspend fun installFile(): File? {
+        val release = state.value.available ?: return null
+        if (!state.value.ready) return null
+        val file = target(release)
+        return try {
+            withContext(Dispatchers.IO) { validatePackage(context, file, release) }
+            file.takeIf { state.value.available == release }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            file.delete()
+            mutable.update {
+                it.copy(ready = false, downloadError = (e as? UpdateError)?.reason ?: "请重新下载")
+            }
+            null
+        }
+    }
+}

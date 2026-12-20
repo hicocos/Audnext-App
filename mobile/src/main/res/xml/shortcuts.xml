@@ -1,0 +1,12 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="resume" android:enabled="true"
+        android:icon="@drawable/shortcut_resume" android:shortcutShortLabel="@string/shortcut_resume">
+        <intent android:action="com.audnext.reader.PLAYER"
+            android:targetPackage="com.audnext.reader" android:targetClass="com.audnext.reader.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="find" android:enabled="true"
+        android:icon="@drawable/shortcut_find" android:shortcutShortLabel="@string/shortcut_find">
+        <intent android:action="com.audnext.reader.FIND"
+            android:targetPackage="com.audnext.reader" android:targetClass="com.audnext.reader.MainActivity" />
+    </shortcut>
+</shortcuts>

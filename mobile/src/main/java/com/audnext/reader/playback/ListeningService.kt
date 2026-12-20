@@ -1,0 +1,280 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.audnext.reader.playback
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Bundle
+import android.os.Process
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.audnext.reader.MainActivity
+import com.audnext.reader.data.Accounts
+import com.audnext.reader.data.ReaderDao
+import com.audnext.reader.data.ReadingLists
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.*
+import kotlinx.coroutines.guava.future
+
+@AndroidEntryPoint
+class ListeningService : MediaLibraryService() {
+    @Inject lateinit var engine: PlayerEngine
+    @Inject lateinit var accounts: Accounts
+    @Inject lateinit var dao: ReaderDao
+    @Inject lateinit var lists: ReadingLists
+    private lateinit var mediaSession: MediaLibrarySession
+    private lateinit var callback: Callback
+    private val lifecycle = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var resuming: Job? = null
+    private val bookmark = SessionCommand(ACTION_BOOKMARK, Bundle.EMPTY)
+
+    override fun onCreate() {
+        super.onCreate()
+        val intent = Intent(this, MainActivity::class.java).setAction(ACTION_OPEN_PLAYER)
+        val launch =
+            PendingIntent.getActivity(
+                this,
+                9,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        callback = Callback()
+        val markButton =
+            CommandButton.Builder(CommandButton.ICON_BOOKMARK_UNFILLED)
+                .setDisplayName("添加书签")
+                .setSessionCommand(bookmark)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build()
+        mediaSession =
+            MediaLibrarySession.Builder(this, BookControls(engine), callback)
+                .setSessionActivity(launch)
+                .setMediaButtonPreferences(listOf(markButton))
+                .build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = mediaSession
+
+    /**
+     * A headset can wake a cold process. The gateway may take longer to open an audiobook than Android allows for
+     * posting a foreground notification. Media3 takes over the same notification ID once the real audio source is
+     * ready.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON && engine.player.mediaItemCount == 0) {
+            val channel = DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel(channel, "有声书播放", NotificationManager.IMPORTANCE_LOW))
+            val launch =
+                PendingIntent.getActivity(
+                    this,
+                    9,
+                    Intent(this, MainActivity::class.java).setAction(ACTION_OPEN_PLAYER),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            val preparing =
+                NotificationCompat.Builder(this, channel)
+                    .setSmallIcon(com.audnext.reader.R.drawable.widget_play)
+                    .setContentTitle("Audnext")
+                    .setContentText("正在准备续听…")
+                    .setOnlyAlertOnce(true)
+                    .setContentIntent(launch)
+                    .setOngoing(true)
+                    .build()
+            try {
+                ServiceCompat.startForeground(
+                    this,
+                    DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID,
+                    preparing,
+                    if (android.os.Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    else 0,
+                )
+            } catch (_: IllegalStateException) {
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            resuming?.cancel()
+            resuming = lifecycle.launch {
+                delay(30_000L)
+                if (!isPlaybackOngoing) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf(startId)
+                }
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        if (startInForegroundRequired) {
+            resuming?.cancel()
+            resuming = null
+        }
+        super.onUpdateNotification(session, startInForegroundRequired)
+    }
+
+    private inner class Callback : CarCatalog(accounts, dao, lists) {
+        private fun canBookmark(session: MediaSession, controller: MediaSession.ControllerInfo): Boolean =
+            controller.uid == Process.myUid() ||
+                controller.isTrusted &&
+                    (session.isMediaNotificationController(controller) ||
+                        session.isAutoCompanionController(controller) ||
+                        session.isAutomotiveController(controller))
+
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val own = controller.uid == Process.myUid()
+            if (!own && !controller.isTrusted) return MediaSession.ConnectionResult.reject()
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+            if (own) sessionCommands.add(SessionCommand(ACTION_COMMAND, Bundle.EMPTY))
+            if (canBookmark(session, controller)) sessionCommands.add(bookmark)
+            val commands =
+                MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                    .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                    .remove(Player.COMMAND_SET_SHUFFLE_MODE)
+                    .remove(Player.COMMAND_SET_REPEAT_MODE)
+                    .build()
+            return MediaSession.ConnectionResult.accept(sessionCommands.build(), commands)
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand == bookmark && canBookmark(session, controller)) {
+                if (
+                    controller.uid == Process.myUid() &&
+                        args.containsKey("owner") &&
+                        args.getString("owner") != accounts.current.value?.id
+                )
+                    return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
+                return lifecycle.future {
+                    val ok = engine.saveCurrentBookmark()
+                    SessionResult(if (ok) SessionResult.RESULT_SUCCESS else SessionError.ERROR_INVALID_STATE)
+                }
+            }
+            if (controller.uid != Process.myUid() || customCommand.customAction != ACTION_COMMAND) {
+                return super.onCustomCommand(session, controller, customCommand, args)
+            }
+            val owner = args.getString("owner")
+            if (owner == null || owner != accounts.current.value?.id)
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
+            engine.command(args)
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+    }
+
+    override fun onDestroy() {
+        lifecycle.cancel()
+        callback.release()
+        mediaSession.release()
+        engine.release()
+        super.onDestroy()
+    }
+}
+
+/** Locked-screen controls use the same chapter and seek semantics as the full player. */
+private class BookControls(private val engine: PlayerEngine) : ForwardingPlayer(engine.player) {
+    private var pending: Pair<String, Long?>? = null
+
+    private fun select(items: List<MediaItem>, index: Int, position: Long) {
+        val item = items.getOrNull(index.coerceAtLeast(0)) ?: return
+        pending = item.mediaId to position.takeIf { it > 0 }
+    }
+
+    override fun setMediaItem(mediaItem: MediaItem) = select(listOf(mediaItem), 0, 0)
+
+    override fun setMediaItem(mediaItem: MediaItem, resetPosition: Boolean) = setMediaItem(mediaItem)
+
+    override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) =
+        select(listOf(mediaItem), 0, startPositionMs)
+
+    override fun setMediaItems(mediaItems: List<MediaItem>) = select(mediaItems, 0, 0)
+
+    override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) = setMediaItems(mediaItems)
+
+    override fun setMediaItems(mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long) =
+        select(mediaItems, startIndex, startPositionMs)
+
+    override fun prepare() {
+        if (pending == null && engine.player.mediaItemCount > 0) super.prepare()
+    }
+
+    override fun play() {
+        val next = pending
+        pending = null
+        if (next == null) engine.play()
+        else {
+            val target = next.first.substringAfter('|', "")
+            if (target.isNotBlank())
+                engine.playById(
+                    next.first.substringBefore('|'),
+                    target.substringAfterLast('/'),
+                    next.second,
+                    target.substringBeforeLast('/', "").ifBlank { null },
+                )
+        }
+    }
+
+    override fun pause() = engine.pause()
+
+    override fun stop() {
+        pending = null
+        engine.stop()
+    }
+
+    override fun setPlayWhenReady(playWhenReady: Boolean) = if (playWhenReady) play() else pause()
+
+    override fun seekTo(positionMs: Long) = engine.seekResource(positionMs)
+
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) = engine.seekResource(positionMs)
+
+    override fun getSeekBackIncrement() = engine.jumpSeconds * 1000L
+
+    override fun getSeekForwardIncrement() = engine.jumpSeconds * 1000L
+
+    override fun seekForward() = engine.jump(engine.jumpSeconds)
+
+    override fun seekBack() = engine.jump(-engine.jumpSeconds)
+
+    override fun seekToPrevious() = engine.chapter(false)
+
+    override fun seekToPreviousMediaItem() = engine.chapter(false)
+
+    override fun seekToNext() = engine.chapter(true)
+
+    override fun seekToNextMediaItem() = engine.chapter(true)
+
+    override fun setPlaybackSpeed(speed: Float) = engine.setSpeed(speed)
+
+    override fun getAvailableCommands(): Player.Commands =
+        super.getAvailableCommands()
+            .buildUpon()
+            .add(Player.COMMAND_SEEK_TO_NEXT)
+            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            .build()
+
+    override fun isCommandAvailable(command: Int): Boolean = availableCommands.contains(command)
+}

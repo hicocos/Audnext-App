@@ -1,0 +1,240 @@
+package com.audnext.reader.domain
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Page<T>(
+    val items: List<T>,
+    val nextCursor: String? = null,
+    val totalPages: Int? = null,
+)
+
+@Serializable
+data class Site(
+    val name: String,
+    val setupRequired: Boolean = false,
+    val webPlayback: Boolean? = null,
+    val webDownload: Boolean? = null,
+    val maintenance: Boolean = false,
+    val announcement: String = "",
+    val help: String = "",
+    val contact: String = "",
+    val registration: String = "closed",
+    val registrationEmailRequired: Boolean = false,
+    val telegramBot: String? = null,
+    val geetest: CaptchaRules? = null,
+)
+
+@Serializable
+data class CaptchaRules(
+    val language: String = "auto",
+    val timeoutMs: Int = 10000,
+    val hideSuccess: Boolean = false,
+    val outsideClose: Boolean = true,
+    val scenes: Map<String, CaptchaScene> = emptyMap(),
+)
+
+@Serializable
+data class CaptchaScene(val captchaId: String, val mode: String = "smart", val after: Int = 0)
+
+@Serializable
+data class Device(
+    val deviceId: String,
+    val name: String = "",
+    val createdAt: String = "",
+    val revokedAt: String? = null,
+)
+
+@Serializable
+data class Account(
+    val username: String,
+    val limits: Limits,
+    val avatarId: String? = null,
+    val preferences: Appearance = Appearance(),
+)
+
+@Serializable data class Appearance(val theme: String = "system", val fontSize: Int = 100)
+
+@Serializable
+data class AvatarPermit(val uploadToken: String? = null) {
+    override fun toString() = "AvatarPermit(…)"
+}
+
+@Serializable data class AvatarResult(val avatarId: String)
+
+@Serializable
+data class Limits(
+    val deviceLimit: Int = 1,
+    val playbackLimit: Int = 1,
+    val downloadLimit: Int = 1,
+    val syncBatch: Int = 1,
+)
+
+@Serializable
+data class Library(val libraryId: String, val name: String, val availability: String = "")
+
+@Serializable
+data class LibraryHome(
+    val counts: Counts,
+    val recentlyAdded: List<Book>,
+    val continueSeries: List<Book>,
+)
+
+@Serializable
+data class Counts(val readableItems: Int, val inProgressItems: Int, val completedItems: Int)
+
+@Serializable data class Cover(val url: String)
+
+@Serializable data class Permissions(val play: Boolean = false, val download: Boolean = false)
+
+@Serializable
+data class Card(
+    val authors: List<String> = emptyList(),
+    val narrators: List<String> = emptyList(),
+    val hasAudio: Boolean = true,
+    val favorite: Boolean = false,
+    val completed: Boolean = false,
+    val seriesVolume: Int? = null,
+    val completionRevision: Long? = null,
+    val progressMs: Long? = null,
+)
+
+@Serializable
+data class Person(
+    val id: String,
+    val name: String,
+    val volume: Int? = null,
+    val sequence: String? = null,
+)
+
+@Serializable
+data class EntityRow(
+    val entityId: String,
+    val name: String,
+    val itemCount: Int,
+    val avatar: Avatar? = null,
+)
+
+@Serializable data class Avatar(val avatarId: String, val url: String? = null)
+
+/** The catalog, home and detail endpoints return progressively richer representations of a book. */
+@Serializable
+data class Book(
+    val itemId: String,
+    val title: String,
+    val libraryId: String = "",
+    val mediaVersionId: String? = null,
+    val durationMs: Long? = null,
+    val availability: String = "available",
+    val statusReason: String = "",
+    val cover: Cover? = null,
+    val card: Card? = null,
+    val favorite: Boolean = false,
+    val timeline: Timeline? = null,
+    val permissions: Permissions? = null,
+    val authors: List<Person> = emptyList(),
+    val narrators: List<Person> = emptyList(),
+    val series: List<Person> = emptyList(),
+    val aliases: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val description: String? = null,
+    val seriesName: String? = null,
+    @kotlinx.serialization.Transient val playbackProblem: String? = null,
+    val seriesVolume: Int? = null,
+) {
+    val authorLine: String
+        get() = (card?.authors ?: authors.map { it.name }).joinToString("、")
+
+    val narratorLine: String
+        get() = (card?.narrators ?: narrators.map { it.name }).joinToString("、")
+
+    val isFavorite: Boolean
+        get() = card?.favorite ?: favorite
+
+    val canListen: Boolean
+        get() = availability == "available" && card?.hasAudio != false
+
+    val statusText: String
+        get() =
+            when {
+                availability == "processing" -> "音频处理中"
+                statusReason == "root_offline" -> "书库暂时离线"
+                statusReason == "missing" -> "源文件缺失"
+                statusReason == "hidden" -> "书籍已隐藏"
+                !canListen -> "音频暂不可用"
+                playbackProblem != null -> playbackProblem
+                permissions?.play == false -> "当前账号没有这本书的播放权限"
+                else -> ""
+            }
+}
+
+@Serializable
+data class Preview(
+    val durationMs: Long? = null,
+    val coverUrl: String? = null,
+    val hasAudio: Boolean = true,
+)
+
+@Serializable
+data class Entry(
+    val itemId: String,
+    val title: String,
+    val preview: Preview? = null,
+    val position: Position? = null,
+    val revision: Long = 0,
+) {
+    fun book() =
+        Book(
+            itemId,
+            title,
+            mediaVersionId = position?.mediaVersionId,
+            durationMs = preview?.durationMs,
+            cover = preview?.coverUrl?.let(::Cover),
+            card = Card(hasAudio = preview?.hasAudio != false, progressMs = position?.bookMs),
+        )
+}
+
+@Serializable data class ShelfEntry(val item: Book, val addedAt: String)
+
+@Serializable
+data class BookList(
+    val collectionId: String,
+    val revision: Long,
+    val name: String? = null,
+    val items: List<Entry> = emptyList(),
+    val itemCount: Int? = null,
+    val containsItem: Boolean? = null,
+) {
+    val label: String
+        get() = name ?: "播放队列"
+}
+
+@Serializable
+data class ListUpdate(
+    val expectedRevision: Long,
+    val itemIds: List<String>,
+    val name: String? = null,
+    val baseItemIds: List<String>? = null,
+)
+
+@Serializable
+data class Bookmark(
+    val bookmarkId: String,
+    val revision: Long,
+    val position: Position,
+    val note: String,
+)
+
+@Serializable
+data class MarkRequest(
+    val note: String,
+    val position: Position? = null,
+    val expectedRevision: Long? = null,
+)
+
+@Serializable data class Completion(val completed: Boolean, val revision: Long)
+
+@Serializable data class CompleteRequest(val completed: Boolean, val expectedRevision: Long)
+
+@Serializable
+data class Progress(val revision: Long, val position: Position? = null, val itemId: String = "")

@@ -1,0 +1,659 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.audnext.reader.feature
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.data.*
+import com.audnext.reader.domain.*
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
+import kotlinx.coroutines.*
+
+@Composable
+fun Action(
+    icon: ImageVector,
+    label: String,
+    tint: Color = colors.onSurface,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick, enabled = enabled) {
+        Icon(icon, label, tint = if (enabled) tint else muted.copy(alpha = .45f))
+    }
+}
+
+@Composable
+fun Header(
+    name: String,
+    back: Boolean = true,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val r = reader
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(start = if (back) 4.dp else indent, end = 6.dp)
+            .heightIn(min = 60.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (back) Action(Icons.AutoMirrored.Outlined.ArrowBack, "返回") { r.back() }
+        Text(
+            name,
+            Modifier.weight(1f),
+            fontSize = if (back) 18.sp else 25.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        actions()
+    }
+}
+
+@Composable
+fun Section(title: String, label: String? = null, onClick: () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+            fontWeight = FontWeight.Bold,
+        )
+        if (label != null)
+            TextButton(onClick, contentPadding = PaddingValues(horizontal = 2.dp)) {
+                Text(label, fontSize = 13.sp, color = muted)
+                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = muted)
+            }
+    }
+}
+
+@Composable
+fun Hint(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = muted,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    Text(
+        text,
+        modifier,
+        color,
+        fontSize = 13.sp,
+        lineHeight = 20.sp,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+fun StatusPanel(
+    title: String,
+    message: String? = null,
+    icon: ImageVector = Icons.Outlined.Headphones,
+    action: String? = null,
+    onClick: () -> Unit = {},
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Icon(
+            icon,
+            null,
+            Modifier.size(46.dp).background(colors.secondaryContainer, CircleShape).padding(11.dp),
+            tint = colors.primary,
+        )
+        Text(
+            title,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        message?.let {
+            Text(
+                it,
+                fontSize = 13.sp,
+                color = muted,
+                textAlign = TextAlign.Center,
+                lineHeight = 21.sp,
+            )
+        }
+        if (action != null) FilledTonalButton(onClick) { Text(action) }
+    }
+}
+
+@Composable
+fun Pending(text: String = "加载中") {
+    Row(
+        Modifier.padding(26.dp).fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(12.dp))
+        Hint(text)
+    }
+}
+
+@Composable
+fun <T> Load<T>.Content(content: @Composable (T) -> Unit) {
+    val data = value
+    when {
+        data != null -> {
+            if (error != null && !busy)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Hint(error.orEmpty(), Modifier.weight(1f), color = colors.error)
+                    TextButton(::reload) { Text("重试") }
+                }
+            content(data)
+        }
+        error != null -> StatusPanel("暂时无法加载", error, Icons.Outlined.CloudOff, "重新加载", ::reload)
+        busy -> Pending()
+    }
+}
+
+@Composable
+fun <T> Pager<T>.Tail(title: String = "暂无内容", detail: String? = null) {
+    when {
+        busy && (!initialized || cursor != null) -> Pending()
+        error != null && !busy -> StatusPanel("加载未完成", error, Icons.Outlined.CloudOff, "重试", ::more)
+        cursor != null -> LaunchedEffect(cursor) { more() }
+        items.isEmpty() -> StatusPanel(title, detail)
+    }
+}
+
+@Composable
+fun RowItem(
+    icon: ImageVector,
+    label: String,
+    subtitle: String? = null,
+    value: String? = null,
+    colored: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        Icon(
+            icon,
+            null,
+            tint = if (colored) colors.error else colors.primary,
+            modifier = Modifier.size(23.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                color = if (colored) colors.error else colors.onSurface,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            subtitle?.let { Hint(it, maxLines = 3) }
+        }
+        if (!value.isNullOrBlank()) Hint(value, Modifier.widthIn(max = 135.dp), maxLines = 2)
+        Icon(Icons.Outlined.ChevronRight, null, tint = muted, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+fun SwitchRow(label: String, value: Boolean, subtitle: String? = null, changed: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(round)
+            .toggleable(value, role = Role.Switch, onValueChange = changed)
+            .heightIn(min = 58.dp)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (subtitle != null) Hint(subtitle)
+        }
+        if (glass.enabled) LiquidSwitch(value) else Switch(checked = value, onCheckedChange = null)
+    }
+}
+
+@Composable
+fun Paper(
+    modifier: Modifier = Modifier,
+    color: Color = colors.surfaceContainerLowest,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val finish =
+        if (glass.enabled)
+            Modifier.liquid(
+                GlassKind.Panel,
+                22.dp,
+                tint = if (color == colors.surfaceContainerLowest) Color.Unspecified else color,
+            )
+        else Modifier.clip(round).background(color)
+    Column(modifier.fillMaxWidth().then(finish).padding(13.dp), content = content)
+}
+
+@Composable
+fun Chip(text: String, active: Boolean, click: () -> Unit) {
+    Surface(
+        onClick = click,
+        color = if (active) colors.primary else colors.surfaceContainer,
+        shape = CircleShape,
+        contentColor = if (active) colors.onPrimary else colors.onSurfaceVariant,
+    ) {
+        Text(
+            text,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+        )
+    }
+}
+
+@Composable
+fun ChipLine(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    if (glass.enabled && labels.size in 2..4 && labels.all { it.length <= 4 }) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cell = maxWidth / labels.size
+            val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            if (cell >= (14.dp * labels.maxOf { it.length } * scale + 18.dp))
+                SegmentedGlass(labels, selected, onSelect)
+            else ScrollingChips(labels, selected, onSelect)
+        }
+    } else ScrollingChips(labels, selected, onSelect)
+}
+
+@Composable
+private fun ScrollingChips(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        labels.forEachIndexed { i, label -> Chip(label, selected == i) { onSelect(i) } }
+    }
+}
+
+@Composable
+fun ProgressLine(at: Long, total: Long?, modifier: Modifier = Modifier) {
+    val ratio = fraction(at, total)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(CircleShape)
+            .background(colors.primary.copy(alpha = .15f))
+    ) {
+        Box(
+            Modifier.fillMaxHeight()
+                .fillMaxWidth(ratio)
+                .clip(CircleShape)
+                .background(colors.primary)
+        )
+    }
+}
+
+fun Book.subtitle(position: Long? = card?.progressMs): String {
+    if (card?.completed == true) return "已听完"
+    if (position != null && position > 0L) {
+        val pct =
+            durationMs?.let { "  ·  已听 ${(fraction(position, it) * 100).roundToInt()}%" }.orEmpty()
+        return "听至 ${clock(position)}$pct"
+    }
+    if (!canListen) return statusText
+    return listOfNotNull(authorLine.takeIf { it.isNotBlank() }, durationMs?.let(::clock))
+        .joinToString("  ·  ")
+        .ifBlank { narratorLine.ifBlank { "查看详情" } }
+}
+
+/** Subscribe only the visible row or tile for the active book, even while paused. */
+@Composable
+private fun activeBookState(book: Book): com.audnext.reader.playback.PlayState? {
+    val r = reader
+    if (r.currentTitleId != book.itemId) return null
+    return r.controls.state.collectAsStateWithLifecycle().value.takeIf {
+        it.owner == r.id &&
+            it.itemId == book.itemId &&
+            it.timeline != null &&
+            (book.mediaVersionId == null || book.mediaVersionId == it.timeline?.mediaVersionId)
+    }
+}
+
+@Composable
+private fun BookProgressLabel(book: Book) {
+    val state = activeBookState(book)
+    if (state == null) Hint(book.subtitle(), maxLines = 2)
+    else {
+        val percentage = (fraction(state.positionMs, state.timeline?.durationMs) * 100).roundToInt()
+        Hint("听至 ${clock(state.positionMs)}  ·  已听 $percentage%", maxLines = 2)
+    }
+}
+
+@Composable
+fun BookRow(
+    book: Book,
+    detail: String? = null,
+    play: (() -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
+    recentRevision: Long? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val r = reader
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .combinedClickable(
+                    onClick = { onOpen?.invoke() ?: r.book(book.itemId) },
+                    onLongClickLabel = "更多书籍操作",
+                    onLongClick = { r.shortcuts = BookShortcuts(book, recentRevision) },
+                )
+                .padding(vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
+            BookArt(book, Modifier.width(58.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    book.title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (detail != null) Hint(detail, maxLines = 2) else BookProgressLabel(book)
+            }
+        }
+        if (trailing != null) trailing()
+        else if (play != null) {
+            val playing = r.playingId == book.itemId
+            FilledTonalIconButton(
+                onClick = { if (playing) r.controls.toggle() else play() },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    if (playing) "暂停${book.title}" else "收听${book.title}",
+                    tint = colors.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun BookTile(
+    book: Book,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    chosen: () -> Unit = {},
+) {
+    val r = reader
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(
+                onClick = {
+                    chosen()
+                    r.book(book.itemId)
+                },
+                onLongClickLabel = "更多书籍操作",
+                onLongClick = { r.shortcuts = BookShortcuts(book) },
+            )
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            BookArt(book, Modifier.fillMaxWidth())
+            val playing = activeBookState(book)
+            val position = playing?.positionMs ?: book.card?.progressMs ?: 0L
+            val percentage = fraction(position, playing?.timeline?.durationMs ?: book.durationMs)
+            if (book.card?.completed == true || (book.itemId in r.availableIds)) {
+                val complete = book.card?.completed == true
+                Icon(
+                    if (complete) Icons.Rounded.Check else Icons.Rounded.OfflinePin,
+                    if (complete) "已听完" else "可离线收听",
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(6.dp)
+                        .size(23.dp)
+                        .background(Color.Black.copy(alpha = .55f), CircleShape)
+                        .padding(4.dp),
+                    tint = Color.White,
+                )
+            }
+            if (r.playingId == book.itemId) {
+                Icon(
+                    Icons.Rounded.GraphicEq,
+                    "正在播放",
+                    Modifier.align(Alignment.BottomEnd)
+                        .padding(7.dp)
+                        .size(28.dp)
+                        .background(colors.primary, CircleShape)
+                        .padding(5.dp),
+                    tint = colors.onPrimary,
+                )
+            }
+            if (percentage > 0 && book.card?.completed != true) {
+                val status = "已听 ${(percentage*100).roundToInt()}%"
+                Box(
+                    Modifier.align(Alignment.BottomCenter)
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = .36f))
+                        .semantics { stateDescription = status }
+                ) {
+                    Box(
+                        Modifier.fillMaxHeight()
+                            .fillMaxWidth(percentage)
+                            .background(Color.White, CircleShape)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            book.title,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val meta = subtitle ?: book.authorLine.ifBlank { book.narratorLine }
+        if (meta.isNotBlank()) Hint(meta, maxLines = 1)
+    }
+}
+
+@Composable
+fun BookStrip(books: List<Book>) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val minColumns =
+            if (
+                maxWidth < 300.dp &&
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.17f
+            )
+                2
+            else 3
+        val columns = (maxWidth / 109.dp).toInt().coerceIn(minColumns, 6)
+        val width = (maxWidth - 12.dp * (columns - 1)) / columns
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(books, key = { it.itemId }) { BookTile(it, Modifier.width(width)) }
+        }
+    }
+}
+
+@Composable
+fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = close,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor =
+            colors.surfaceContainerLowest.copy(
+                alpha = if (glass.clear && android.os.Build.VERSION.SDK_INT >= 31) .94f else 1f
+            ),
+        contentColor = colors.onSurface,
+        scrimColor = if (glass.enabled) Color(0x4E08141E) else BottomSheetDefaults.ScrimColor,
+        shape =
+            if (glass.enabled)
+                androidx.compose.foundation.shape.RoundedCornerShape(
+                    topStart = 32.dp,
+                    topEnd = 32.dp,
+                )
+            else BottomSheetDefaults.ExpandedShape,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        BlurBehindSheet()
+        // A dialog has its own window coordinates. A glass control here sits on
+        // the sheet material, not the wallpaper of the activity under the dialog.
+        CompositionLocalProvider(
+            LocalGlass provides glass.copy(wallpaper = null, page = null, softWallpaper = null)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = indent).padding(bottom = 19.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Action(Icons.Rounded.Close, "关闭", onClick = close)
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+fun Confirm(
+    title: String,
+    message: String,
+    confirm: String,
+    close: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    close()
+                    onConfirm()
+                }
+            ) {
+                Text(confirm)
+            }
+        },
+        dismissButton = { TextButton(close) { Text("取消") } },
+    )
+}
+
+@Composable
+fun TextPrompt(
+    title: String,
+    label: String,
+    initial: String = "",
+    limit: Int = 100,
+    numeric: Boolean = false,
+    close: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var value by rememberSaveable(title, initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value,
+                { if (it.length <= limit && (!numeric || it.all(Char::isDigit))) value = it },
+                label = { Text(label) },
+                singleLine = numeric || limit <= 100,
+                minLines = 1,
+                maxLines = if (numeric || limit <= 100) 1 else 5,
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text
+                    ),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                {
+                    close()
+                    onConfirm(value.trim())
+                },
+                enabled = value.isNotBlank(),
+            ) {
+                Text("确定")
+            }
+        },
+        dismissButton = { TextButton(close) { Text("取消") } },
+    )
+}
+
+fun day(ms: Long): String =
+    Instant.ofEpochMilli(ms)
+        .atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
+
+fun day(iso: String): String = runCatching { day(iso.epochMillis()) }.getOrElse { iso.take(10) }
+
+@Composable
+internal fun emphasizeMatch(text: String, query: String): androidx.compose.ui.text.AnnotatedString {
+    val accent = colors.primary
+    return remember(text, query, accent) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(text)
+            if (query.isNotEmpty()) {
+                val style =
+                    androidx.compose.ui.text.SpanStyle(
+                        color = accent,
+                        fontWeight = FontWeight.Bold,
+                        background = accent.copy(alpha = .12f),
+                    )
+                var at = text.indexOf(query, ignoreCase = true)
+                while (at >= 0) {
+                    addStyle(style, at, at + query.length)
+                    at = text.indexOf(query, at + query.length, ignoreCase = true)
+                }
+            }
+        }
+    }
+}

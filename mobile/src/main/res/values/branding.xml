@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name" translatable="false">Audnext</string>
+    <color name="evergreen">#00685C</color>
+    <style name="Theme.Audnext" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/evergreen</item>
+        <item name="android:colorAccent">@color/evergreen</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

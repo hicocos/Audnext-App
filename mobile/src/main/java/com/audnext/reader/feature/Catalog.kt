@@ -1,0 +1,485 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.audnext.reader.feature
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.audnext.reader.data.*
+import com.audnext.reader.domain.*
+import kotlinx.coroutines.*
+
+@Composable
+fun SearchBox(
+    text: String,
+    label: String,
+    request: FocusRequester? = null,
+    onFocus: (Boolean) -> Unit = {},
+    submit: () -> Unit = {},
+    change: (String) -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    Row(
+        Modifier.fillMaxWidth()
+            .then(
+                if (glass.enabled) Modifier.liquid(GlassKind.Field)
+                else Modifier.background(colors.surfaceContainer, RoundedCornerShape(32.dp))
+            )
+            .heightIn(min = 49.dp)
+            .padding(start = 15.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Search, null, tint = muted, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(10.dp))
+        BasicTextField(
+            text,
+            change,
+            Modifier.weight(1f)
+                .then(if (request != null) Modifier.focusRequester(request) else Modifier)
+                .onFocusChanged { onFocus(it.hasFocus) }
+                .padding(vertical = 13.dp),
+            singleLine = true,
+            textStyle =
+                MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface, fontSize = 15.sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions =
+                KeyboardActions(
+                    onSearch = {
+                        submit()
+                        focus.clearFocus()
+                    }
+                ),
+            decorationBox = { input ->
+                Box {
+                    if (text.isEmpty())
+                        Text(
+                            label,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            color = muted,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    input()
+                }
+            },
+        )
+        if (text.isNotEmpty()) Action(Icons.Rounded.Close, "清空搜索词", muted) { change("") }
+    }
+}
+
+private val entityKinds = listOf("authors", "narrators", "series")
+
+@Composable
+fun FindScreen() {
+    val r = reader
+    val library = r.prefs.libraryId
+    var query by rememberSaveable { mutableStateOf("") }
+    var debounced by remember { mutableStateOf(query) }
+    var kind by rememberSaveable { mutableIntStateOf(0) }
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var titleOrder by rememberSaveable { mutableStateOf(false) }
+    var showLibraries by remember { mutableStateOf(false) }
+    var filtering by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val request = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    val history = r.prefs.searchHistory[library ?: "*"].orEmpty()
+    val currentLibrary = r.libraries.find { it.libraryId == library }?.name ?: "全部书库"
+    val labels = listOf("全部", "可收听", "在听", "未开始", "已听完")
+    val hasLocal = r.availableInLibrary.isNotEmpty()
+    val kinds = listOf("书目", "作者", "演播者", "系列") + if (hasLocal) listOf("本机") else emptyList()
+    LaunchedEffect(hasLocal) { if (!hasLocal && kind == 4) kind = 0 }
+    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val offline = hasLocal && (network == null || kind == 4)
+    fun rememberSearch(q: String) {
+        if (q.isNotBlank()) r.vm.launch { r.vm.settings.remember(r.id, library, q) }
+    }
+    LaunchedEffect(r) {
+        r.vm.voice.collect { voice ->
+            if (voice != null) {
+                query = voice
+                debounced = voice
+                filter = 0
+                kind = 0
+                r.vm.voice.value = null
+            }
+        }
+    }
+    LaunchedEffect(query) {
+        if (query.isNotBlank()) delay(300)
+        debounced = query.trim()
+    }
+    LaunchedEffect(r.catalogFocus) {
+        if (r.catalogFocus != 0) {
+            request.requestFocus()
+            r.catalogFocus = 0
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Header("找书") {
+            if (offline) TextButton({ r.go("downloads") }) { Text("下载中心") }
+            else
+                TextButton({ showLibraries = true }) {
+                    Text(
+                        currentLibrary,
+                        Modifier.widthIn(max = 148.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+                }
+        }
+        Column(Modifier.padding(horizontal = indent)) {
+            SearchBox(
+                query,
+                when {
+                    offline -> "搜索已下载的书名、作者或演播者"
+                    kind == 0 -> "搜索书名、作者、演播者或系列"
+                    else -> "搜索${kinds[kind]}"
+                },
+                request,
+                { focused = it },
+                { rememberSearch(query) },
+            ) {
+                query = it.take(120)
+            }
+            if (focused && query.isBlank() && history.isNotEmpty()) {
+                Section("最近搜索", "清空") {
+                    r.vm.launch { r.vm.settings.remember(r.id, library, null) }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(history) { word ->
+                        Chip(word, false) {
+                            query = word
+                            rememberSearch(word)
+                            focus.clearFocus()
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (network == null)
+                Hint(if (hasLocal) "网络已断开，正在搜索本机下载" else "网络已断开", color = colors.primary)
+            else ChipLine(kinds, kind) { kind = it }
+            Spacer(Modifier.height(3.dp))
+        }
+        val q = debounced.ifBlank { null }
+        if (offline) {
+            DownloadedResults(q) { rememberSearch(debounced) }
+        } else if (kind == 0) {
+            val entries =
+                pages(
+                    "books",
+                    library,
+                    q,
+                    filter,
+                    titleOrder,
+                    refresh = if (filter >= 2) r.listeningSignal else r.foregroundGeneration,
+                    identity = Book::itemId,
+                ) { cursor ->
+                    r.api.books(
+                        library,
+                        q,
+                        sort = if (!titleOrder && q != null) "relevance" else "title",
+                        availability = "available".takeIf { filter == 1 },
+                        audio = true.takeIf { filter == 1 },
+                        listening =
+                            when (filter) {
+                                2 -> "in_progress"
+                                3 -> "not_started"
+                                4 -> "completed"
+                                else -> null
+                            },
+                        cursor = cursor,
+                    )
+                }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton({ filtering = true }) {
+                    Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("${labels[filter]} · " + if (q == null || titleOrder) "书名排序" else "相关度")
+                }
+                Spacer(Modifier.weight(1f))
+                ViewMode()
+            }
+            key(library, q, filter, titleOrder) {
+                if (entries.error != null && entries.items.isEmpty() && hasLocal) {
+                    RowItem(Icons.Outlined.OfflinePin, "在本机下载中查找", entries.error) {
+                        kind = kinds.lastIndex
+                    }
+                }
+                BookResults(entries, onChoose = { rememberSearch(debounced) })
+            }
+        } else {
+            val type = entityKinds[kind - 1]
+            val people =
+                pages("people", type, library, q, identity = EntityRow::entityId) { cursor ->
+                    r.api.entities(type, q, library, cursor)
+                }
+            key(type, library, q) {
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = indent, vertical = 8.dp),
+                ) {
+                    items(people.items, key = { it.entityId }) { entity ->
+                        EntityLine(type, entity) { rememberSearch(debounced) }
+                    }
+                    item { people.Tail("没有找到${kinds[kind]}") }
+                }
+            }
+        }
+    }
+    if (showLibraries) LibraryPicker { showLibraries = false }
+    if (filtering)
+        Sheet("筛选与排序", { filtering = false }) {
+            Section("收听状态")
+            ChipLine(labels, filter) { filter = it }
+            if (debounced.isNotBlank()) {
+                Section("搜索排序")
+                ChipLine(listOf("相关度", "书名"), if (titleOrder) 1 else 0) { titleOrder = it == 1 }
+            }
+            ReaderButton({ filtering = false }, Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                Text("查看结果")
+            }
+        }
+}
+
+@Composable
+private fun DownloadedResults(query: String?, chosen: () -> Unit) {
+    val r = reader
+    val ready = r.availableInLibrary
+    val matches =
+        pages("downloaded", r.prefs.libraryId, query, refresh = ready, identity = Book::itemId) {
+            withContext(Dispatchers.Default) {
+                val words = query.orEmpty().split(Regex("\\s+")).filter { it.isNotBlank() }
+                val titles =
+                    ready
+                        .asSequence()
+                        .filter { it.valid() }
+                        .map { it.book() }
+                        .filter { book ->
+                            if (words.isEmpty()) return@filter true
+                            val fields =
+                                listOf(book.title, book.authorLine, book.narratorLine) +
+                                    book.series.map { it.name }
+                            words.all { word ->
+                                fields.any { field -> field.contains(word, ignoreCase = true) }
+                            }
+                        }
+                        .toList()
+                Page(titles)
+            }
+        }
+    Row(
+        Modifier.fillMaxWidth().padding(start = indent, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Hint("本机可听 · ${matches.items.size} 本", Modifier.weight(1f))
+        ViewMode()
+    }
+    key(query) {
+        BookResults(
+            matches,
+            onChoose = chosen,
+            empty = if (ready.isEmpty()) "还没有可离线收听的书" else "本机没有匹配的书目",
+            localOnly = true,
+        )
+    }
+}
+
+@Composable
+internal fun LibraryChoice(label: String, selected: Boolean, select: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = select).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), color = if (selected) colors.primary else colors.onSurface)
+        if (selected) Icon(Icons.Outlined.Check, "已选择", tint = colors.primary)
+    }
+}
+
+@Composable
+internal fun ViewMode() {
+    val r = reader
+    val list = r.prefs.listView
+    Action(
+        if (list) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.ViewList,
+        if (list) "切换为网格" else "切换为列表",
+        muted,
+    ) {
+        r.preferences { it.copy(listView = !list) }
+    }
+}
+
+@Composable
+fun BookResults(
+    results: Pager<Book>,
+    onChoose: () -> Unit = {},
+    empty: String = "没有找到符合条件的书",
+    localOnly: Boolean = false,
+) {
+    val r = reader
+    val list = r.prefs.listView
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = indent)) {
+        val minColumns =
+            if (
+                maxWidth < 300.dp &&
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.17f
+            )
+                2
+            else 3
+        val columns = if (list) 1 else (maxWidth / 109.dp).toInt().coerceIn(minColumns, 6)
+        PullToRefreshBox(
+            isRefreshing = results.refreshing && results.items.isNotEmpty(),
+            onRefresh = results::refresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = sectionGrid("shelf"),
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (list) 2.dp else 18.dp),
+                contentPadding = PaddingValues(top = 5.dp, bottom = 28.dp + LocalDockInset.current),
+            ) {
+                items(results.items.size, key = { results.items[it].itemId }) { index ->
+                    val book = results.items[index]
+                    val sub = book.card?.seriesVolume?.let { "第 $it 卷" }
+                    if (list)
+                        BookRow(
+                            book,
+                            play =
+                                if (!book.canListen) null
+                                else
+                                    ({
+                                        onChoose()
+                                        r.play(book.itemId, offline = true.takeIf { localOnly })
+                                    }),
+                            onOpen = {
+                                onChoose()
+                                r.book(book.itemId)
+                            },
+                        )
+                    else BookTile(book, Modifier.fillMaxWidth(), sub, onChoose)
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) { results.Tail(empty) }
+            }
+        }
+    }
+}
+
+@Composable
+fun EntityBooks(kind: String, id: String, name: String) {
+    val r = reader
+    val library = r.prefs.libraryId
+    val data =
+        pages("works", library, kind, id, identity = Book::itemId) { cursor ->
+            r.api.books(
+                library = library,
+                author = id.takeIf { kind == "authors" },
+                narrator = id.takeIf { kind == "narrators" },
+                series = id.takeIf { kind == "series" },
+                sort = if (kind == "series") "volume" else "title",
+                cursor = cursor,
+            )
+        }
+    Column {
+        Header(name) { ViewMode() }
+        BookResults(data)
+    }
+}
+
+@Composable
+internal fun EntityLine(type: String, entity: EntityRow, onSelect: () -> Unit = {}) {
+    val r = reader
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(round)
+            .clickable {
+                onSelect()
+                r.entity(type, entity.entityId, entity.name)
+            }
+            .padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(colors.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                entity.name.take(1),
+                color = colors.onPrimaryContainer,
+                fontWeight = FontWeight.SemiBold,
+            )
+            val avatar = entity.avatar
+            if (avatar != null) {
+                val local =
+                    resourceUrl(r.connection.site, "/api/v1/discovery/avatars/${avatar.avatarId}")
+                if (avatar.url == null)
+                    AsyncImage(local, null, r.connection.images, Modifier.fillMaxSize())
+                else if (avatar.url.startsWith("https://"))
+                    AsyncImage(avatar.url, null, Modifier.fillMaxSize())
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(entity.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+        Hint("${entity.itemCount} 本")
+        Icon(Icons.Outlined.ChevronRight, null, tint = muted)
+    }
+}
+
+@Composable
+internal fun LibraryPicker(close: () -> Unit) {
+    val r = reader
+    val library = r.prefs.libraryId
+
+    Sheet("切换书库", { close() }) {
+        LazyColumn {
+            item {
+                LibraryChoice("全部书库", library == null) {
+                    close()
+                    r.preferences { it.copy(libraryId = null) }
+                }
+            }
+            items(r.libraries) { l ->
+                LibraryChoice(l.name, library == l.libraryId) {
+                    close()
+                    r.preferences { it.copy(libraryId = l.libraryId) }
+                }
+            }
+        }
+    }
+}

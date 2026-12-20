@@ -1,0 +1,34 @@
+<p align="center"><img src="docs/icon.png" width="88" alt="Audnext"></p>
+<h1 align="center">Audnext for Android</h1>
+<p align="center">连接自己的 Audnext 站点，随时接着听。</p>
+<p align="center">
+  <a href="https://github.com/hicocos/Audnext-App/releases/latest">下载 APK</a> ·
+  <a href="CHANGELOG.md">更新日志</a> ·
+  <a href="https://github.com/hicocos/Audnext">服务端</a> ·
+  <a href="https://github.com/hicocos/Audnext-App/issues">反馈</a>
+</p>
+
+## 开始收听
+
+安装 Android 8.0 及以上版本的客户端，输入站点 HTTPS 地址或扫码登录。书籍、封面和音频均来自你的站点，播放和下载按站点授权。
+
+- **书架**　续听、收藏、书单、书签和跨设备同步。
+- **播放**　后台与锁屏控制、倍速、定时、字幕跟读和片段复听。
+- **界面**　液态玻璃与经典主题，适配手机、平板和折叠屏。
+
+## 更新
+
+在「我的 → 关于 Audnext」检查新版本。登录前也可点右上角的信息图标。
+
+启动检查默认开启，可随时关闭。检查仅请求 GitHub 的公开发行信息。下载由你发起，客户端校验安装包后交给系统确认。
+
+## 开发
+
+使用 Kotlin、Jetpack Compose 和 Media3。用 Android Studio 打开仓库根目录，或在 JDK 17、Android SDK 36 环境下执行以下命令。
+
+```sh
+./gradlew :mobile:assembleDebug
+./gradlew :mobile:testDebugUnitTest
+```
+
+[开发参考](AGENTS.md) · [AGPL-3.0](LICENSE)

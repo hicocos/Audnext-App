@@ -1,0 +1,203 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.audnext.reader.feature
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import com.audnext.reader.data.*
+import com.audnext.reader.domain.*
+import kotlinx.coroutines.*
+
+private data class HomeAction(val key: String, val label: String, val icon: ImageVector)
+
+private val homeChoices =
+    listOf(
+        HomeAction("favorites", "收藏", Icons.Outlined.FavoriteBorder),
+        HomeAction("lists", "书单", Icons.AutoMirrored.Outlined.QueueMusic),
+        HomeAction("marks", "书签", Icons.Outlined.Bookmarks),
+        HomeAction("history", "历史", Icons.Outlined.History),
+        HomeAction("journal", "足迹", Icons.Outlined.BarChart),
+        HomeAction("queue", "队列", Icons.AutoMirrored.Outlined.PlaylistPlay),
+        HomeAction("downloads", "下载", Icons.Outlined.FileDownload),
+        HomeAction("inProgress", "在听", Icons.Outlined.Headphones),
+        HomeAction("stats", "统计", Icons.Outlined.Insights),
+        HomeAction("sync", "同步", Icons.Outlined.Sync),
+        HomeAction("servers", "账号", Icons.Outlined.SwapHoriz),
+        HomeAction("preferences", "设置", Icons.Outlined.Settings),
+    )
+
+private val preset = listOf("favorites", "lists", "marks", "history")
+
+private fun Reader.options() = homeChoices.filter { it.key != "downloads" || mayDownload }
+
+private fun Reader.links(): List<HomeAction> {
+    val choices = options().associateBy { it.key }
+    return (prefs.homeActions ?: preset).distinct().mapNotNull { choices[it] }.take(4)
+}
+
+private fun Reader.openLink(key: String) {
+    when (key) {
+        "favorites",
+        "lists",
+        "inProgress" -> {
+            shelfPage =
+                when (key) {
+                    "favorites" -> 1
+                    "lists" -> 2
+                    else -> 0
+                }
+            tab("shelf")
+        }
+        "queue" -> go("list/$PLAY_QUEUE")
+        else -> go(key)
+    }
+}
+
+@Composable
+internal fun HomeActions() {
+    val r = reader
+    val links = r.links()
+    if (links.isEmpty()) return
+    var editing by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        links.forEach { link ->
+            Column(
+                Modifier.weight(1f, fill = false)
+                    .widthIn(min = 65.dp, max = 116.dp)
+                    .clip(round)
+                    .combinedClickable(
+                        onClick = { r.openLink(link.key) },
+                        onLongClickLabel = "编辑首页快捷方式",
+                        onLongClick = { editing = true },
+                    )
+                    .padding(vertical = 5.dp, horizontal = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    link.icon,
+                    null,
+                    tint = colors.primary,
+                    modifier =
+                        Modifier.size(if (glass.enabled) 47.dp else 43.dp)
+                            .then(
+                                if (glass.enabled) Modifier.liquid(reactive = true)
+                                else Modifier.background(colors.secondaryContainer, CircleShape)
+                            )
+                            .padding(11.dp),
+                )
+                Text(link.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
+    }
+    if (editing) ActionEditor { editing = false }
+}
+
+@Composable
+internal fun HomeActionSetting() {
+    val r = reader
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val summary = r.links().joinToString("、") { it.label }.ifBlank { "已隐藏" }
+    RowItem(Icons.Outlined.Widgets, "首页快捷方式", summary) { editing = true }
+    if (editing) ActionEditor { editing = false }
+}
+
+@Composable
+private fun ActionEditor(close: () -> Unit) {
+    val r = reader
+    val options = r.options()
+    var names by rememberSaveable { mutableStateOf(r.links().map { it.key }) }
+    fun select(item: HomeAction) {
+        names =
+            when {
+                item.key in names -> names - item.key
+                names.size < 4 -> names + item.key
+                else -> names
+            }
+    }
+    Sheet("首页快捷方式", close) {
+        Hint("按选择顺序排列，最多 4 个。")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("已选 ${names.size} / 4", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            TextButton({ names = emptyList() }) { Text("清空") }
+            TextButton({ names = preset }) { Text("恢复默认") }
+        }
+        LazyColumn(Modifier.weight(1f, fill = false)) {
+            items(options, key = { it.key }) { item ->
+                val index = names.indexOf(item.key)
+                val selected = index >= 0
+                val allowed = selected || names.size < 4
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .toggleable(selected, enabled = allowed, role = Role.Checkbox) {
+                            select(item)
+                        }
+                        .heightIn(min = 53.dp)
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(15.dp),
+                ) {
+                    Icon(
+                        item.icon,
+                        null,
+                        tint = if (allowed) colors.primary else muted.copy(alpha = .5f),
+                    )
+                    Text(
+                        item.label,
+                        Modifier.weight(1f),
+                        color = if (allowed) colors.onSurface else muted,
+                    )
+                    if (selected)
+                        Box(
+                            Modifier.size(28.dp).background(colors.primary, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "${index+1}",
+                                color = colors.onPrimary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    else
+                        Icon(
+                            Icons.Outlined.AddCircleOutline,
+                            null,
+                            tint = if (allowed) colors.primary else colors.outlineVariant,
+                        )
+                }
+            }
+        }
+        ReaderButton(
+            {
+                val selected = names
+                r.preferences { it.copy(homeActions = selected) }
+                close()
+            },
+            Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = 48.dp),
+        ) {
+            Text("保存")
+        }
+    }
+}
