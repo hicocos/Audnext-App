@@ -15,17 +15,6 @@ class PlaybackAssistTest {
     }
 
     @Test
-    fun repeatedFastForwardOffersOneReturnPoint() {
-        val first = SeekReturn.after(null, 1000L, 16000L, 100L)
-        val second = requireNotNull(SeekReturn.after(first, 16300L, 31300L, 400L))
-        assertEquals(1000L, second.positionMs)
-        assertTrue(second.valid(12399L))
-        assertFalse(second.valid(12400L))
-        assertNull(SeekReturn.after(second, 31300L, 1300L, 500L))
-        assertEquals(40000L, SeekReturn.after(second, 40000L, 55000L, 10400L)?.positionMs)
-    }
-
-    @Test
     fun loopsHaveAnExclusiveEndAndFiniteCount() {
         val loop = ListeningLoop(12000L, 22000L, 2)
         assertTrue(loop.validFor(22000L))

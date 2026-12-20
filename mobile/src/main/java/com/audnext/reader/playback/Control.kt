@@ -43,7 +43,6 @@ data class PlayState(
     val sleepLabel: String? = null,
     val sleepStart: com.audnext.reader.domain.BedtimePoint? = null,
     val canSync: Boolean = true,
-    val seekReturn: com.audnext.reader.domain.SeekReturn? = null,
     val loop: com.audnext.reader.domain.ListeningLoop? = null,
 ) {
     val timeline: Timeline?
@@ -155,8 +154,6 @@ constructor(
     fun seek(ms: Long, play: Boolean = false) = send("seek", "at" to ms, "play" to play)
 
     fun jump(seconds: Int) = send("jump", "seconds" to seconds)
-
-    fun undoSeek() = send("undoSeek")
 
     fun loop(item: String, from: Long, to: Long, count: Int) =
         send("loop", "item" to item, "from" to from, "to" to to, "count" to count)

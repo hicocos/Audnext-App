@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<style>
+  body { margin: 0; font: 16px sans-serif; text-align: center }
+  iframe { position: fixed; left: 0; top: 0; width: 100%; height: 100%; border: 0 }
+</style>
+<body>
+<p id="status">正在加载验证…</p>
+<!-- Keep the provider in an opaque-origin frame, as on the Audnext website. -->
+<template id="widget">
+  <meta name="referrer" content="no-referrer">
+  <script>
+    window.addEventListener("message", function start(event) {
+      if (event.source !== parent || !event.ports[0]) return
+      window.removeEventListener("message", start)
+      const port = event.ports[0]
+      const fail = () => port.postMessage("failed")
+      const script = document.createElement("script")
+      script.src = "https://static.geetest.com/v4/gt4.js"
+      script.onerror = fail
+      script.onload = () => {
+        try {
+          const options = Object.assign(event.data, {onError: fail, offlineCb: fail})
+          initGeetest4(options, captcha => {
+            captcha.onError(fail)
+            captcha.onClose(() => port.postMessage("closed"))
+            captcha.onSuccess(() => {
+              const result = captcha.getValidate()
+              if (!result) return fail()
+              const {lot_number, captcha_output, pass_token, gen_time} = result
+              if (gen_time == null) return fail()
+              port.postMessage({lot_number, captcha_output, pass_token, gen_time: String(gen_time)})
+            })
+            if (captcha.onNextReady) captcha.onNextReady(() => port.postMessage("challenge"))
+            port.onmessage = ({data}) => {
+              if (data !== "show") return
+              port.onmessage = null
+              try { captcha.showCaptcha() } catch (_) { fail() }
+            }
+            captcha.onReady(() => port.postMessage("ready"))
+          })
+        } catch (_) { fail() }
+      }
+      document.head.appendChild(script)
+    })
+  </script>
+</template>
+<script>
+  const config = __CHALLENGE__
+  const frame = document.createElement("iframe")
+  frame.sandbox.add("allow-scripts")
+  frame.title = "人机验证"
+  frame.referrerPolicy = "no-referrer"
+  const channel = new MessageChannel()
+  const port = channel.port1
+  let ready = false
+  window.proof = null
+  function finish(value) {
+    if (window.proof !== null) return
+    window.proof = value
+    clearTimeout(timer)
+    port.close()
+  }
+  const timer = setTimeout(() => finish("failed"), config.options.timeout + 2000)
+  port.onmessage = ({data}) => {
+    if (data === "ready") {
+      if (ready) return
+      ready = true
+      clearTimeout(timer)
+      document.getElementById("status").remove()
+      port.postMessage("show")
+    } else if (data === "challenge") {
+      if (config.mode === "invisible") finish("mode")
+    } else {
+      finish(ready || data === "closed" ? data : "failed")
+    }
+  }
+  frame.onload = () => {
+    frame.onload = null
+    frame.contentWindow.postMessage(config.options, "*", [channel.port2])
+  }
+  frame.srcdoc = "<!doctype html>" + document.getElementById("widget").innerHTML
+  document.body.appendChild(frame)
+</script>
+</body>
+</html>

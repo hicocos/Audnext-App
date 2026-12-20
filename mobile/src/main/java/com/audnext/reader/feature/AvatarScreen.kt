@@ -45,9 +45,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 
 internal data class SquareFrame(
     val center: Offset,
@@ -146,21 +143,17 @@ internal fun AvatarScreen() {
         }
     fun save(proof: JsonObject? = null) {
         if (busy || image == null) return
-        busy = true
         message = null
+        if (proof == null && r.site.verifyBeforeAvatar(r.account)) {
+            captcha = true
+            return
+        }
+        busy = true
         val crop = frame
         scope.launch {
             attempt {
                 val body = withContext(Dispatchers.Default) { crop.jpeg(image) }
-                val permit =
-                    r.api.requestAvatar(
-                        buildJsonObject { if (proof != null) put("geetest", proof) }
-                    )
-                val result =
-                    r.api.uploadAvatar(
-                        permit.uploadToken,
-                        body.toRequestBody("image/jpeg".toMediaType()),
-                    )
+                val result = r.api.saveAvatar(body, proof)
                 r.connection.status.update { it?.copy(avatarId = result.avatarId) }
             }
                 .onSuccess {
@@ -169,7 +162,8 @@ internal fun AvatarScreen() {
                     r.back()
                 }
                 .onFailure { error ->
-                    if (error is ApiFailure && error.code == "GEETEST_REQUIRED") captcha = true
+                    if (proof == null && error is ApiFailure && error.code == "GEETEST_REQUIRED")
+                        captcha = true
                     else message = error.explain()
                 }
             busy = false
@@ -251,7 +245,16 @@ internal fun AvatarScreen() {
             }
         }
     if (captcha)
-        CaptchaDialog(r.connection.site, r.connection.profile.ca, "avatar", { captcha = false }) {
+        CaptchaDialog(
+            r.connection.site,
+            r.connection.profile.ca,
+            "avatar",
+            dismiss = { captcha = false },
+            incompatible = {
+                captcha = false
+                message = "站点的头像验证方式与极验不符，请联系管理员检查无感验证设置"
+            },
+        ) {
             captcha = false
             save(it)
         }

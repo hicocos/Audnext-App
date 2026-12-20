@@ -1,21 +1,5 @@
 package com.audnext.reader.domain
 
-import kotlin.math.abs
-
-/** Several quick taps of the seek buttons form one operation, so "Undo" recovers the original sentence. */
-data class SeekReturn(val positionMs: Long, val lastJump: Long, val resume: Boolean = true) {
-    fun valid(now: Long): Boolean = now - lastJump in 0L until 12_000L
-
-    companion object {
-        fun after(prior: SeekReturn?, before: Long, after: Long, now: Long, resume: Boolean = true): SeekReturn? {
-            if (abs(after - before) < 1_000L) return prior?.takeIf { it.valid(now) }
-            val chain = prior?.takeIf { now - it.lastJump in 0L..1_600L }
-            val anchor = chain?.positionMs ?: before
-            return if (abs(after - anchor) < 1_000L) null else SeekReturn(anchor, now, chain?.resume ?: resume)
-        }
-    }
-}
-
 /** Sleep fades affect this player's gain only. A media-time boundary must be converted to wall time. */
 fun sleepGain(
     fadeSeconds: Int,

@@ -293,6 +293,18 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (releases.none { it.version == "0.0.2" })
+                        item {
+                            Section("0.0.2")
+                            Text(
+                                "· 修复部分站点保存头像失败的问题\n" +
+                                    "· 跳转后不再显示「回到…」\n" +
+                                    "· Android 13 及以上启动时按需申请通知权限\n" +
+                                    "· 轻点底栏封面，播放或暂停时展开播放器\n" +
+                                    "· 专辑简介默认收起",
+                                lineHeight = 24.sp,
+                            )
+                        }
                     items(releases, key = { it.version }) { entry ->
                         Column {
                             Section(entry.version, entry.date) { visit(entry.page) }
@@ -481,7 +493,8 @@ private fun UpdateCard(
 private fun HelpSheet(r: Reader?, close: () -> Unit) {
     val items = buildList {
         add("连接站点" to "输入 Audnext 站点地址或扫码，使用站点账号登录。")
-        add("播放与跳转" to "点底栏封面播放或暂停，上滑展开。双击封面左右侧可快退或快进。")
+        add("播放与跳转" to "轻点底栏封面，播放或暂停并展开播放器。长按或上滑只展开。双击播放器封面左右侧可快退或快进。")
+        add("播放通知" to "如果通知中心没有播放栏，请在「我的 → 通知设置」中允许 Audnext 发送通知。")
         add("收藏与书单" to "点爱心收藏，长按书封可加入书单或播放队列。")
         add("书签与字幕" to "长按封面添加书签，在「更多」选择本机字幕。")
         if (r?.showDownloads == true) add("离线收听" to "在已获授权的专辑页下载，在书架管理本机副本。")

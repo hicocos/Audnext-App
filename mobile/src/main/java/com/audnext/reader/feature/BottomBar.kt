@@ -269,10 +269,10 @@ private fun RowScope.PlaybackButton(fold: Hinge) {
     val message =
         when {
             state?.error != null -> "查看播放问题"
-            state?.finished == true -> "重新收听"
-            playing -> "暂停"
-            state != null || r.resumeCandidates.isNotEmpty() -> "继续收听"
-            book != null -> "开始收听"
+            state?.finished == true -> "重新收听并展开播放器"
+            playing -> "暂停并展开播放器"
+            state != null || r.resumeCandidates.isNotEmpty() -> "继续收听并展开播放器"
+            book != null -> "开始收听并展开播放器"
             else -> "去发现"
         }
     val expand by
@@ -304,9 +304,11 @@ private fun RowScope.PlaybackButton(fold: Hinge) {
                 onLongClick = { expand() },
                 onClick = {
                     when {
-                        state?.error != null -> r.go("player")
-                        state != null -> r.controls.toggle()
-                        book != null -> r.play(book.itemId, expand = false)
+                        state != null -> {
+                            if (state.error == null) r.controls.toggle()
+                            r.go("player")
+                        }
+                        book != null -> r.play(book.itemId, expand = true)
                         else -> r.tab("discover")
                     }
                 },

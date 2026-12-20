@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
@@ -33,6 +35,11 @@ fun ProfileScreen() {
     val r = reader
     val connection = r.connection.profile
     val context = LocalContext.current
+    var notificationsEnabled by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(context) {
+        notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose {}
+    }
     val pending by remember(r) { r.vm.dao.pendingCount(r.id) }.collectAsStateWithLifecycle(0)
     val problems by remember(r) { r.vm.dao.problems(r.id) }.collectAsStateWithLifecycle(emptyList())
     val finishes by
@@ -169,7 +176,11 @@ fun ProfileScreen() {
                 Paper {
                     RowItem(Icons.Outlined.Tune, "播放与外观") { r.go("preferences") }
                     RowItem(Icons.Outlined.MarkEmailUnread, "站内消息") { r.go("notifications") }
-                    RowItem(Icons.Outlined.NotificationsNone, "通知设置") {
+                    RowItem(
+                        Icons.Outlined.NotificationsNone,
+                        "通知设置",
+                        value = if (notificationsEnabled) "已开启" else "已关闭",
+                    ) {
                         context.startActivity(
                             Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
                                 .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)

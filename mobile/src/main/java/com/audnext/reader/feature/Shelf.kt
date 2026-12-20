@@ -2,11 +2,6 @@
 
 package com.audnext.reader.feature
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -20,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -212,30 +206,6 @@ fun HistoryScreen() {
                 BookResults(data, empty = "暂无记录")
             }
         }
-    }
-}
-
-@Composable
-fun rememberStartDownload(): (Book) -> Unit {
-    val context = LocalContext.current
-    val r = reader
-    var book by remember { mutableStateOf<Book?>(null) }
-    val ask =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            book?.let { r.download(it) }
-            book = null
-        }
-    return start@{ target ->
-        if (r.local(target.itemId) == null && !r.mayDownload(target)) return@start
-        if (
-            r.local(target.itemId) == null &&
-                Build.VERSION.SDK_INT >= 33 &&
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
-        ) {
-            book = target
-            ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else r.download(target)
     }
 }
 
@@ -479,7 +449,6 @@ fun DownloadsScreen(header: Boolean = true) {
 @Composable
 internal fun DownloadSelection(list: BookList, close: () -> Unit) {
     val r = reader
-    val context = LocalContext.current
     val existing = remember(r.downloads) { r.downloads.mapTo(hashSetOf()) { it.bookId } }
     // Only an explicit batch request reads the remaining book details. Bound
     // concurrency and avoid retaining long timelines in the selection dialog.
@@ -538,8 +507,6 @@ internal fun DownloadSelection(list: BookList, close: () -> Unit) {
             }
         }
     }
-    val ask =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { enqueue() }
     Sheet("批量下载", { if (!adding) close() }) {
         if (possible.isEmpty()) {
             StatusPanel(
@@ -596,15 +563,7 @@ internal fun DownloadSelection(list: BookList, close: () -> Unit) {
                 }
             }
             ReaderButton(
-                {
-                    if (
-                        Build.VERSION.SDK_INT >= 33 &&
-                            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
-                                PackageManager.PERMISSION_GRANTED
-                    )
-                        ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else enqueue()
-                },
+                { enqueue() },
                 Modifier.fillMaxWidth().padding(top = 8.dp),
                 enabled = selected.isNotEmpty() && !adding,
             ) {

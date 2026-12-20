@@ -51,6 +51,7 @@ data class Account(
     val limits: Limits,
     val avatarId: String? = null,
     val preferences: Appearance = Appearance(),
+    val administrator: Boolean = false,
 )
 
 @Serializable data class Appearance(val theme: String = "system", val fontSize: Int = 100)

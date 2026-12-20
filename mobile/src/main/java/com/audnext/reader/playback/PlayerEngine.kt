@@ -277,7 +277,6 @@ constructor(
             "jump" -> jump(args.getInt("seconds"))
             "chapter" -> chapter(args.getBoolean("next"))
             "seek" -> seek(args.getLong("at"), args.getBoolean("play"))
-            "undoSeek" -> undoSeek()
             "loop" ->
                 if (output.value.itemId == args.getString("item")) {
                     repeatSegment(
@@ -909,7 +908,6 @@ constructor(
                 seek(
                     item.now(player) - preferences.rewindSeconds * 1000L,
                     startPlaying = true,
-                    manual = false,
                 )
             else if (player.playbackState == Player.STATE_ENDED) ended(item) else player.play()
         } else if (item == null && change?.isActive != true) {
@@ -967,8 +965,8 @@ constructor(
         }
         if (output.value.sleepAtMs != null) timer(0, 0, false)
         cancelNext(item)
-        output.update { it.copy(loop = loop, seekReturn = null) }
-        seek(loop.start, startPlaying = true, manual = false)
+        output.update { it.copy(loop = loop) }
+        seek(loop.start, startPlaying = true)
     }
 
     private fun repeatReached(at: Long): Boolean {
@@ -977,34 +975,11 @@ constructor(
         val next = loop.nextPass()
         output.update { it.copy(loop = next) }
         if (next == null) return false
-        seek(loop.start, manual = false)
+        seek(loop.start)
         return true
     }
 
-    private fun rememberSeek(before: Long, target: Long) {
-        val now = SystemClock.elapsedRealtime()
-        output.update {
-            it.copy(seekReturn = SeekReturn.after(it.seekReturn, before, target, now, wants))
-        }
-    }
-
-    private fun undoSeek() {
-        val state = output.value
-        val anchor = state.seekReturn ?: return
-        output.update { it.copy(seekReturn = null) }
-        if (
-            !anchor.valid(SystemClock.elapsedRealtime()) ||
-                state.owner != accounts.current.value?.id
-        )
-            return
-        if (state.finished) {
-            lastOpen?.let { open(it.copy(at = anchor.positionMs), playOnOpen = anchor.resume) }
-            return
-        }
-        seek(anchor.positionMs, manual = false)
-    }
-
-    private fun seek(ms: Long, startPlaying: Boolean = false, manual: Boolean = true) {
+    private fun seek(ms: Long, startPlaying: Boolean = false) {
         rewindOnResume = false
         val item = active
         if (item == null) {
@@ -1013,7 +988,6 @@ constructor(
             if (change?.isActive == true || saved.finished) return
             val to = ms.coerceIn(0L, layout.durationMs)
             val request = lastOpen?.copy(at = to) ?: return
-            if (manual) rememberSeek(saved.positionMs, to)
             lastOpen = request
             if (startPlaying) open(request) else output.update { it.copy(positionMs = to) }
             return
@@ -1023,7 +997,6 @@ constructor(
             lastOpen?.let { open(it.copy(at = to)) }
             return
         }
-        if (manual) rememberSeek(item.now(player), to)
         if (output.value.loop?.covers(to) == false) output.update { it.copy(loop = null) }
         if (output.value.sleepAtMs?.let { to >= it } == true) timer(0, 0, false)
         if (startPlaying) wants = true
@@ -1191,7 +1164,7 @@ constructor(
             pause()
             timer(0, 0, false)
             if (limit != null && at > limit && limit < item.layout.durationMs)
-                seek(limit, manual = false)
+                seek(limit)
             hub.messages.tryEmit("定时结束，已暂停")
             return true
         }
@@ -1258,9 +1231,6 @@ constructor(
     }
 
     private fun tick() {
-        if (output.value.seekReturn?.valid(SystemClock.elapsedRealtime()) == false) {
-            output.update { it.copy(seekReturn = null) }
-        }
         // The sleep clock uses elapsed wall time. It advances even while paused or buffering.
         output.value.sleepUntil?.let { until ->
             val seconds = ((until - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 999) / 1000
@@ -1343,7 +1313,7 @@ constructor(
                     item.lastSection = index
                     val to = introTarget(chapter, rule.introSeconds, rule.outroSeconds, at)
                     if (to > at) {
-                        seek(to, manual = false)
+                        seek(to)
                         return
                     }
                 }
@@ -1355,7 +1325,7 @@ constructor(
                         chapter.endMs < item.layout.durationMs
                 ) {
                     if (!timerReached(item, chapter.endMs))
-                        seek(autoIntro(item, chapter.endMs), manual = false)
+                        seek(autoIntro(item, chapter.endMs))
                     return
                 }
             }

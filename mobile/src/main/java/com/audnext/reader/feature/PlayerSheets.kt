@@ -108,10 +108,9 @@ fun PlayerSheets() {
                             r.go("downloads")
                         }
                     } else if (r.mayDownload(book)) {
-                        val save = rememberStartDownload()
                         RowItem(Icons.Outlined.Download, "下载整书") {
                             close()
-                            save(book)
+                            r.download(book)
                         }
                     }
                     RowItem(Icons.Outlined.SkipNext, "跳过片头片尾", "单独为这本书设置") { r.sheet = "skip" }

@@ -670,32 +670,10 @@ internal fun PlayerControls(
         val jumpTo =
             Modifier.clip(CircleShape).clickable(onClickLabel = "跳到指定时间") { r.sheet = "jump" }
         val info: @Composable () -> Unit = {
-            val anchor = state.seekReturn
-            if (anchor != null && drag == null && state.error == null) {
-                Row(
-                    Modifier.clip(CircleShape)
-                        .background(colors.primaryContainer)
-                        .clickable(onClickLabel = "撤销跳转，回到 ${clock(anchor.positionMs)}") {
-                            controls.undoSeek()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Outlined.Undo,
-                        null,
-                        Modifier.size(16.dp),
-                        tint = colors.primary,
-                    )
-                    Hint("回到 ${clock(anchor.positionMs)}", color = colors.primary, maxLines = 1)
-                }
-            } else {
-                val summary =
-                    if (r.prefs.showTimeLeft) "全书剩余 ${clock(remaining)}"
-                    else "全书 ${clock(layout.durationMs)}"
-                Hint(summary, jumpTo.padding(horizontal = 6.dp, vertical = 6.dp), maxLines = 1)
-            }
+            val summary =
+                if (r.prefs.showTimeLeft) "全书剩余 ${clock(remaining)}"
+                else "全书 ${clock(layout.durationMs)}"
+            Hint(summary, jumpTo.padding(6.dp), maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(

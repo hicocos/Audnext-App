@@ -59,7 +59,7 @@ fun DetailScreen(id: String, topInset: Dp) {
             r.api.completion(id)
         }
     var sharing by remember(id) { mutableStateOf(false) }
-    var expanded by rememberSaveable(id) { mutableStateOf(true) }
+    var expanded by rememberSaveable(id) { mutableStateOf(false) }
     var more by remember(id) { mutableStateOf(false) }
     var completeConfirm by remember(id) { mutableStateOf(false) }
     var saving by remember(id) { mutableStateOf(false) }
@@ -292,7 +292,6 @@ private fun BookSummary(
     toggleIntro: () -> Unit,
 ) {
     val r = reader
-    val download = rememberStartDownload()
     val layout = book.timeline
     val local = r.local(book.itemId)
     val loaded = local?.status == DownloadRow.READY
@@ -306,7 +305,7 @@ private fun BookSummary(
                 else it.trim()
             }
         }
-    AlbumPlayback(book, at, completed, playing || loaded || (book.canListen && !denied), download)
+    AlbumPlayback(book, at, completed, playing || loaded || (book.canListen && !denied), r::download)
     if (!book.canListen || denied && !loaded) {
         Hint(book.statusText.ifBlank { "此书暂无可用的音轨" }, Modifier.padding(top = 8.dp), colors.error)
         if (denied) TextButton({ r.go("connection/${book.itemId}") }) { Text("检查播放权限") }
@@ -338,10 +337,8 @@ private fun BookSummary(
         }
     }
     if (!summary.isNullOrEmpty()) {
-        var collapsible by
-            rememberSaveable(book.itemId) {
-                mutableStateOf(summary.length > 75 || summary.lines().size > 4)
-            }
+        val previewLines = 4
+        var collapsible by remember(summary) { mutableStateOf(false) }
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -366,11 +363,11 @@ private fun BookSummary(
             summary,
             Modifier.fillMaxWidth().padding(bottom = 9.dp),
             color = colors.onSurface.copy(alpha = .82f),
-            maxLines = if (expanded) Int.MAX_VALUE else 4,
+            maxLines = if (expanded) Int.MAX_VALUE else previewLines,
             overflow = TextOverflow.Ellipsis,
             fontSize = 14.sp,
             lineHeight = 24.sp,
-            onTextLayout = { if (expanded && it.lineCount > 4) collapsible = true },
+            onTextLayout = { collapsible = it.didOverflowHeight || it.lineCount > previewLines },
         )
     }
 }

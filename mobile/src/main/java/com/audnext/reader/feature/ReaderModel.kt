@@ -291,7 +291,7 @@ class Reader(
         offline: Boolean? = null,
         collection: String? = null,
         version: String? = null,
-        expand: Boolean = true,
+        expand: Boolean = !playerBeside,
     ) {
         if (vm.accounts.current.value !== connection) return
         val ready = local(item)?.status == DownloadRow.READY
@@ -302,7 +302,7 @@ class Reader(
             collection,
             version,
         )
-        if (expand && !playerBeside) go("player")
+        if (expand) go("player")
     }
 
     fun isFavorite(book: Book): Boolean = changes.favorite(book)

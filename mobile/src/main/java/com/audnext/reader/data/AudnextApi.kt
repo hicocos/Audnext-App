@@ -78,7 +78,8 @@ interface PublicApi {
         @Body login: Login,
     ): retrofit2.Response<SiteSession>
 
-    @POST("geetest/challenge") suspend fun challenge(@Body body: Map<String, String>): Challenge
+    @POST("geetest/challenge")
+    suspend fun challenge(@Header("Origin") origin: String, @Body body: Map<String, String>): Challenge
 
     // Called synchronously on the OkHttp worker, using the separate client without a Bearer
     // interceptor.
