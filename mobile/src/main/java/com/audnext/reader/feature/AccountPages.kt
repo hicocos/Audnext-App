@@ -5,10 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,9 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
-import java.util.TimeZone
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonObject
 
@@ -26,7 +22,7 @@ import kotlinx.serialization.json.JsonObject
 fun StatisticsScreen() {
     val r = reader
     var period by rememberSaveable { mutableIntStateOf(1) }
-    val data = fetch(period) { r.api.listening(listOf(1, 7, 30)[period], TimeZone.getDefault().id) }
+    val data = listeningReport(today(), listOf(1, 7, 30)[period]) { report, _ -> report }
     Column {
         Header("听书统计")
         LazyColumn(contentPadding = PaddingValues(horizontal = indent, vertical = 8.dp)) {
@@ -80,7 +76,7 @@ fun StatisticsScreen() {
                         if (stats.top.isEmpty()) StatusPanel("还没有收听记录")
                         stats.top.forEach { row ->
                             RowItem(
-                                Icons.Outlined.Headphones,
+                                R.drawable.ic_headphones,
                                 row.title,
                                 value = clock(row.listenedMs),
                             ) {
@@ -190,7 +186,7 @@ fun PointsScreen() {
                     Hint("每一天 ${w.pointsPerDay} 积分，以下为折后所需积分。")
                     listOf(7, 30, 365).forEach { n ->
                         val cost = w.cost(n)
-                        RowItem(Icons.Outlined.EventAvailable, "续期 $n 天", value = "$cost 积分") {
+                        RowItem(R.drawable.ic_event_available, "续期 $n 天", value = "$cost 积分") {
                             if (!busy && w.balance >= cost) quote = Redeem(n, cost)
                             else if (!busy) r.notice("当前积分不足")
                         }
@@ -323,7 +319,7 @@ fun FeedbackScreen(source: String = "personal", itemId: String? = null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Hint("${day(entry.createdAt)} · $label · $status", Modifier.weight(1f))
                     if (entry.revision != null)
-                        Action(Icons.Outlined.DeleteOutline, "从我的反馈移除", muted) { remove = entry }
+                        Action(R.drawable.ic_delete, "从我的反馈移除", muted) { remove = entry }
                 }
                 Text(entry.message, Modifier.padding(vertical = 8.dp))
                 entry.reply?.let { Hint("管理员回复　$it", color = colors.primary) }

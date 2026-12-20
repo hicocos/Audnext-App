@@ -5,10 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import java.time.Instant
@@ -71,20 +68,20 @@ fun SecurityScreen() {
         LazyColumn(contentPadding = PaddingValues(horizontal = indent, vertical = 6.dp)) {
             item {
                 Paper {
-                    RowItem(Icons.Outlined.Lock, "修改密码") { form = "password" }
-                    RowItem(Icons.Outlined.MailOutline, "绑定邮箱与邮件提醒") { r.go("email") }
+                    RowItem(R.drawable.ic_lock, "修改密码") { form = "password" }
+                    RowItem(R.drawable.ic_mail, "绑定邮箱与邮件提醒") { r.go("email") }
                     if (!r.site.telegramBot.isNullOrBlank())
                         RowItem(
-                            Icons.Outlined.NotificationsActive,
+                            R.drawable.ic_notifications_active,
                             "Telegram 到期提醒",
                         ) {
                             form = "telegram"
                         }
-                    RowItem(Icons.Outlined.FileDownload, "导出个人记录", "服务器上的进度、书签和收听历史") {
+                    RowItem(R.drawable.ic_download, "导出个人记录", "服务器上的进度、书签和收听历史") {
                         r.go("records")
                     }
-                    RowItem(Icons.Outlined.Devices, "管理登录设备") { r.go("devices") }
-                    RowItem(Icons.AutoMirrored.Outlined.Logout, "退出其他设备", colored = true) {
+                    RowItem(R.drawable.ic_devices, "管理登录设备") { r.go("devices") }
+                    RowItem(R.drawable.ic_logout, "退出其他设备", colored = true) {
                         form = "others"
                     }
                 }
@@ -308,7 +305,7 @@ fun NotificationsScreen() {
         }
     Column {
         Header("站内消息") {
-            Action(Icons.Outlined.Refresh, "刷新") { r.changes.notices++ }
+            Action(R.drawable.ic_refresh, "刷新") { r.changes.notices++ }
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = indent),
@@ -336,8 +333,8 @@ fun NotificationsScreen() {
                         else -> "反馈有新进展"
                     }
                 RowItem(
-                    if (item.readAt == null) Icons.Outlined.MarkEmailUnread
-                    else Icons.Outlined.Drafts,
+                    if (item.readAt == null) R.drawable.ic_mark_email_unread
+                    else R.drawable.ic_drafts,
                     title,
                     instant(item.createdAt),
                     if (item.readAt == null) "未读" else "",

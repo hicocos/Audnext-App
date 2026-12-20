@@ -5,16 +5,13 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import com.audnext.reader.playback.PlayState
@@ -54,8 +51,8 @@ fun Collections() {
                     if (result.offline) Hint("仅显示之前打开过的书单及其中可离线播放的书。")
                     lists.forEach { list ->
                         RowItem(
-                            if (list.name == null) Icons.AutoMirrored.Outlined.QueueMusic
-                            else Icons.Outlined.LibraryMusic,
+                            if (list.name == null) R.drawable.ic_queue_music
+                            else R.drawable.ic_library_music,
                             list.label,
                             value = "${list.itemCount ?: list.items.size} 本",
                         ) {
@@ -68,7 +65,7 @@ fun Collections() {
                         StatusPanel(
                             "把想听的书放在一起",
                             "新建书单后，可以一次选中多本书。",
-                            Icons.Outlined.LibraryMusic,
+                            R.drawable.ic_library_music,
                             "新建书单",
                         ) {
                             creating = true
@@ -101,12 +98,12 @@ fun AddToList(book: Book) {
         }
     var creating by remember { mutableStateOf(false) }
     Sheet("加入书单", { r.addToList = null }) {
-        RowItem(Icons.Outlined.Add, "新建书单并加入") { creating = true }
+        RowItem(R.drawable.ic_add, "新建书单并加入") { creating = true }
         data.Content { lists ->
             LazyColumn {
                 items(lists) { list ->
                     RowItem(
-                        Icons.AutoMirrored.Outlined.QueueMusic,
+                        R.drawable.ic_queue_music,
                         list.label,
                         value = if (list.containsItem == true) "已添加" else "添加",
                     ) {
@@ -173,13 +170,13 @@ fun ListScreen(id: String) {
     Column {
         Header(value?.label ?: "书单") {
             if (canBatch) {
-                Action(Icons.Outlined.FileDownload, "批量下载") { dialog = "downloads" }
+                Action(R.drawable.ic_download, "批量下载") { dialog = "downloads" }
             }
             if (!offline && value != null) {
-                Action(Icons.Outlined.Add, "批量添加书籍") { picker.start(value) }
+                Action(R.drawable.ic_add, "批量添加书籍") { picker.start(value) }
                 if (value.name != null)
                     Box {
-                        Action(Icons.Outlined.MoreVert, "管理书单") { menu = true }
+                        Action(R.drawable.ic_more_vert, "管理书单") { menu = true }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem(
                                 text = { Text("重命名") },
@@ -187,7 +184,7 @@ fun ListScreen(id: String) {
                                     menu = false
                                     dialog = "rename"
                                 },
-                                leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                leadingIcon = { ReaderIcon(R.drawable.ic_edit, null) },
                             )
                             DropdownMenuItem(
                                 text = { Text("删除书单", color = colors.error) },
@@ -196,7 +193,7 @@ fun ListScreen(id: String) {
                                     dialog = "delete"
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Outlined.DeleteOutline, null, tint = colors.error)
+                                    ReaderIcon(R.drawable.ic_delete, null, tint = colors.error)
                                 },
                             )
                         }
@@ -214,7 +211,7 @@ fun ListScreen(id: String) {
                     { ids.firstOrNull()?.let { r.play(it, collection = id) } },
                     enabled = ids.isNotEmpty(),
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, null)
+                    ReaderIcon(R.drawable.ic_play_arrow_filled, null)
                     Text("按顺序播放")
                 }
                 Spacer(Modifier.weight(1f))
@@ -316,9 +313,9 @@ internal fun QueueSheet(state: PlayState, close: () -> Unit) {
                                     },
                                     enabled = book.canListen,
                                 ) {
-                                    Icon(
-                                        if (pause && following) Icons.Rounded.Pause
-                                        else Icons.Rounded.PlayArrow,
+                                    ReaderIcon(
+                                        if (pause && following) R.drawable.ic_pause_filled
+                                        else R.drawable.ic_play_arrow_filled,
                                         if (pause && following) "暂停" else "播放${entry.title}",
                                     )
                                 }

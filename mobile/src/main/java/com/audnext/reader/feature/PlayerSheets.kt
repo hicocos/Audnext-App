@@ -5,10 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import com.audnext.reader.playback.PlayState
@@ -36,14 +33,13 @@ fun PlayerSheets() {
     if (state.owner != r.id) return
     val book = state.book ?: return
     when (r.sheet) {
+        "more" -> MoreActions(state, book, close)
         "queue" -> QueueSheet(state, close)
         "chapters" -> Sheet("目录", close) { ChapterDirectory(book, state.positionMs, true) }
         "marks" -> Sheet("书签", close) { Marks(book, state.positionMs, true) }
         "speed" ->
             Sheet("播放倍速", close) { SpeedOptions(state.speed, book.itemId, r.controls::speed) }
-        "jump" -> Sheet("跳到指定时间", close) { JumpTo(state) }
         "repeat" -> RepeatSheet(state, close)
-        "share" -> ShareBook(book, state.positionMs, close)
         "timer" -> Sheet("睡眠定时", close) { TimerOptions(state) }
         "skip" -> Sheet("跳过片头片尾", close) { SkipOptions(book, state.positionMs) }
         "source" ->
@@ -52,8 +48,8 @@ fun PlayerSheets() {
                     val copy = r.local(book.itemId)
                     if (copy?.canSubstitute(book.mediaVersionId) == true && !state.finished) {
                         RowItem(
-                            if (state.source == "离线") Icons.Rounded.CheckCircle
-                            else Icons.Outlined.OfflinePin,
+                            if (state.source == "离线") R.drawable.ic_check_circle_filled
+                            else R.drawable.ic_offline_pin,
                             "播放已下载副本",
                             "有效至 ${day(copy.validUntil)} · ${sizeText(copy.bytes)}",
                             value = if (state.source == "离线") "当前" else null,
@@ -69,72 +65,6 @@ fun PlayerSheets() {
                     SourceOptions(if (state.source == "离线") null else r.prefs.playbackMode) {
                         r.controls.source(it)
                         close()
-                    }
-                }
-            }
-        "more" ->
-            Sheet("更多操作", close) {
-                LaunchedEffect(
-                    book.itemId,
-                    r.foregroundGeneration,
-                    r.online,
-                    r.site.downloadChannelOpen,
-                ) {
-                    if (r.online && r.site.downloadChannelOpen && r.local(book.itemId) == null)
-                        attempt { r.connection.detail(book.itemId) }
-                }
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    RowItem(Icons.Outlined.AutoStories, "书籍详情", book.title) { r.book(book.itemId) }
-                    SoundEffectSetting { r.sheet = "effects" }
-                    RowItem(Icons.AutoMirrored.Outlined.PlaylistAdd, "加入书单") {
-                        close()
-                        r.addToList = book
-                    }
-                    RowItem(Icons.Outlined.Subtitles, "字幕跟读", "选择本机 SRT、VTT 或 LRC 文件") {
-                        r.go("captions")
-                    }
-                    RowItem(Icons.Outlined.AccessTime, "跳到指定时间", value = clock(state.positionMs)) {
-                        r.sheet = "jump"
-                    }
-                    if (state.error == null && !state.finished)
-                        RowItem(
-                            Icons.Outlined.Repeat,
-                            "片段复听",
-                            "循环本章或自选起止点",
-                            value = if (state.loop != null) "已开启" else null,
-                        ) {
-                            r.sheet = "repeat"
-                        }
-                    RowItem(Icons.Outlined.History, "本书收听明细") { r.go("activity/${book.itemId}") }
-                    RowItem(Icons.Outlined.Share, "分享当前进度") { r.sheet = "share" }
-                    if (r.local(book.itemId) != null) {
-                        RowItem(Icons.Outlined.OfflinePin, "管理本机副本") {
-                            close()
-                            r.go("downloads")
-                        }
-                    } else if (r.mayDownload(book)) {
-                        RowItem(Icons.Outlined.Download, "下载整书") {
-                            close()
-                            r.download(book)
-                        }
-                    }
-                    RowItem(Icons.Outlined.SkipNext, "跳过片头片尾", "单独为这本书设置") { r.sheet = "skip" }
-                    RowItem(
-                        Icons.Outlined.GraphicEq,
-                        "切换播放来源",
-                        value = state.source,
-                    ) {
-                        r.sheet = "source"
-                    }
-                    RowItem(Icons.Outlined.Feedback, "反馈播放问题") {
-                        r.go("report/player/${book.itemId}")
-                    }
-                    NightPlayerSwitch()
-                    RowItem(Icons.Outlined.Settings, "播放设置") { r.go("preferences") }
-                    RowItem(Icons.Outlined.StopCircle, "停止播放", colored = true) {
-                        close()
-                        r.controls.stop()
-                        r.back()
                     }
                 }
             }
@@ -156,7 +86,7 @@ fun SpeedOptions(value: Float, itemId: String? = null, select: (Float) -> Unit) 
                 { select(((current * 20).roundToInt() - 1) / 20f) },
                 enabled = current > .5f,
             ) {
-                Icon(Icons.Outlined.Remove, "减速 0.05")
+                ReaderIcon(R.drawable.ic_remove, "减速 0.05")
             }
             Text(
                 speedText(current),
@@ -170,7 +100,7 @@ fun SpeedOptions(value: Float, itemId: String? = null, select: (Float) -> Unit) 
                 { select(((current * 20).roundToInt() + 1) / 20f) },
                 enabled = current < 3f,
             ) {
-                Icon(Icons.Outlined.Add, "加速 0.05")
+                ReaderIcon(R.drawable.ic_add, "加速 0.05")
             }
         }
         Slider(
@@ -285,7 +215,7 @@ private fun TimerOptions(state: PlayState) {
                 }
             }
         }
-        RowItem(Icons.Outlined.MoreTime, "自定义时长", value = "1 至 360 分钟") { custom = true }
+        RowItem(R.drawable.ic_more_time, "自定义时长", value = "1 至 360 分钟") { custom = true }
         if (r.prefs.lastTimerMinutes !in listOf(15, 30, 60))
             TextButton({ time(r.prefs.lastTimerMinutes) }) {
                 Text("沿用上次的 ${r.prefs.lastTimerMinutes} 分钟")
@@ -308,7 +238,7 @@ private fun TimerOptions(state: PlayState) {
                 }
             }
         }
-        RowItem(Icons.Outlined.FormatListNumbered, "自定义章节数", value = "1 至 99 章") {
+        RowItem(R.drawable.ic_format_list_numbered, "自定义章节数", value = "1 至 99 章") {
             customChapters = true
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = colors.outlineVariant)
@@ -410,65 +340,6 @@ fun SourceOptions(selected: String?, change: (String) -> Unit) {
 }
 
 @Composable
-private fun JumpTo(state: PlayState) {
-    val r = reader
-    val timeline = state.timeline ?: return
-    val current = remember(timeline) { state.positionMs }
-    val chapter = remember(timeline) { timeline.chapter(current) }
-    var scope by remember { mutableIntStateOf(0) }
-    val startMs = if (scope == 0) chapter.startMs else 0L
-    val endMs = if (scope == 0) chapter.endMs else timeline.durationMs
-    var value by remember(scope) { mutableStateOf(clock(current - startMs)) }
-    val time = parseClock(value)
-    val valid = time != null && time < endMs - startMs
-    val target = startMs + (time ?: 0L)
-    Column(Modifier.verticalScroll(rememberScrollState()).imePadding()) {
-        Spacer(Modifier.height(10.dp))
-        ChipLine(listOf("当前章节", "整本书"), scope) { scope = it }
-        Spacer(Modifier.height(10.dp))
-        FormInput(value, "时:分:秒 或 分:秒", maxLength = 16) {
-            value = it.filter { ch -> ch.isDigit() || ch == ':' || ch == '：' }
-        }
-        Hint("可跳转范围  00:00 至 ${clock(endMs - startMs)}（不含终点）")
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 9.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            for (delta in listOf(-10, -1, 1, 10)) {
-                FilledTonalButton(
-                    {
-                        val base = if (valid) target - startMs else current - startMs
-                        value = clock((base + delta * 1000L).coerceIn(0L, endMs - startMs - 1L))
-                    },
-                    Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 9.dp),
-                ) {
-                    Text(if (delta > 0) "+$delta 秒" else "$delta 秒", maxLines = 1)
-                }
-            }
-        }
-        if (valid) {
-            val result = timeline.chapter(target)
-            Hint(
-                "${result.title}  ·  ${clock(target - result.startMs)}",
-                Modifier.padding(vertical = 10.dp),
-                colors.primary,
-            )
-        } else Hint("请检查时间和范围", color = colors.error)
-        ReaderButton(
-            {
-                r.controls.seek(target)
-                r.sheet = null
-            },
-            Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp),
-            enabled = valid,
-        ) {
-            Text("跳到这里")
-        }
-    }
-}
-
-@Composable
 private fun SkipControl(label: String, value: Int, sample: Int?, change: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -480,8 +351,8 @@ private fun SkipControl(label: String, value: Int, sample: Int?, change: (Int) -
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp,
         )
-        Action(Icons.Outlined.Remove, "$label 减一秒", enabled = value > 0) { change(value - 1) }
-        Action(Icons.Outlined.Add, "$label 加一秒", enabled = value < 180) { change(value + 1) }
+        Action(R.drawable.ic_remove, "$label 减一秒", enabled = value > 0) { change(value - 1) }
+        Action(R.drawable.ic_add, "$label 加一秒", enabled = value < 180) { change(value + 1) }
     }
     Slider(value.toFloat(), { change(it.roundToInt()) }, valueRange = 0f..180f)
     if (sample != null && sample in 1..180) {

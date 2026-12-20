@@ -5,8 +5,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +25,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.BookList
 import com.audnext.reader.domain.Entry
@@ -254,7 +253,7 @@ internal fun EditOrder(editor: ListEditor) {
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Outlined.DragHandle, "拖动${book.title}", tint = muted)
+                                ReaderIcon(R.drawable.ic_drag_handle, "拖动${book.title}", tint = muted)
                             }
                             BookArt(book, Modifier.width(50.dp))
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -268,7 +267,7 @@ internal fun EditOrder(editor: ListEditor) {
                             }
                             Box {
                                 Action(
-                                    Icons.Outlined.MoreVert,
+                                    R.drawable.ic_more_vert,
                                     "调整${book.title}",
                                     enabled = !editor.saving,
                                 ) {

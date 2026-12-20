@@ -5,10 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -19,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -32,9 +29,9 @@ fun ShelfScreen() {
     val page = r.shelfPage.takeIf { it in labels.indices } ?: 0
     Column(Modifier.fillMaxSize()) {
         Header("书架", false) {
-            Action(Icons.Outlined.Search, "找书") { r.search() }
-            Action(Icons.Outlined.History, "收听历史") { r.go("history") }
-            if (r.mayDownload) Action(Icons.Outlined.Download, "下载中心") { r.go("downloads") }
+            Action(R.drawable.ic_search, "找书") { r.search() }
+            Action(R.drawable.ic_history, "收听历史") { r.go("history") }
+            if (r.mayDownload) Action(R.drawable.ic_download, "下载中心") { r.go("downloads") }
         }
         Column(Modifier.padding(horizontal = indent)) {
             ChipLine(labels, page) { r.shelfPage = it }
@@ -263,7 +260,7 @@ fun DownloadsScreen(header: Boolean = true) {
     Column(Modifier.fillMaxSize()) {
         if (header)
             Header("离线下载") {
-                Action(Icons.Outlined.Settings, "下载设置") { r.go("preferences") }
+                Action(R.drawable.ic_settings, "下载设置") { r.go("preferences") }
             }
         LazyColumn(
             state = sectionList("shelf"),
@@ -340,7 +337,7 @@ fun DownloadsScreen(header: Boolean = true) {
                     StatusPanel(
                         "还没有离线书籍",
                         "在有下载权限的书籍详情页，点击「下载」即可保存整书。",
-                        Icons.Outlined.FileDownload,
+                        R.drawable.ic_download,
                         "前往找书",
                     ) {
                         r.go("find")
@@ -376,7 +373,7 @@ fun DownloadsScreen(header: Boolean = true) {
                         book,
                         label,
                         trailing = {
-                            Action(Icons.Outlined.DeleteOutline, "移除${book.title}", muted) {
+                            Action(R.drawable.ic_delete, "移除${book.title}", muted) {
                                 remove = row
                             }
                         },
@@ -408,7 +405,7 @@ fun DownloadsScreen(header: Boolean = true) {
                         )
                         if (ready && row.valid(now)) {
                             FilledTonalButton({ r.play(book.itemId, offline = true) }) {
-                                Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+                                ReaderIcon(R.drawable.ic_play_arrow_filled, null, Modifier.size(18.dp))
                                 Text("离线播放")
                             }
                         } else if (active) {

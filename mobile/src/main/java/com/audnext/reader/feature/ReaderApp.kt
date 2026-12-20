@@ -11,9 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -435,6 +432,7 @@ private fun Connected(
                             }
                             composable("captions") { CaptionScreen() }
                             composable("preferences") { PreferenceScreen() }
+                            composable("preferences/playback") { PreferenceScreen(1) }
                             composable("preferences/network") { PreferenceScreen(3) }
                             composable("sync") { SyncScreen() }
                             composable("devices") { DevicesScreen() }

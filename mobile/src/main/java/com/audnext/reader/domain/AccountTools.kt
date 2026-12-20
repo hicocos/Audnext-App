@@ -9,6 +9,9 @@ data class Listening(
     val previous: ListeningRow,
     val series: List<ListeningRow>,
     val top: List<ListeningRow>,
+    val startDate: String? = null,
+    val days: Int? = null,
+    val timeZone: String? = null,
 )
 
 @Serializable

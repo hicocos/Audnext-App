@@ -2,15 +2,13 @@
 
 package com.audnext.reader.feature
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -24,11 +22,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.domain.*
 import java.time.LocalDate
 import kotlin.random.Random
@@ -149,7 +147,7 @@ fun DiscoverScreen() {
     }
     Column(Modifier.fillMaxSize()) {
         Header("发现", false) {
-            Action(Icons.Outlined.Search, "找书") { r.search() }
+            Action(R.drawable.ic_search, "找书") { r.search() }
             if (offline) {
                 if (saved.isNotEmpty()) TextButton({ r.go("downloads") }) { Text("本机下载") }
             } else
@@ -160,7 +158,7 @@ fun DiscoverScreen() {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+                    ReaderIcon(R.drawable.ic_expand_more, null, Modifier.size(18.dp))
                 }
         }
         PullToRefreshBox(
@@ -226,7 +224,7 @@ fun DiscoverScreen() {
                         StatusPanel(
                             "本机没有可离线播放的书",
                             "连接书库后可以浏览作品和下载音频。",
-                            Icons.Outlined.CloudOff,
+                            R.drawable.ic_cloud_off,
                             "查看下载",
                         ) {
                             r.go("downloads")
@@ -242,9 +240,9 @@ fun DiscoverScreen() {
                             Modifier.fillMaxWidth().padding(top = 17.dp, bottom = 7.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            BrowseButton("authors", Icons.Outlined.EditNote, colors.primary)
-                            BrowseButton("narrators", Icons.Outlined.MicNone, colors.tertiary)
-                            BrowseButton("series", Icons.Outlined.Layers, colors.secondary)
+                            BrowseButton("authors", R.drawable.ic_edit_note, colors.primary)
+                            BrowseButton("narrators", R.drawable.ic_mic, colors.tertiary)
+                            BrowseButton("series", R.drawable.ic_layers, colors.secondary)
                         }
                     }
                 if (suggested.isNotEmpty())
@@ -274,7 +272,7 @@ fun DiscoverScreen() {
                 if (!offline && more.isEmpty() && featured != null)
                     item {
                         Spacer(Modifier.height(12.dp))
-                        RowItem(Icons.Outlined.AutoStories, "浏览全部书目", name) {
+                        RowItem(R.drawable.ic_auto_stories, "浏览全部书目", name) {
                             r.go("browse/catalog")
                         }
                     }
@@ -285,7 +283,7 @@ fun DiscoverScreen() {
 }
 
 @Composable
-private fun RowScope.BrowseButton(kind: String, icon: ImageVector, tint: Color) {
+private fun RowScope.BrowseButton(kind: String, @DrawableRes icon: Int, tint: Color) {
     val r = reader
     BoxWithConstraints(
         Modifier.weight(1f)
@@ -305,7 +303,7 @@ private fun RowScope.BrowseButton(kind: String, icon: ImageVector, tint: Color) 
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(icon, null, Modifier.size(21.dp), tint = tint)
+                ReaderIcon(icon, null, Modifier.size(21.dp), tint = tint)
                 Text(
                     label,
                     fontWeight = FontWeight.Medium,
@@ -318,7 +316,7 @@ private fun RowScope.BrowseButton(kind: String, icon: ImageVector, tint: Color) 
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(icon, null, Modifier.size(22.dp), tint = tint)
+                ReaderIcon(icon, null, Modifier.size(22.dp), tint = tint)
                 Text(label, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
             }
     }
@@ -373,8 +371,8 @@ internal fun Spotlight(book: Book, rotate: Boolean, offline: Boolean, next: () -
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        Icons.Rounded.AutoAwesome,
+                    ReaderIcon(
+                        R.drawable.ic_auto_awesome,
                         null,
                         Modifier.size(17.dp),
                         tint = Color(0xFFFED59B),
@@ -427,8 +425,8 @@ internal fun Spotlight(book: Book, rotate: Boolean, offline: Boolean, next: () -
                             ),
                     ) {
                         if (!tiny)
-                            Icon(
-                                if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            ReaderIcon(
+                                if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
                                 null,
                                 Modifier.size(19.dp),
                             )
@@ -441,7 +439,7 @@ internal fun Spotlight(book: Book, rotate: Boolean, offline: Boolean, next: () -
                     }
                     if (rotate && compact)
                         IconButton(next) {
-                            Icon(Icons.Outlined.Shuffle, "换一本", tint = white)
+                            ReaderIcon(R.drawable.ic_shuffle, "换一本", tint = white)
                         }
                     else if (rotate)
                         TextButton(
@@ -449,7 +447,7 @@ internal fun Spotlight(book: Book, rotate: Boolean, offline: Boolean, next: () -
                             Modifier.padding(start = 4.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp),
                         ) {
-                            Icon(Icons.Outlined.Shuffle, null, Modifier.size(16.dp), tint = white)
+                            ReaderIcon(R.drawable.ic_shuffle, null, Modifier.size(16.dp), tint = white)
                             Spacer(Modifier.width(3.dp))
                             Text("换一本", fontSize = 13.sp, color = white, maxLines = 1)
                         }

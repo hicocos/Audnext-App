@@ -16,10 +16,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,7 +26,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -44,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import com.audnext.reader.playback.PlayState
@@ -100,7 +96,7 @@ fun PlayerScreen() {
                             .heightIn(min = 54.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Action(Icons.Rounded.KeyboardArrowDown, "收起播放器") { r.back() }
+                        Action(R.drawable.ic_keyboard_arrow_down, "收起播放器") { r.back() }
                         Text(
                             book?.title ?: "播放器",
                             Modifier.weight(1f).clickable(enabled = book != null) {
@@ -113,13 +109,13 @@ fun PlayerScreen() {
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (book != null) {
-                            Action(Icons.AutoMirrored.Outlined.PlaylistPlay, "播放队列") {
+                            Action(R.drawable.ic_playlist_play, "播放队列") {
                                 r.sheet = "queue"
                             }
                             val liked = r.isFavorite(book)
                             Action(
-                                if (liked) Icons.Rounded.Favorite
-                                else Icons.Outlined.FavoriteBorder,
+                                if (liked) R.drawable.ic_favorite_filled
+                                else R.drawable.ic_favorite,
                                 if (liked) "取消收藏" else "收藏",
                                 colors.primary,
                             ) {
@@ -133,8 +129,8 @@ fun PlayerScreen() {
                         StatusPanel(
                             if (error == METERED_STREAM_NOTICE) "已开启流量保护" else "暂时无法播放",
                             error,
-                            if (error == METERED_STREAM_NOTICE) Icons.Outlined.DataSaverOn
-                            else Icons.Outlined.HeadsetOff,
+                            if (error == METERED_STREAM_NOTICE) R.drawable.ic_data_saver_on
+                            else R.drawable.ic_headset_off,
                             "重试",
                         ) {
                             r.controls.toggle()
@@ -205,7 +201,7 @@ fun PlayerScreen() {
                                         { r.play(prior.itemId) },
                                         Modifier.padding(top = 8.dp),
                                     ) {
-                                        Icon(Icons.Rounded.PlayArrow, null)
+                                        ReaderIcon(R.drawable.ic_play_arrow_filled, null)
                                         Text(if (at != null && at > 0L) "继续收听" else "开始收听")
                                     }
                                     TextButton({ r.book(prior.itemId) }) { Text("查看书籍详情") }
@@ -319,15 +315,12 @@ fun PlayerScreen() {
                             listOf(state.loop, state.sleepLabel, state.error).count { it != null }
                         val measured = with(density) { controlsHeight.toDp() }
                         val estimate =
-                            (if (compact) 304.dp else 356.dp) +
+                            (if (compact) 284.dp else 336.dp) +
                                 (fontScale - 1f).coerceAtLeast(0f) * 105.dp +
                                 43.dp * statusRows
                         val controls = if (controlsHeight == 0) estimate else measured
-                        // The controls are measured independently and never squeezed. Only the
-                        // cover
-                        // gives up
-                        // space, and the entire panel can still scroll with accessibility-size
-                        // text.
+                        // Keep the controls at full size. The cover yields space first, then the
+                        // panel can scroll when the user has selected a large system font.
                         val available = (maxHeight - controls - gap - 32.dp).coerceAtLeast(100.dp)
                         val coverSize by
                             animateDpAsState(
@@ -342,7 +335,7 @@ fun PlayerScreen() {
                                 .widthIn(max = 520.dp)
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 24.dp),
+                                .padding(horizontal = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -355,7 +348,7 @@ fun PlayerScreen() {
                                     .playerReveal(.64f, 50.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                PlayerControls(state, book, layout, compact)
+                                PlayerControls(state, book, layout, compact, inset = 16.dp)
                             }
                             Spacer(Modifier.height(14.dp))
                         }
@@ -467,7 +460,7 @@ private fun PlayerCover(book: Book, width: Dp) {
                     .size(46.dp)
                     .background(Color.Black.copy(alpha = .57f), CircleShape),
             ) {
-                Icon(Icons.Outlined.Subtitles, "打开字幕跟读", tint = Color.White)
+                ReaderIcon(R.drawable.ic_subtitles, "打开字幕跟读", tint = Color.White)
             }
         }
         if (liquid) Box(Modifier.align(Alignment.Center)) { CoverFeedback() }
@@ -491,6 +484,24 @@ internal fun PlayerControls(
     layout: com.audnext.reader.domain.Timeline,
     compact: Boolean,
     short: Boolean = false,
+    inset: Dp = 0.dp,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = inset),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        PlaybackControls(state, book, layout, compact, short)
+    }
+    PlayerTools(state)
+}
+
+@Composable
+private fun PlaybackControls(
+    state: PlayState,
+    book: Book,
+    layout: com.audnext.reader.domain.Timeline,
+    compact: Boolean,
+    short: Boolean,
 ) {
     val r = reader
     val controls = r.controls
@@ -565,9 +576,10 @@ internal fun PlayerControls(
                     kotlin.math.abs(it.bookMs - preview) <= (duration / 100L).coerceIn(1000L, 6000L)
                 }
         else null
+    val largeType = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
     val summary =
-        listOfNotNull(state.source, chapterLabel, "已听 $percentage%")
-            .joinToString(if (compact) " · " else "  ·  ")
+        listOfNotNull(state.source, chapterLabel, if (largeType) "$percentage%" else "已听 $percentage%")
+            .joinToString(if (compact || largeType) " · " else "  ·  ")
     if (glass.enabled) {
         GlassSeekReadout(
             summary,
@@ -584,16 +596,14 @@ internal fun PlayerControls(
             if (nearestMark != null)
                 "书签 ${clock(nearestMark.bookMs)}  ·  ${nearestMark.note.orEmpty().replace('\n',' ')}"
             else if (drag != null) "定位到 ${clock(preview)}  ·  全书 $percentage%"
-            else
-                listOfNotNull(state.source, chapterLabel, "已听 $percentage%")
-                    .joinToString(if (compact) " · " else "  ·  "),
+            else summary,
             Modifier.clip(CircleShape)
                 .clickable(onClickLabel = "切换播放来源") {
                     r.sheet = "source"
                 }
                 .padding(horizontal = 8.dp, vertical = 3.dp),
             color = if (nearestMark == null) muted else colors.primary,
-            maxLines = 1,
+            maxLines = if (drag == null) 2 else 1,
         )
     }
     if (!state.canSync) Hint("仅记录本机进度", color = colors.tertiary)
@@ -604,7 +614,7 @@ internal fun PlayerControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(Icons.Outlined.Repeat, null, Modifier.size(17.dp), tint = colors.primary)
+            ReaderIcon(R.drawable.ic_repeat, null, Modifier.size(17.dp), tint = colors.primary)
             Hint(
                 "${clock(loop.start)} – ${clock(loop.end)}  ·  $turns",
                 Modifier.weight(1f, fill = false).clickable { r.sheet = "repeat" }.padding(6.dp),
@@ -667,13 +677,11 @@ internal fun PlayerControls(
             maxWidth <
                 (240.dp + 8.dp * (start.length + end.length - 10)) *
                     androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val jumpTo =
-            Modifier.clip(CircleShape).clickable(onClickLabel = "跳到指定时间") { r.sheet = "jump" }
         val info: @Composable () -> Unit = {
             val summary =
                 if (r.prefs.showTimeLeft) "全书剩余 ${clock(remaining)}"
                 else "全书 ${clock(layout.durationMs)}"
-            Hint(summary, jumpTo.padding(6.dp), maxLines = 1)
+            Hint(summary, Modifier.padding(6.dp), maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
@@ -681,9 +689,9 @@ internal fun PlayerControls(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Hint(start, jumpTo.padding(vertical = 6.dp))
+                Hint(start, Modifier.padding(vertical = 6.dp))
                 if (!short) info()
-                Hint(end, jumpTo.padding(vertical = 6.dp))
+                Hint(end, Modifier.padding(vertical = 6.dp))
             }
             if (short) info()
         }
@@ -697,7 +705,7 @@ internal fun PlayerControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TransportAction({ controls.chapter(false) }, "上一章", -2) {
-                Icon(Icons.Rounded.SkipPrevious, null, Modifier.size(26.dp))
+                ReaderIcon(R.drawable.ic_skip_previous_filled, null, Modifier.size(26.dp))
             }
             SkipButton(jump, false) { skip(-jump) }
             val pause = state.playRequested && !state.finished && state.error == null
@@ -718,7 +726,7 @@ internal fun PlayerControls(
             }
             SkipButton(jump, true) { skip(jump) }
             TransportAction({ controls.chapter(true) }, "下一章", 2) {
-                Icon(Icons.Rounded.SkipNext, null, Modifier.size(26.dp))
+                ReaderIcon(R.drawable.ic_skip_next_filled, null, Modifier.size(26.dp))
             }
         }
     }
@@ -726,38 +734,6 @@ internal fun PlayerControls(
     if (!glass.enabled) {
         HorizontalDivider(color = colors.outlineVariant)
         Spacer(Modifier.height(7.dp))
-    }
-    BoxWithConstraints(
-        Modifier.fillMaxWidth()
-            .liquid(GlassKind.Control, radius = 28.dp)
-            .padding(
-                horizontal = if (glass.enabled) 6.dp else 0.dp,
-                vertical = if (glass.enabled) 3.dp else 0.dp,
-            )
-    ) {
-        val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val fitsEffects = maxWidth >= 288.dp * fontScale.coerceAtLeast(1f)
-        Row(Modifier.fillMaxWidth()) {
-            PlayerTool("目录", Icons.AutoMirrored.Outlined.QueueMusic, short = short) {
-                r.sheet = "chapters"
-            }
-            PlayerTool("倍速", value = speedText(state.speed), short = short) { r.sheet = "speed" }
-            PlayerTool("定时", Icons.Outlined.Bedtime, active = state.sleepLabel != null, short = short) {
-                r.sheet = "timer"
-            }
-            if (fitsEffects) {
-                PlayerTool(
-                    "音效",
-                    Icons.Outlined.Equalizer,
-                    active = r.prefs.soundEffect != SoundEffect.ORIGINAL || r.prefs.skipSilence,
-                    short = short,
-                ) {
-                    r.sheet = "effects"
-                }
-            }
-            PlayerTool("书签", Icons.Outlined.BookmarkBorder, short = short) { r.sheet = "marks" }
-            PlayerTool("更多", Icons.Rounded.MoreHoriz, short = short) { r.sheet = "more" }
-        }
     }
 }
 
@@ -800,43 +776,6 @@ private fun SkipButton(seconds: Int, forward: Boolean, click: () -> Unit) {
                 lineHeight = 14.sp,
             )
         }
-    }
-}
-
-@Composable
-private fun RowScope.PlayerTool(
-    title: String,
-    icon: ImageVector? = null,
-    value: String? = null,
-    active: Boolean = false,
-    short: Boolean,
-    onClick: () -> Unit,
-) {
-    val color = if (active) colors.primary else colors.onSurface
-    Column(
-        Modifier.weight(1f)
-            .toolContact(active, onClick)
-            .padding(vertical = if (short) 4.dp else if (glass.enabled) 10.dp else 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (short) 2.dp else 7.dp),
-    ) {
-        if (icon != null) Icon(icon, null, Modifier.size(25.dp), tint = color)
-        else
-            Text(
-                value.orEmpty(),
-                Modifier.heightIn(min = 25.dp),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = color,
-            )
-        Text(
-            title,
-            color = color,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-        )
     }
 }
 

@@ -18,10 +18,6 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +30,7 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import com.google.zxing.*
@@ -209,7 +206,7 @@ fun SiteScanner(close: () -> Unit, onSite: (String) -> Unit) {
                     { ask.launch(Manifest.permission.CAMERA) },
                     Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 ) {
-                    Icon(Icons.Outlined.PhotoCamera, null)
+                    ReaderIcon(R.drawable.ic_photo_camera, null)
                     Text(" 使用相机扫码")
                 }
             }

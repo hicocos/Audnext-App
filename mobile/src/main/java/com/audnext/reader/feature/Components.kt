@@ -2,6 +2,7 @@
 
 package com.audnext.reader.feature
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -9,10 +10,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,7 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -30,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import java.time.Instant
@@ -38,16 +36,27 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 
+/** Shared single-colour Material Symbols. The current surface supplies the tint. */
+@Composable
+internal fun ReaderIcon(
+    @DrawableRes icon: Int,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+) {
+    Icon(painterResource(icon), contentDescription, modifier, tint)
+}
+
 @Composable
 fun Action(
-    icon: ImageVector,
+    @DrawableRes icon: Int,
     label: String,
     tint: Color = colors.onSurface,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     IconButton(onClick, enabled = enabled) {
-        Icon(icon, label, tint = if (enabled) tint else muted.copy(alpha = .45f))
+        ReaderIcon(icon, label, tint = if (enabled) tint else muted.copy(alpha = .45f))
     }
 }
 
@@ -64,7 +73,7 @@ fun Header(
             .heightIn(min = 60.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (back) Action(Icons.AutoMirrored.Outlined.ArrowBack, "返回") { r.back() }
+        if (back) Action(R.drawable.ic_arrow_back, "返回") { r.back() }
         Text(
             name,
             Modifier.weight(1f),
@@ -92,7 +101,7 @@ fun Section(title: String, label: String? = null, onClick: () -> Unit = {}) {
         if (label != null)
             TextButton(onClick, contentPadding = PaddingValues(horizontal = 2.dp)) {
                 Text(label, fontSize = 13.sp, color = muted)
-                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = muted)
+                ReaderIcon(R.drawable.ic_chevron_right, null, Modifier.size(18.dp), tint = muted)
             }
     }
 }
@@ -119,7 +128,7 @@ fun Hint(
 fun StatusPanel(
     title: String,
     message: String? = null,
-    icon: ImageVector = Icons.Outlined.Headphones,
+    @DrawableRes icon: Int = R.drawable.ic_headphones,
     action: String? = null,
     onClick: () -> Unit = {},
 ) {
@@ -128,7 +137,7 @@ fun StatusPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
-        Icon(
+        ReaderIcon(
             icon,
             null,
             Modifier.size(46.dp).background(colors.secondaryContainer, CircleShape).padding(11.dp),
@@ -181,7 +190,7 @@ fun <T> Load<T>.Content(content: @Composable (T) -> Unit) {
                 }
             content(data)
         }
-        error != null -> StatusPanel("暂时无法加载", error, Icons.Outlined.CloudOff, "重新加载", ::reload)
+        error != null -> StatusPanel("暂时无法加载", error, R.drawable.ic_cloud_off, "重新加载", ::reload)
         busy -> Pending()
     }
 }
@@ -190,7 +199,7 @@ fun <T> Load<T>.Content(content: @Composable (T) -> Unit) {
 fun <T> Pager<T>.Tail(title: String = "暂无内容", detail: String? = null) {
     when {
         busy && (!initialized || cursor != null) -> Pending()
-        error != null && !busy -> StatusPanel("加载未完成", error, Icons.Outlined.CloudOff, "重试", ::more)
+        error != null && !busy -> StatusPanel("加载未完成", error, R.drawable.ic_cloud_off, "重试", ::more)
         cursor != null -> LaunchedEffect(cursor) { more() }
         items.isEmpty() -> StatusPanel(title, detail)
     }
@@ -198,7 +207,7 @@ fun <T> Pager<T>.Tail(title: String = "暂无内容", detail: String? = null) {
 
 @Composable
 fun RowItem(
-    icon: ImageVector,
+    @DrawableRes icon: Int,
     label: String,
     subtitle: String? = null,
     value: String? = null,
@@ -214,7 +223,7 @@ fun RowItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        Icon(
+        ReaderIcon(
             icon,
             null,
             tint = if (colored) colors.error else colors.primary,
@@ -230,7 +239,7 @@ fun RowItem(
             subtitle?.let { Hint(it, maxLines = 3) }
         }
         if (!value.isNullOrBlank()) Hint(value, Modifier.widthIn(max = 135.dp), maxLines = 2)
-        Icon(Icons.Outlined.ChevronRight, null, tint = muted, modifier = Modifier.size(18.dp))
+        ReaderIcon(R.drawable.ic_chevron_right, null, tint = muted, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -411,8 +420,8 @@ fun BookRow(
                 onClick = { if (playing) r.controls.toggle() else play() },
                 modifier = Modifier.size(48.dp),
             ) {
-                Icon(
-                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                ReaderIcon(
+                    if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
                     if (playing) "暂停${book.title}" else "收听${book.title}",
                     tint = colors.primary,
                 )
@@ -448,8 +457,8 @@ fun BookTile(
             val percentage = fraction(position, playing?.timeline?.durationMs ?: book.durationMs)
             if (book.card?.completed == true || (book.itemId in r.availableIds)) {
                 val complete = book.card?.completed == true
-                Icon(
-                    if (complete) Icons.Rounded.Check else Icons.Rounded.OfflinePin,
+                ReaderIcon(
+                    if (complete) R.drawable.ic_check else R.drawable.ic_offline_pin_filled,
                     if (complete) "已听完" else "可离线收听",
                     Modifier.align(Alignment.BottomStart)
                         .padding(6.dp)
@@ -460,8 +469,8 @@ fun BookTile(
                 )
             }
             if (r.playingId == book.itemId) {
-                Icon(
-                    Icons.Rounded.GraphicEq,
+                ReaderIcon(
+                    R.drawable.ic_graphic_eq,
                     "正在播放",
                     Modifier.align(Alignment.BottomEnd)
                         .padding(7.dp)
@@ -551,7 +560,7 @@ fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() 
             Column(Modifier.fillMaxWidth().padding(horizontal = indent).padding(bottom = 19.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Action(Icons.Rounded.Close, "关闭", onClick = close)
+                    Action(R.drawable.ic_close, "关闭", onClick = close)
                 }
                 content()
             }

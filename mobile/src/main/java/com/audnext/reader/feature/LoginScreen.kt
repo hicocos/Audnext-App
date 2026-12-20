@@ -14,10 +14,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -226,7 +223,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                 if (!liquid) Logo(39.dp)
                 Spacer(Modifier.weight(1f))
                 IconButton(about, Modifier.size(48.dp).liquid(reactive = true)) {
-                    Icon(Icons.Outlined.Info, "关于 Audnext")
+                    ReaderIcon(R.drawable.ic_info, "关于 Audnext")
                 }
                 Spacer(Modifier.width(10.dp))
                 LoginAppearance(vm)
@@ -271,10 +268,10 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                     enabled = !working,
                     label = "站点地址",
                     placeholder = { Text("https://") },
-                    leadingIcon = { Icon(Icons.Outlined.Language, null) },
+                    leadingIcon = { ReaderIcon(R.drawable.ic_language, null) },
                     trailingIcon = {
                         Action(
-                            Icons.Outlined.QrCodeScanner,
+                            R.drawable.ic_qr_code_scanner,
                             "扫描站点二维码",
                             colors.primary,
                             enabled = !working,
@@ -293,21 +290,21 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                     Spacer(Modifier.height(7.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton({ caPicker.launch(arrayOf("*/*")) }, enabled = !working) {
-                            Icon(
-                                if (ca == null) Icons.Outlined.Shield
-                                else Icons.Outlined.VerifiedUser,
+                            ReaderIcon(
+                                if (ca == null) R.drawable.ic_shield
+                                else R.drawable.ic_verified_user,
                                 null,
                                 Modifier.size(17.dp),
                             )
                             Spacer(Modifier.width(7.dp))
                             Text(if (ca == null) "私有站点 CA（可选）" else "已载入站点 CA")
                         }
-                        if (ca != null) Action(Icons.Rounded.Close, "移除 CA") { ca = null }
+                        if (ca != null) Action(R.drawable.ic_close, "移除 CA") { ca = null }
                     }
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Lock, null, Modifier.size(15.dp), tint = colors.primary)
+                    ReaderIcon(R.drawable.ic_lock, null, Modifier.size(15.dp), tint = colors.primary)
                     Hint(address, Modifier.weight(1f).padding(start = 7.dp), maxLines = 2)
                     TextButton({ changeSite() }, enabled = !working) { Text("更换站点") }
                 }
@@ -324,7 +321,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                     Modifier.fillMaxWidth(),
                     enabled = !working,
                     label = "用户名",
-                    leadingIcon = { Icon(Icons.Outlined.Person, null) },
+                    leadingIcon = { ReaderIcon(R.drawable.ic_person, null) },
                     keyboardOptions =
                         KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
                 )
@@ -338,11 +335,11 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                     Modifier.fillMaxWidth(),
                     enabled = !working,
                     label = "密码",
-                    leadingIcon = { Icon(Icons.Outlined.Key, null) },
+                    leadingIcon = { ReaderIcon(R.drawable.ic_key, null) },
                     trailingIcon = {
                         Action(
-                            if (seePassword) Icons.Outlined.VisibilityOff
-                            else Icons.Outlined.Visibility,
+                            if (seePassword) R.drawable.ic_visibility_off
+                            else R.drawable.ic_visibility,
                             if (seePassword) "隐藏密码" else "显示密码",
                             muted,
                         ) {
@@ -405,7 +402,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                 }
                 Text(if (rules == null) "连接站点" else "登录", fontSize = 16.sp)
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(19.dp))
+                ReaderIcon(R.drawable.ic_arrow_forward, null, Modifier.size(19.dp))
             }
             if (rules == null && profiles.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp))
@@ -418,7 +415,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                     profiles.forEach { profile ->
                         val active = vm.accounts.vault.hasLogin(profile.id)
                         RowItem(
-                            Icons.Outlined.AccountCircle,
+                            R.drawable.ic_account_circle,
                             "${profile.site.name} · ${profile.username}",
                             profile.siteUrl,
                             if (active) "进入" else "登录",

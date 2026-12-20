@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +37,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.size.Scale
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
@@ -298,7 +297,7 @@ internal fun CropPreview(
     }
     Hint("拖动图片调整位置，双指缩放或使用下方滑块。")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.ZoomOut, null)
+        ReaderIcon(R.drawable.ic_zoom_out, null)
         Slider(
             frame.zoom,
             { setFrame(frame.change(image, it)) },
@@ -306,6 +305,6 @@ internal fun CropPreview(
             valueRange = 1f..4f,
             enabled = !busy,
         )
-        Icon(Icons.Outlined.ZoomIn, null)
+        ReaderIcon(R.drawable.ic_zoom_in, null)
     }
 }

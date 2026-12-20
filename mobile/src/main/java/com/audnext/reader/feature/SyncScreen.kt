@@ -5,10 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -90,7 +87,7 @@ fun SyncScreen() {
                         r.recent.find { it.bookId == pendingBook.bookId }?.book()?.title ?: "查看这本书"
                     Paper {
                         RowItem(
-                            Icons.Outlined.CheckCircle,
+                            R.drawable.ic_check_circle,
                             title,
                             if (pendingBook.error == null) "进度同步到结尾后会自动标记。"
                             else "账号状态或权限有变化，请在详情页重新确认。",

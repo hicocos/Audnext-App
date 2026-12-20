@@ -8,10 +8,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +22,7 @@ import androidx.compose.ui.unit.*
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -60,7 +57,7 @@ fun ProfileScreen() {
     var logout by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Header("我的", back = false) {
-            Action(Icons.Outlined.Settings, "应用设置") { r.go("preferences") }
+            Action(R.drawable.ic_settings, "应用设置") { r.go("preferences") }
         }
         LazyColumn(
             state = sectionList("me"),
@@ -128,26 +125,26 @@ fun ProfileScreen() {
                         )
                         Hint(connection.site.name, maxLines = 1, color = colors.onPrimaryContainer)
                     }
-                    Icon(Icons.Outlined.SwapHoriz, "切换服务器", tint = colors.primary)
+                    ReaderIcon(R.drawable.ic_swap_horiz, "切换服务器", tint = colors.primary)
                 }
                 Spacer(Modifier.height(11.dp))
                 Section("我的收听")
                 Paper {
-                    RowItem(Icons.Outlined.History, "收听历史") { r.go("history") }
-                    RowItem(Icons.Outlined.BarChart, "听书统计") { r.go("stats") }
+                    RowItem(R.drawable.ic_history, "收听历史") { r.go("history") }
+                    RowItem(R.drawable.ic_bar_chart, "听书统计") { r.go("stats") }
                     RowItem(
-                        Icons.Outlined.TrackChanges,
-                        "本机收听足迹",
+                        R.drawable.ic_calendar_month,
+                        "收听足迹",
                         value = r.prefs.dailyGoalMinutes.takeIf { it > 0 }?.let { "目标 $it 分钟" },
                     ) {
                         r.go("journal")
                     }
-                    RowItem(Icons.Outlined.Bookmarks, "书签汇总") { r.go("marks") }
-                    RowItem(Icons.Outlined.Sync, "进度同步", value = label) { r.go("sync") }
+                    RowItem(R.drawable.ic_bookmarks, "书签汇总") { r.go("marks") }
+                    RowItem(R.drawable.ic_sync, "进度同步", value = label) { r.go("sync") }
                     if (r.showDownloads)
                         RowItem(
-                            if (r.mayDownload) Icons.Outlined.Download
-                            else Icons.Outlined.OfflinePin,
+                            if (r.mayDownload) R.drawable.ic_download
+                            else R.drawable.ic_offline_pin,
                             if (r.mayDownload) "离线下载" else "本机副本",
                             value = sizeText(r.downloads.sumOf { it.bytes }),
                         ) {
@@ -156,28 +153,28 @@ fun ProfileScreen() {
                 }
                 Section("账号与设备")
                 Paper {
-                    RowItem(Icons.Outlined.Dns, "服务器与账号", value = connection.site.name) {
+                    RowItem(R.drawable.ic_dns, "服务器与账号", value = connection.site.name) {
                         r.go("servers")
                     }
-                    RowItem(Icons.Outlined.NetworkCheck, "连接检查") {
+                    RowItem(R.drawable.ic_network_check, "连接检查") {
                         r.go("connection")
                     }
                     RowItem(
-                        Icons.Outlined.DevicesOther,
+                        R.drawable.ic_devices_other,
                         "设备管理",
                         value = r.account?.let { "上限 ${it.limits.deviceLimit} 台" },
                     ) {
                         r.go("devices")
                     }
-                    RowItem(Icons.Outlined.Shield, "账号安全") { r.go("security") }
-                    RowItem(Icons.Outlined.Loyalty, "积分与会员") { r.go("points") }
+                    RowItem(R.drawable.ic_shield, "账号安全") { r.go("security") }
+                    RowItem(R.drawable.ic_loyalty, "积分与会员") { r.go("points") }
                 }
                 Section("应用")
                 Paper {
-                    RowItem(Icons.Outlined.Tune, "播放与外观") { r.go("preferences") }
-                    RowItem(Icons.Outlined.MarkEmailUnread, "站内消息") { r.go("notifications") }
+                    RowItem(R.drawable.ic_tune, "播放与外观") { r.go("preferences") }
+                    RowItem(R.drawable.ic_mark_email_unread, "站内消息") { r.go("notifications") }
                     RowItem(
-                        Icons.Outlined.NotificationsNone,
+                        R.drawable.ic_notifications,
                         "通知设置",
                         value = if (notificationsEnabled) "已开启" else "已关闭",
                     ) {
@@ -186,7 +183,7 @@ fun ProfileScreen() {
                                 .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
                         )
                     }
-                    RowItem(Icons.Outlined.Feedback, "意见反馈") { r.go("feedback") }
+                    RowItem(R.drawable.ic_feedback, "意见反馈") { r.go("feedback") }
                 }
                 AboutSettings(r)
                 Spacer(Modifier.height(15.dp))
@@ -278,7 +275,7 @@ fun PreferenceScreen(startSection: Int = 0) {
                                     sizePreview = null
                                 },
                             )
-                            RowItem(Icons.Outlined.CloudSync, "与账号同步外观") {
+                            RowItem(R.drawable.ic_cloud_sync, "与账号同步外观") {
                                 syncLook = true
                             }
                         }
@@ -286,7 +283,7 @@ fun PreferenceScreen(startSection: Int = 0) {
                     1 -> {
                         Section("播放")
                         Paper {
-                            RowItem(Icons.Outlined.Speed, "默认播放倍速", value = speedText(pref.speed)) {
+                            RowItem(R.drawable.ic_speed, "默认播放倍速", value = speedText(pref.speed)) {
                                 speed = true
                             }
                             SoundEffectSetting { r.sheet = "effects" }
@@ -316,7 +313,7 @@ fun PreferenceScreen(startSection: Int = 0) {
                                 r.preferences { it.copy(showTimeLeft = value) }
                             }
                             RowItem(
-                                Icons.Outlined.GraphicEq,
+                                R.drawable.ic_graphic_eq,
                                 "在线播放方式",
                                 value = PlaybackMode.from(pref.playbackMode).label,
                             ) {
@@ -346,10 +343,10 @@ fun PreferenceScreen(startSection: Int = 0) {
                         }
                         Section("收听记录")
                         Paper {
-                            RowItem(Icons.Outlined.CalendarMonth, "收听日历") {
+                            RowItem(R.drawable.ic_calendar_month, "收听日历") {
                                 r.go("calendar/${java.time.LocalDate.now()}")
                             }
-                            RowItem(Icons.Outlined.Bookmarks, "书签汇总") {
+                            RowItem(R.drawable.ic_bookmarks, "书签汇总") {
                                 r.go("marks")
                             }
                         }
@@ -385,14 +382,14 @@ fun PreferenceScreen(startSection: Int = 0) {
                                 }
                             if (r.showDownloads)
                                 RowItem(
-                                    Icons.Outlined.Storage,
+                                    R.drawable.ic_storage,
                                     if (r.mayDownload) "管理下载" else "管理本机副本",
                                     value = sizeText(r.downloads.sumOf { it.bytes }),
                                 ) {
                                     r.go("downloads")
                                 }
                             RowItem(
-                                Icons.Outlined.CleaningServices,
+                                R.drawable.ic_cleaning_services,
                                 "清理封面缓存",
                                 value = sizeText(r.connection.images.diskCache?.size ?: 0),
                             ) {
@@ -401,21 +398,20 @@ fun PreferenceScreen(startSection: Int = 0) {
                         }
                     }
                 }
-                AboutSettings(r)
             }
         }
     }
     if (syncLook)
         Sheet("同步外观", { syncLook = false }) {
             Hint("同步明暗模式和字号。")
-            RowItem(Icons.Outlined.CloudDownload, "从账号读取") {
+            RowItem(R.drawable.ic_cloud_download, "从账号读取") {
                 syncLook = false
                 r.vm.launch("已应用账号外观") {
                     val saved = r.api.me().preferences
                     r.vm.settings.set(r.id) { it.copy(appearance = saved) }
                 }
             }
-            RowItem(Icons.Outlined.CloudUpload, "保存到账号", value = "${look.fontSize}%") {
+            RowItem(R.drawable.ic_cloud_upload, "保存到账号", value = "${look.fontSize}%") {
                 syncLook = false
                 r.vm.launch("已保存账号外观") {
                     val saved = r.api.appearance(look)
@@ -455,7 +451,7 @@ fun ServersScreen() {
     if (showCode) PublicSiteCode(r.connection.site) { showCode = false }
     Column {
         Header("服务器与账号") {
-            Action(Icons.Outlined.QrCode2, "显示站点二维码") { showCode = true }
+            Action(R.drawable.ic_qr_code_2, "显示站点二维码") { showCode = true }
         }
         LazyColumn(
             contentPadding = PaddingValues(horizontal = indent, vertical = 10.dp),
@@ -479,7 +475,7 @@ fun ServersScreen() {
             }
             item {
                 ReaderButton({ r.vm.leave(true) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Icon(Icons.Outlined.Add, null)
+                    ReaderIcon(R.drawable.ic_add, null)
                     Text("添加服务器或账号")
                 }
                 Hint(

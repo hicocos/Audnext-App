@@ -7,10 +7,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -98,15 +95,15 @@ fun DetailScreen(id: String, topInset: Dp) {
             if (book != null) {
                 val liked = r.isFavorite(book)
                 AlbumHeart(liked) { r.favorite(book) }
-                Action(Icons.AutoMirrored.Outlined.PlaylistAdd, "加入书单", Color.White) {
+                Action(R.drawable.ic_playlist_add, "加入书单", Color.White) {
                     r.addToList = book
                 }
                 Box {
-                    Action(Icons.Outlined.MoreHoriz, "更多书籍操作", Color.White) { more = true }
+                    Action(R.drawable.ic_more_horiz, "更多书籍操作", Color.White) { more = true }
                     DropdownMenu(more, { more = false }) {
                         DropdownMenuItem(
                             text = { Text("分享书籍") },
-                            leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                            leadingIcon = { ReaderIcon(R.drawable.ic_share, null) },
                             onClick = {
                                 more = false
                                 sharing = true
@@ -116,9 +113,9 @@ fun DetailScreen(id: String, topInset: Dp) {
                             DropdownMenuItem(
                                 text = { Text(if (completed.completed) "取消听完" else "标为听完") },
                                 leadingIcon = {
-                                    Icon(
-                                        if (completed.completed) Icons.Outlined.CheckCircle
-                                        else Icons.Outlined.RadioButtonUnchecked,
+                                    ReaderIcon(
+                                        if (completed.completed) R.drawable.ic_check_circle
+                                        else R.drawable.ic_radio_button_unchecked,
                                         null,
                                     )
                                 },
@@ -130,7 +127,7 @@ fun DetailScreen(id: String, topInset: Dp) {
                             )
                         DropdownMenuItem(
                             text = { Text("收听明细") },
-                            leadingIcon = { Icon(Icons.Outlined.History, null) },
+                            leadingIcon = { ReaderIcon(R.drawable.ic_history, null) },
                             onClick = {
                                 more = false
                                 r.go("activity/$id")
@@ -138,7 +135,7 @@ fun DetailScreen(id: String, topInset: Dp) {
                         )
                         DropdownMenuItem(
                             text = { Text("反馈问题") },
-                            leadingIcon = { Icon(Icons.Outlined.Feedback, null) },
+                            leadingIcon = { ReaderIcon(R.drawable.ic_feedback, null) },
                             onClick = {
                                 more = false
                                 r.go("report/detail/$id")
@@ -157,7 +154,7 @@ fun DetailScreen(id: String, topInset: Dp) {
                     StatusPanel(
                         "暂时无法打开书籍",
                         local.error ?: data.error,
-                        Icons.Outlined.CloudOff,
+                        R.drawable.ic_cloud_off,
                         "重试",
                     ) {
                         local.reload()
@@ -251,7 +248,7 @@ fun DetailScreen(id: String, topInset: Dp) {
                                                 }) {
                                                     Text("从这里听")
                                                 }
-                                            Action(Icons.Outlined.Close, "关闭分享位置") {
+                                            Action(R.drawable.ic_close, "关闭分享位置") {
                                                 r.sharedBook = null
                                             }
                                         }
@@ -352,8 +349,8 @@ private fun BookSummary(
             if (collapsible)
                 TextButton(toggleIntro, contentPadding = PaddingValues(horizontal = 3.dp)) {
                     Text(if (expanded) "收起简介" else "展开简介", fontSize = 13.sp)
-                    Icon(
-                        if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    ReaderIcon(
+                        if (expanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more,
                         null,
                         Modifier.size(17.dp),
                     )

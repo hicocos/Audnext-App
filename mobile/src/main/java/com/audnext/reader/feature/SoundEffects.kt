@@ -10,9 +10,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Equalizer
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,11 +19,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.audnext.reader.R
 import com.audnext.reader.domain.SoundEffect
 
 @Composable
 internal fun SoundEffectSetting(open: () -> Unit) {
-    RowItem(Icons.Outlined.Equalizer, "音效", value = reader.prefs.soundEffect.label, onClick = open)
+    RowItem(R.drawable.ic_equalizer, "音效", value = reader.prefs.soundEffect.label, onClick = open)
 }
 
 @Composable
@@ -65,7 +63,7 @@ private fun SoundEffectOptions(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!tight) Icon(Icons.Outlined.Equalizer, null, tint = colors.primary)
+                if (!tight) ReaderIcon(R.drawable.ic_equalizer, null, tint = colors.primary)
                 Text(
                     if (tight) current.label else "当前 · ${current.label}",
                     Modifier.weight(1f),
@@ -130,7 +128,7 @@ private fun EffectRow(effect: SoundEffect, selected: Boolean, select: () -> Unit
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     if (selected) {
-                        Icon(Icons.Rounded.Check, null, Modifier.size(16.dp))
+                        ReaderIcon(R.drawable.ic_check, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(3.dp))
                     }
                     Text(

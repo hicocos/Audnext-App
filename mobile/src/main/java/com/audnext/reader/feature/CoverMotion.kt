@@ -5,9 +5,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -18,6 +15,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import com.audnext.reader.R
 import com.audnext.reader.domain.Book
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -85,8 +83,8 @@ internal fun CoverFeedback() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    if (seconds > 0) Icons.Rounded.FastForward else Icons.Rounded.FastRewind,
+                ReaderIcon(
+                    if (seconds > 0) R.drawable.ic_fast_forward_filled else R.drawable.ic_fast_rewind_filled,
                     if (seconds > 0) "快进" else "后退",
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),

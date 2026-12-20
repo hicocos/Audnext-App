@@ -79,7 +79,7 @@ internal fun GlassSeekReadout(
                 .clip(CircleShape)
                 .clickable(enabled = !seeking, onClickLabel = "切换播放来源", onClick = source)
                 .padding(horizontal = 8.dp, vertical = 3.dp),
-            maxLines = 1,
+            maxLines = 2,
         )
         if (seeking || reveal.value > .002f) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {

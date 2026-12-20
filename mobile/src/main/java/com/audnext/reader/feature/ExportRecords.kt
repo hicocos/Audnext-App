@@ -10,10 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -23,6 +19,7 @@ import androidx.compose.ui.unit.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import java.time.LocalDate
@@ -159,7 +156,7 @@ internal fun ExportRecords() {
     BackHandler(enabled = writing) {}
     Column(Modifier.fillMaxSize()) {
         Header("导出个人记录", back = !writing) {
-            Action(Icons.Outlined.Refresh, "刷新导出状态", enabled = idle) { session.refresh(connection) }
+            Action(R.drawable.ic_refresh, "刷新导出状态", enabled = idle) { session.refresh(connection) }
         }
         Column(
             Modifier.verticalScroll(rememberScrollState())
@@ -167,8 +164,8 @@ internal fun ExportRecords() {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Paper(color = colors.primaryContainer) {
-                Icon(
-                    Icons.Outlined.CloudDownload,
+                ReaderIcon(
+                    R.drawable.ic_cloud_download,
                     null,
                     Modifier.size(32.dp),
                     tint = colors.primary,
@@ -253,7 +250,7 @@ internal fun ExportRecords() {
             }
             Hint("文件可能包含明文笔记，请妥善保管。")
             Hint("仅导出已同步的记录。")
-            RowItem(Icons.Outlined.Sync, "查看同步状态") { if (idle) r.go("sync") }
+            RowItem(R.drawable.ic_sync, "查看同步状态") { if (idle) r.go("sync") }
         }
     }
     if (confirm && status != null)

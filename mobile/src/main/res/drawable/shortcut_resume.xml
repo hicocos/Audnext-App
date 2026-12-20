@@ -1,7 +1,8 @@
+<!-- Google Material Symbols Rounded, Apache-2.0. Scaled and recoloured on a circular tile. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp" android:viewportWidth="32" android:viewportHeight="32">
-    <path android:fillColor="#00695C" android:pathData="M16,0 A16,16 0,1 1,15.99,0 Z" />
-    <group android:translateX="4" android:translateY="4">
-        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M8,5 L19,12 L8,19 Z"/>
+    android:width="48dp" android:height="48dp" android:viewportWidth="1280" android:viewportHeight="1280">
+    <path android:fillColor="#00695C" android:pathData="M640,0 A640,640 0,1 1,639.99,0 Z" />
+    <group android:translateX="160" android:translateY="160">
+        <path android:fillColor="#FFFFFF" android:pathData="M320,687L320,273Q320,256 332,244.5Q344,233 360,233Q365,233 370.5,234.5Q376,236 381,239L707,446Q716,452 720.5,461Q725,470 725,480Q725,490 720.5,499Q716,508 707,514L381,721Q376,724 370.5,725.5Q365,727 360,727Q344,727 332,715.5Q320,704 320,687Z"/>
     </group>
 </vector>

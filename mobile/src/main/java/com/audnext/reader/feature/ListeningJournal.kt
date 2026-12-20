@@ -6,10 +6,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import java.time.LocalDate
@@ -66,8 +63,16 @@ private fun listenTotals(first: LocalDate): List<DayTotal> {
 internal fun DailySummary() {
     val r = reader
     val day = today()
-    val totals = listenTotals(day)
-    val ms = totals.firstOrNull { it.day == day.toString() }?.milliseconds ?: 0L
+    val report = footprint(day)
+    val window = report?.value
+    val local = report.useLocalDays
+    val totals = if (local) listenTotals(day) else window?.activity.orEmpty()
+    val ms = totals.firstOrNull { it.day == (window?.end ?: day).toString() }?.milliseconds ?: 0L
+    val title = when {
+        local -> "今日收听 · 本机  ${elapsedText(ms)}"
+        window != null -> "今日收听  ${elapsedText(ms)}"
+        else -> "收听足迹"
+    }
     val goal = r.prefs.dailyGoalMinutes
     Paper(Modifier.padding(vertical = 5.dp).clip(round).clickable { r.go("journal") }) {
         Row(
@@ -82,24 +87,26 @@ internal fun DailySummary() {
                     trackColor = colors.secondaryContainer,
                     strokeWidth = 4.dp,
                 )
-                Icon(
-                    if (goal > 0 && ms >= goal * 60_000L) Icons.Rounded.Done
-                    else Icons.Outlined.Headphones,
+                ReaderIcon(
+                    if (goal > 0 && ms >= goal * 60_000L) R.drawable.ic_check
+                    else R.drawable.ic_headphones,
                     null,
                     tint = colors.primary,
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("今日收听  ${elapsedText(ms)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Hint(
                     when {
+                        !local && window == null ->
+                            if (report?.busy == true) "正在同步…" else "暂时无法读取，点按重试"
                         goal == 0 -> "设置每日目标，查看收听足迹"
                         ms >= goal * 60_000L -> "已达成 $goal 分钟目标"
                         else -> "距离 $goal 分钟目标还差 ${elapsedText(goal * 60_000L - ms)}"
                     }
                 )
             }
-            Icon(Icons.Outlined.ChevronRight, "收听足迹", tint = muted)
+            ReaderIcon(R.drawable.ic_chevron_right, "收听足迹", tint = muted)
         }
     }
 }
@@ -107,8 +114,14 @@ internal fun DailySummary() {
 @Composable
 internal fun ListeningJournal() {
     val r = reader
-    val day = today()
-    val activity = listenTotals(day.minusDays(29)).filter { it.day <= day.toString() }
+    val today = today()
+    val report = footprint(today)
+    val window = report?.value
+    val local = report.useLocalDays
+    val day = window?.end ?: today
+    val activity =
+        if (local) listenTotals(day.minusDays(29)).filter { it.day <= day.toString() }
+        else window?.activity.orEmpty()
     val recent = activity.associateBy { it.day }
     val goal = r.prefs.dailyGoalMinutes
     val current = recent[day.toString()]?.milliseconds ?: 0L
@@ -121,9 +134,14 @@ internal fun ListeningJournal() {
     var chosen by rememberSaveable(day) { mutableIntStateOf(6) }
     var goals by rememberSaveable { mutableStateOf(false) }
     Column {
-        Header("本机收听足迹") {
-            Action(Icons.Outlined.CalendarMonth, "收听日历") { r.go("calendar/$day") }
-            Action(Icons.Outlined.TrackChanges, "设置每日目标") { goals = true }
+        Header("收听足迹") {
+            if (report != null) Action(R.drawable.ic_refresh, "刷新足迹", enabled = !report.busy) { report.reload() }
+            Action(R.drawable.ic_calendar_month, "收听日历") { r.go("calendar/$day") }
+            Action(R.drawable.ic_track_changes, "设置每日目标") { goals = true }
+        }
+        if (window == null && !local) {
+            report?.Content {}
+            return@Column
         }
         LazyColumn(contentPadding = PaddingValues(start = indent, end = indent, bottom = 28.dp)) {
             item {
@@ -133,7 +151,7 @@ internal fun ListeningJournal() {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Hint("今日收听", color = colors.onPrimaryContainer)
+                            Hint(if (local) "今日收听 · 本机" else "今日收听", color = colors.onPrimaryContainer)
                             Text(
                                 elapsedText(current),
                                 fontSize = 26.sp,
@@ -161,6 +179,11 @@ internal fun ListeningJournal() {
                         )
                     }
                 }
+                if (local || report?.failure != null)
+                    Hint(
+                        if (local) "当前显示本机记录" else "刷新失败，显示上次同步的足迹",
+                        Modifier.padding(vertical = 6.dp),
+                    )
                 BedtimeHistory()
                 Section("近 7 天", "收听日历") { r.go("calendar/$day") }
                 Paper {
@@ -224,7 +247,7 @@ internal fun ListeningJournal() {
                 Section("近 30 天")
                 Paper {
                     Text(
-                        "${activity.size} 天有收听记录",
+                        "${activity.size} 天有收听记录" + (window?.let { " · ${it.books} 本" } ?: ""),
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(5.dp),
                     )
@@ -240,7 +263,7 @@ internal fun ListeningJournal() {
             items(activity, key = { it.day }) { total ->
                 Row(
                     Modifier.fillMaxWidth()
-                        .clickable(onClickLabel = "查看当天收听的书") { r.go("calendar/${total.day}") }
+                        .clickable(onClickLabel = "查看当天收听足迹") { r.go("calendar/${total.day}") }
                         .padding(horizontal = 4.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -255,7 +278,7 @@ internal fun ListeningJournal() {
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(19.dp), tint = muted)
+                    ReaderIcon(R.drawable.ic_chevron_right, null, Modifier.size(19.dp), tint = muted)
                 }
             }
         }
@@ -266,8 +289,8 @@ internal fun ListeningJournal() {
                 Hint("目标保存在这台设备上，达到目标后可以继续收听。")
                 for (value in listOf(0, 10, 15, 20, 30, 45, 60, 90, 120)) {
                     RowItem(
-                        if (goal == value) Icons.Rounded.CheckCircle
-                        else Icons.Outlined.RadioButtonUnchecked,
+                        if (goal == value) R.drawable.ic_check_circle_filled
+                        else R.drawable.ic_radio_button_unchecked,
                         if (value == 0) "关闭" else "$value 分钟",
                     ) {
                         r.preferences { it.copy(dailyGoalMinutes = value) }
@@ -314,13 +337,13 @@ internal fun BedtimeHistory() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Outlined.Bedtime, null, tint = colors.primary)
+            ReaderIcon(R.drawable.ic_bedtime, null, tint = colors.primary)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("睡前回听", fontWeight = FontWeight.Bold)
                 Hint("$title · ${clock(start.positionMs)}", maxLines = 2)
             }
-            Icon(
-                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+            ReaderIcon(
+                if (expanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more,
                 null,
                 tint = muted,
             )
@@ -354,7 +377,7 @@ internal fun BedtimeHistory() {
                     Modifier.weight(1f),
                     contentPadding = PaddingValues(8.dp),
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+                    ReaderIcon(R.drawable.ic_play_arrow_filled, null, Modifier.size(18.dp))
                     Text("从定时起点听")
                 }
                 TextButton({

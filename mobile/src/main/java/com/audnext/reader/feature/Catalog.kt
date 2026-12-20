@@ -13,10 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -34,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -58,7 +55,7 @@ fun SearchBox(
             .padding(start = 15.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Search, null, tint = muted, modifier = Modifier.size(21.dp))
+        ReaderIcon(R.drawable.ic_search, null, tint = muted, modifier = Modifier.size(21.dp))
         Spacer(Modifier.width(10.dp))
         BasicTextField(
             text,
@@ -93,7 +90,7 @@ fun SearchBox(
                 }
             },
         )
-        if (text.isNotEmpty()) Action(Icons.Rounded.Close, "清空搜索词", muted) { change("") }
+        if (text.isNotEmpty()) Action(R.drawable.ic_close, "清空搜索词", muted) { change("") }
     }
 }
 
@@ -156,7 +153,7 @@ fun FindScreen() {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+                    ReaderIcon(R.drawable.ic_expand_more, null, Modifier.size(18.dp))
                 }
         }
         Column(Modifier.padding(horizontal = indent)) {
@@ -228,7 +225,7 @@ fun FindScreen() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton({ filtering = true }) {
-                    Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
+                    ReaderIcon(R.drawable.ic_tune, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("${labels[filter]} · " + if (q == null || titleOrder) "书名排序" else "相关度")
                 }
@@ -237,7 +234,7 @@ fun FindScreen() {
             }
             key(library, q, filter, titleOrder) {
                 if (entries.error != null && entries.items.isEmpty() && hasLocal) {
-                    RowItem(Icons.Outlined.OfflinePin, "在本机下载中查找", entries.error) {
+                    RowItem(R.drawable.ic_offline_pin, "在本机下载中查找", entries.error) {
                         kind = kinds.lastIndex
                     }
                 }
@@ -327,7 +324,7 @@ internal fun LibraryChoice(label: String, selected: Boolean, select: () -> Unit)
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), color = if (selected) colors.primary else colors.onSurface)
-        if (selected) Icon(Icons.Outlined.Check, "已选择", tint = colors.primary)
+        if (selected) ReaderIcon(R.drawable.ic_check, "已选择", tint = colors.primary)
     }
 }
 
@@ -336,7 +333,7 @@ internal fun ViewMode() {
     val r = reader
     val list = r.prefs.listView
     Action(
-        if (list) Icons.Outlined.GridView else Icons.AutoMirrored.Outlined.ViewList,
+        if (list) R.drawable.ic_grid_view else R.drawable.ic_view_list,
         if (list) "切换为网格" else "切换为列表",
         muted,
     ) {
@@ -457,7 +454,7 @@ internal fun EntityLine(type: String, entity: EntityRow, onSelect: () -> Unit = 
         Spacer(Modifier.width(14.dp))
         Text(entity.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
         Hint("${entity.itemCount} 本")
-        Icon(Icons.Outlined.ChevronRight, null, tint = muted)
+        ReaderIcon(R.drawable.ic_chevron_right, null, tint = muted)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.audnext.reader.feature
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -13,13 +14,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
-import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
@@ -48,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.domain.fraction
 import kotlinx.coroutines.flow.collectLatest
 
@@ -59,15 +53,15 @@ internal fun ReaderBottomBar(route: String) {
     val selected = if (route in mainSections) route else r.section
     val fold = LocalHinge.current
     val buttons: @Composable RowScope.() -> Unit = {
-        Destination(0, "首页", selected == "home", Icons.Outlined.Home, Icons.Rounded.Home) {
+        Destination(0, "首页", selected == "home", R.drawable.ic_home, R.drawable.ic_home_filled) {
             r.selectBottomItem("home")
         }
         Destination(
             1,
             "发现",
             selected == "discover",
-            Icons.Outlined.Explore,
-            Icons.Rounded.Explore,
+            R.drawable.ic_explore,
+            R.drawable.ic_explore_filled,
         ) {
             r.selectBottomItem("discover")
         }
@@ -76,12 +70,12 @@ internal fun ReaderBottomBar(route: String) {
             3,
             "书架",
             selected == "shelf",
-            Icons.AutoMirrored.Outlined.LibraryBooks,
-            Icons.AutoMirrored.Rounded.LibraryBooks,
+            R.drawable.ic_library_books,
+            R.drawable.ic_library_books_filled,
         ) {
             r.selectBottomItem("shelf")
         }
-        Destination(4, "我的", selected == "me", Icons.Outlined.PersonOutline, Icons.Rounded.Person) {
+        Destination(4, "我的", selected == "me", R.drawable.ic_person, R.drawable.ic_person_filled) {
             r.selectBottomItem("me")
         }
     }
@@ -162,7 +156,7 @@ internal fun ReaderBottomBar(route: String) {
 internal fun dockOverContent(route: String?): Boolean =
     glass.enabled &&
         !LocalHinge.current.split &&
-        (route in mainSections || route == "preferences" || route == "preferences/network") &&
+        (route in mainSections || route == "preferences" || route?.startsWith("preferences/") == true) &&
         androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width <
             with(androidx.compose.ui.platform.LocalDensity.current) { 830.dp.toPx() }
 
@@ -171,8 +165,8 @@ private fun RowScope.Destination(
     index: Int,
     label: String,
     active: Boolean,
-    outline: ImageVector,
-    filled: ImageVector,
+    @DrawableRes outline: Int,
+    @DrawableRes filled: Int,
     click: () -> Unit,
 ) {
     val lens = LocalDockLens.current
@@ -221,7 +215,7 @@ private fun RowScope.Destination(
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
+        ReaderIcon(
             if (active) filled else outline,
             null,
             Modifier.size(if (glass.enabled) 24.dp else 27.dp).graphicsLayer {
@@ -360,7 +354,7 @@ private fun RowScope.PlaybackButton(fold: Hinge) {
                 if (book != null) TransitionArt(book, large = false)
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .32f)))
                 if (state?.error != null)
-                    Icon(Icons.Rounded.PriorityHigh, null, Modifier.size(28.dp), tint = Color.White)
+                    ReaderIcon(R.drawable.ic_priority_high, null, Modifier.size(28.dp), tint = Color.White)
                 else
                     TransportSymbol(
                         playing,

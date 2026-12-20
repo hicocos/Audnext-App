@@ -8,10 +8,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +22,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -176,7 +173,7 @@ internal fun PickListBooks(picker: ListPicker) {
                         Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Action(Icons.Outlined.Close, "取消添加", enabled = !picker.busy) { dismiss() }
+                        Action(R.drawable.ic_close, "取消添加", enabled = !picker.busy) { dismiss() }
                         Text(
                             "添加到${source.label}",
                             Modifier.weight(1f),
@@ -258,8 +255,8 @@ internal fun PickListBooks(picker: ListPicker) {
                                             )
                                         }
                                     } else
-                                        Icon(
-                                            Icons.Outlined.RadioButtonUnchecked,
+                                        ReaderIcon(
+                                            R.drawable.ic_radio_button_unchecked,
                                             null,
                                             tint = muted,
                                         )

@@ -14,6 +14,7 @@ import androidx.room.withTransaction
 import androidx.work.*
 import com.audnext.reader.AudnextApplication
 import com.audnext.reader.MainActivity
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import com.audnext.reader.playback.SessionApi
@@ -532,7 +533,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             )
         val notification =
             NotificationCompat.Builder(applicationContext, channel)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(R.drawable.ic_download)
                 .setContentTitle(row.book().title)
                 .setContentText(
                     row.message.ifBlank { "下载中 · ${sizeText(row.bytes)} / ${sizeText(row.total)}" }
@@ -540,7 +541,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(open)
-                .addAction(android.R.drawable.ic_media_pause, "暂停下载", pause)
+                .addAction(R.drawable.ic_pause_filled, "暂停下载", pause)
                 .setProgress(1000, (fraction(row.bytes, row.total) * 1000).toInt(), row.total <= 0)
                 .build()
         return if (Build.VERSION.SDK_INT >= 29)

@@ -2,15 +2,13 @@ package com.audnext.reader.feature
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import com.audnext.reader.R
 import com.audnext.reader.domain.*
 
 @Composable
@@ -26,7 +24,7 @@ internal fun ListeningScreen(id: String) {
     var remove by remember { mutableStateOf<ListeningEvent?>(null) }
     Column {
         Header("收听明细") {
-            Action(Icons.Outlined.Refresh, "刷新收听明细", enabled = !events.busy) { events.refresh() }
+            Action(R.drawable.ic_refresh, "刷新收听明细", enabled = !events.busy) { events.refresh() }
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -37,7 +35,7 @@ internal fun ListeningScreen(id: String) {
                 if (item != null) BookRow(item, "点击查看书籍详情")
                 if (local?.unconfirmed == true) {
                     if (local.branch == null) Hint("本机进度尚无可同步的播放会话。")
-                    else RowItem(Icons.Outlined.CloudUpload, "本机还有未同步的记录", "确认上传后会显示在下方") { r.go("sync") }
+                    else RowItem(R.drawable.ic_cloud_upload, "本机还有未同步的记录", "确认上传后会显示在下方") { r.go("sync") }
                 }
                 Hint("按最近提交时间排列，已合并同一设备的连续片段。")
             }
@@ -64,7 +62,7 @@ internal fun ListeningScreen(id: String) {
                             FilledTonalIconButton({
                                 r.play(id, period.start.bookMs, version = layout.mediaVersionId)
                             }) {
-                                Icon(Icons.Rounded.PlayArrow, "从这段开头播放")
+                                ReaderIcon(R.drawable.ic_play_arrow_filled, "从这段开头播放")
                             }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -88,7 +86,7 @@ internal fun ListeningScreen(id: String) {
                             Text("${clock(event.intervalStart.bookMs)} 至 ${clock(event.position.bookMs)}")
                             Hint("${instant(event.occurred)} · 实听 ${clock(event.listenedMs)}")
                         }
-                        Action(Icons.Outlined.DeleteOutline, "移除此条明细", muted) { remove = event }
+                        Action(R.drawable.ic_delete, "移除此条明细", muted) { remove = event }
                     }
                 }
             }

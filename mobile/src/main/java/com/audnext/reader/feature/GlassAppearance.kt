@@ -6,9 +6,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,7 +25,7 @@ import com.audnext.reader.R
 internal fun LoginAppearance(vm: ReaderModel) {
     var show by rememberSaveable { mutableStateOf(false) }
     IconButton({ show = true }, Modifier.size(48.dp).liquid(reactive = true)) {
-        Icon(Icons.Outlined.Palette, "主题与外观", Modifier.size(24.dp))
+        ReaderIcon(R.drawable.ic_palette, "主题与外观", Modifier.size(24.dp))
     }
     if (show) {
         val theme by vm.settings.theme.collectAsStateWithLifecycle("system")
@@ -135,8 +132,8 @@ internal fun MaterialOptions(vm: ReaderModel) {
                         fontSize = 14.sp,
                     )
                     if (selected)
-                        Icon(
-                            Icons.Rounded.Check,
+                        ReaderIcon(
+                            R.drawable.ic_check,
                             null,
                             Modifier.size(20.dp)
                                 .background(colors.primary, CircleShape)

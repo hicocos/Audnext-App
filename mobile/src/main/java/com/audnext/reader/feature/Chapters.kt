@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import com.audnext.reader.sync.BookmarkStore.Choice
@@ -134,7 +131,7 @@ fun ChapterDirectory(
                     )
                     if (markers.isNotEmpty()) {
                         Action(
-                            if (marked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                            if (marked) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
                             if (marked) "显示全部章节" else "仅看有书签的章节",
                             if (marked) colors.primary else muted,
                         ) {
@@ -142,7 +139,7 @@ fun ChapterDirectory(
                         }
                     }
                     Action(
-                        if (searching) Icons.Outlined.Close else Icons.Outlined.Search,
+                        if (searching) R.drawable.ic_close else R.drawable.ic_search,
                         if (searching) "退出章节搜索" else "搜索章节",
                         if (searching) colors.primary else muted,
                     ) {
@@ -150,16 +147,16 @@ fun ChapterDirectory(
                         if (!searching) query = ""
                     }
                     Action(
-                        if (!reverse) Icons.Outlined.South else Icons.Outlined.North,
+                        if (!reverse) R.drawable.ic_south else R.drawable.ic_north,
                         if (reverse) "改为正序" else "改为倒序",
                         if (reverse) colors.primary else muted,
                     ) {
                         reverse = !reverse
                     }
                     if ((layout?.sections?.size ?: 0) > 40)
-                        Action(Icons.Outlined.GridView, "选择目录分组", muted) { grouping = true }
+                        Action(R.drawable.ic_grid_view, "选择目录分组", muted) { grouping = true }
                     if (compact)
-                        Action(Icons.Outlined.MyLocation, "定位当前章", colors.primary, current >= 0) {
+                        Action(R.drawable.ic_my_location, "定位当前章", colors.primary, current >= 0) {
                             locate(current)
                         }
                     else
@@ -168,7 +165,7 @@ fun ChapterDirectory(
                             enabled = current >= 0,
                             contentPadding = PaddingValues(horizontal = 5.dp),
                         ) {
-                            Icon(Icons.Outlined.MyLocation, null, Modifier.size(17.dp))
+                            ReaderIcon(R.drawable.ic_my_location, null, Modifier.size(17.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("定位", maxLines = 1)
                         }
@@ -226,7 +223,7 @@ fun ChapterDirectory(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (selected)
-                            Icon(Icons.Rounded.GraphicEq, "当前章节", Modifier.width(36.dp), tint)
+                            ReaderIcon(R.drawable.ic_graphic_eq, "当前章节", Modifier.width(36.dp), tint)
                         else Hint("${index + 1}", Modifier.widthIn(min = 36.dp), maxLines = 1)
                         Text(
                             chapter.title.ifBlank { "第 ${index + 1} 章" },
@@ -238,8 +235,8 @@ fun ChapterDirectory(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         )
                         if (index in markers)
-                            Icon(
-                                Icons.Rounded.Bookmark,
+                            ReaderIcon(
+                                R.drawable.ic_bookmark_filled,
                                 "有 ${markers[index]?.size} 枚书签",
                                 Modifier.padding(end = 6.dp).size(16.dp),
                                 tint = colors.primary,
@@ -266,16 +263,16 @@ fun ChapterDirectory(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Hint("${clock(chapter.startMs)} – ${clock(chapter.endMs)}")
-                    RowItem(Icons.Outlined.BookmarkAdd, "在章首加书签") {
+                    RowItem(R.drawable.ic_bookmark_add, "在章首加书签") {
                         options = null
                         r.addMark(book, chapter.startMs)
                     }
-                    RowItem(Icons.Outlined.EditNote, "写本章笔记") {
+                    RowItem(R.drawable.ic_edit_note, "写本章笔记") {
                         options = null
                         r.vm.noteDraft = NoteDraft(r.id, book, chapter.startMs)
                     }
                     if (inPlayer && chapter.endMs - chapter.startMs >= 2_000L) {
-                        RowItem(Icons.Outlined.Repeat, "循环本章", "将从章首开始，取消按章节定时") {
+                        RowItem(R.drawable.ic_repeat, "循环本章", "将从章首开始，取消按章节定时") {
                             options = null
                             r.sheet = null
                             r.controls.loop(book.itemId, chapter.startMs, chapter.endMs, 0)
@@ -287,7 +284,7 @@ fun ChapterDirectory(
                         Section("本章书签")
                         points.forEach { mark ->
                             RowItem(
-                                Icons.Rounded.PlayArrow,
+                                R.drawable.ic_play_arrow_filled,
                                 mark.note.orEmpty(),
                                 clock(mark.bookMs),
                             ) {
@@ -331,7 +328,7 @@ fun ChapterDirectory(
                     }
                     items((size + 39) / 40) { i ->
                         val end = minOf(i * 40 + 40, size)
-                        RowItem(Icons.Outlined.FormatListNumbered, "第 ${i * 40 + 1} 至 $end 章") {
+                        RowItem(R.drawable.ic_format_list_numbered, "第 ${i * 40 + 1} 至 $end 章") {
                             grouping = false
                             locate(if (reverse) end - 1 else i * 40)
                         }
@@ -390,7 +387,7 @@ fun Marks(
                 enabled = layout != null,
                 contentPadding = PaddingValues(horizontal = 9.dp, vertical = 12.dp),
             ) {
-                Icon(Icons.Outlined.BookmarkAdd, null, Modifier.size(18.dp))
+                ReaderIcon(R.drawable.ic_bookmark_add, null, Modifier.size(18.dp))
                 Text(" 加书签 · ${clock(position)}", maxLines = 1)
             }
             FilledTonalButton(
@@ -398,7 +395,7 @@ fun Marks(
                 enabled = layout != null,
                 contentPadding = PaddingValues(horizontal = 15.dp, vertical = 12.dp),
             ) {
-                Icon(Icons.Outlined.EditNote, null, Modifier.size(20.dp))
+                ReaderIcon(R.drawable.ic_edit_note, null, Modifier.size(20.dp))
                 Text(" 写笔记")
             }
         }
@@ -451,8 +448,8 @@ fun Marks(
                         )
                     }
                     if (mark.note != null) {
-                        Action(Icons.Outlined.Edit, "编辑书签", muted) { edit = mark }
-                        Action(Icons.Outlined.DeleteOutline, "删除书签", muted) { remove = mark }
+                        Action(R.drawable.ic_edit, "编辑书签", muted) { edit = mark }
+                        Action(R.drawable.ic_delete, "删除书签", muted) { remove = mark }
                     }
                 }
                 if (mark.error != null) ResolveMark(mark)

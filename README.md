@@ -13,6 +13,7 @@
 安装 Android 8.0 及以上版本的客户端，输入站点 HTTPS 地址或扫码登录。书籍、封面和音频均来自你的站点，播放和下载按站点授权。
 
 - **书架**　续听、收藏、书单、书签和跨设备同步。
+- **收听足迹**　按账号显示与网页一致的近 30 天收听统计，日历可单独查看本机记录。
 - **播放**　后台与锁屏控制、倍速、定时、字幕跟读和片段复听。
 - **[音效](docs/sound-effects.md)**　内置超重低音、清澈人声、音量均衡等 13 种本地音效，可与跳过静音搭配。
 - **界面**　液态玻璃与经典主题，适配手机、平板和折叠屏。
@@ -31,5 +32,7 @@
 ./gradlew :mobile:assembleDebug
 ./gradlew :mobile:testDebugUnitTest
 ```
+
+界面图标采用 Google [Material Symbols Rounded](https://github.com/google/material-design-icons)，已调整着色与镜像属性，使用 [Apache 2.0 许可](mobile/src/main/assets/licenses/material-symbols.txt)。
 
 [开发参考](AGENTS.md) · [AGPL-3.0](LICENSE)

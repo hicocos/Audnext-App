@@ -8,10 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -33,6 +29,7 @@ import androidx.compose.ui.unit.*
 import androidx.core.graphics.get
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.audnext.reader.R
 import com.audnext.reader.artwork.IllustratedCover
 import com.audnext.reader.artwork.illustrationSeed
 import com.audnext.reader.data.*
@@ -138,7 +135,7 @@ internal fun AlbumPane(
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 AlbumGlass(layer) {
-                    Action(Icons.AutoMirrored.Outlined.ArrowBack, "返回", Color.White) { r.back() }
+                    Action(R.drawable.ic_arrow_back, "返回", Color.White) { r.back() }
                 }
                 Text(
                     book.title,
@@ -192,8 +189,8 @@ internal fun AlbumHeart(liked: Boolean, click: () -> Unit) {
         previous = liked
     }
     IconButton(click) {
-        Icon(
-            if (liked) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+        ReaderIcon(
+            if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite,
             if (liked) "取消收藏" else "加入收藏",
             Modifier.graphicsLayer {
                 scaleX = pulse.value
@@ -371,13 +368,13 @@ private fun AlbumTitle(book: Book, avatar: Avatar?, height: Dp) {
                     textAlign = TextAlign.Center,
                 )
                 book.narrators.forEach { person ->
-                    RowItem(Icons.Outlined.Mic, person.name, value = "演播") {
+                    RowItem(R.drawable.ic_mic, person.name, value = "演播") {
                         showInfo = false
                         r.entity("narrators", person.id, person.name)
                     }
                 }
                 book.authors.forEach { person ->
-                    RowItem(Icons.Outlined.Person, person.name, value = "作者") {
+                    RowItem(R.drawable.ic_person, person.name, value = "作者") {
                         showInfo = false
                         r.entity("authors", person.id, person.name)
                     }
@@ -527,7 +524,7 @@ internal fun AlbumPlayback(
     val controls: @Composable RowScope.(Boolean) -> Unit = { fill ->
         if (hasCopyAction) {
             Action(
-                if (local != null) Icons.Outlined.OfflinePin else Icons.Outlined.FileDownload,
+                if (local != null) R.drawable.ic_offline_pin else R.drawable.ic_download,
                 if (local != null) "本机副本" else "下载整书",
                 colors.primary,
             ) {
@@ -542,8 +539,8 @@ internal fun AlbumPlayback(
             enabled = enabled,
             contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp),
         ) {
-            Icon(
-                if (playing) Icons.Outlined.Headphones else Icons.Rounded.PlayArrow,
+            ReaderIcon(
+                if (playing) R.drawable.ic_headphones else R.drawable.ic_play_arrow_filled,
                 null,
                 Modifier.size(21.dp),
             )

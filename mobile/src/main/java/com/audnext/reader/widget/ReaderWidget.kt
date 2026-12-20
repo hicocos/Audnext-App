@@ -202,7 +202,7 @@ constructor(
                 setTextViewText(R.id.widget_subtitle, display.subtitle)
                 setImageViewResource(
                     R.id.widget_toggle,
-                    if (display.requested) R.drawable.widget_pause else R.drawable.widget_play,
+                    if (display.requested) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
                 )
                 setContentDescription(
                     R.id.widget_toggle,

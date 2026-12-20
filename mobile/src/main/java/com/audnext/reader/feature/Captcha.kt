@@ -5,9 +5,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.audnext.reader.R
 import com.audnext.reader.core.json
 import com.audnext.reader.data.*
 import kotlinx.coroutines.*
@@ -65,7 +63,7 @@ fun CaptchaDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("人机验证", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                    Action(Icons.Rounded.Close, "取消验证", onClick = dismiss)
+                    Action(R.drawable.ic_close, "取消验证", onClick = dismiss)
                 }
                 challenge.Content { html ->
                     var browser by remember { mutableStateOf<WebView?>(null) }
@@ -80,7 +78,7 @@ fun CaptchaDialog(
                     val onDismiss by rememberUpdatedState(dismiss)
                     val onIncompatible by rememberUpdatedState(incompatible)
                     if (failure != null) {
-                        StatusPanel("验证未完成", failure, Icons.Outlined.CloudOff, "重试") { attempt++ }
+                        StatusPanel("验证未完成", failure, R.drawable.ic_cloud_off, "重试") { attempt++ }
                     } else {
                         AndroidView(
                             factory = { context ->

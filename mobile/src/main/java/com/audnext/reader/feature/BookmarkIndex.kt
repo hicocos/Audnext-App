@@ -6,10 +6,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -98,8 +95,8 @@ internal fun BookmarkIndex() {
         Sheet("筛选书签", { choose = false }) {
             SwitchRow("只看待处理", awaiting, "包含待同步和需要确认的书签") { awaiting = it }
             RowItem(
-                if (single == null) Icons.Rounded.CheckCircle
-                else Icons.Outlined.RadioButtonUnchecked,
+                if (single == null) R.drawable.ic_check_circle_filled
+                else R.drawable.ic_radio_button_unchecked,
                 "全部书籍",
                 value = "${marks.size} 条",
             ) {
@@ -110,8 +107,8 @@ internal fun BookmarkIndex() {
             LazyColumn {
                 items(groups.sortedByDescending { it.id == current }, key = { it.id }) { group ->
                     RowItem(
-                        if (single == group.id) Icons.Rounded.CheckCircle
-                        else Icons.Outlined.RadioButtonUnchecked,
+                        if (single == group.id) R.drawable.ic_check_circle_filled
+                        else R.drawable.ic_radio_button_unchecked,
                         group.title,
                         if (group.id == current) "当前播放器中的书" else null,
                         value = "${group.count} 条",
@@ -126,7 +123,7 @@ internal fun BookmarkIndex() {
     Column {
         Header("书签汇总") {
             Action(
-                if (byBook) Icons.Outlined.Schedule else Icons.AutoMirrored.Outlined.LibraryBooks,
+                if (byBook) R.drawable.ic_schedule else R.drawable.ic_library_books,
                 if (byBook) "按最近修改排序" else "按书籍和时间排序",
             ) {
                 byBook = !byBook
@@ -143,18 +140,18 @@ internal fun BookmarkIndex() {
                     enabled = marks.isNotEmpty() || scoped,
                     contentPadding = PaddingValues(horizontal = 4.dp),
                 ) {
-                    Icon(Icons.Outlined.FilterList, null, Modifier.size(19.dp))
+                    ReaderIcon(R.drawable.ic_filter_list, null, Modifier.size(19.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
                         chosen?.title ?: if (single != null) "已选书籍" else "全部书籍",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+                    ReaderIcon(R.drawable.ic_expand_more, null, Modifier.size(18.dp))
                 }
                 if (awaiting) Hint("待处理", color = colors.tertiary)
                 if (scoped)
-                    Action(Icons.Outlined.Close, "清除筛选") {
+                    Action(R.drawable.ic_close, "清除筛选") {
                         single = null
                         awaiting = false
                     }
@@ -176,7 +173,7 @@ internal fun BookmarkIndex() {
             if (filtered.isEmpty())
                 item {
                     if (q.isBlank() && !scoped)
-                        StatusPanel("还没有书签", "在播放器里点书签，记下想重听的位置。", Icons.Outlined.BookmarkBorder)
+                        StatusPanel("还没有书签", "在播放器里点书签，记下想重听的位置。", R.drawable.ic_bookmark)
                     else StatusPanel("没有匹配的书签", action = "清除筛选和关键词", onClick = ::reset)
                 }
             items(filtered, key = { it.bookId + "/" + it.id }) { mark ->
@@ -190,7 +187,7 @@ internal fun BookmarkIndex() {
                         horizontalArrangement = Arrangement.spacedBy(11.dp),
                     ) {
                         if (book != null) BookArt(book, Modifier.size(46.dp))
-                        else Icon(Icons.Outlined.AutoStories, null, tint = colors.primary)
+                        else ReaderIcon(R.drawable.ic_auto_stories, null, tint = colors.primary)
                         Column(Modifier.weight(1f)) {
                             Text(
                                 book?.title ?: "打开书籍",
@@ -207,7 +204,7 @@ internal fun BookmarkIndex() {
                                     }
                             )
                         }
-                        Icon(Icons.Outlined.ChevronRight, null, tint = muted)
+                        ReaderIcon(R.drawable.ic_chevron_right, null, tint = muted)
                     }
                     if (
                         !mark.chapterTitle.isNullOrBlank() &&
@@ -244,12 +241,12 @@ internal fun BookmarkIndex() {
                                 version = mark.position().mediaVersionId,
                             )
                         }) {
-                            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(19.dp))
+                            ReaderIcon(R.drawable.ic_play_arrow_filled, null, Modifier.size(19.dp))
                             Text("从 ${clock(mark.bookMs)} 听")
                         }
                         Spacer(Modifier.weight(1f))
-                        Action(Icons.Outlined.Edit, "编辑书签") { changing = mark }
-                        Action(Icons.Outlined.DeleteOutline, "删除书签", muted) { deleting = mark }
+                        Action(R.drawable.ic_edit, "编辑书签") { changing = mark }
+                        Action(R.drawable.ic_delete, "删除书签", muted) { deleting = mark }
                     }
                 }
             }

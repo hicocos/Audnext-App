@@ -3,13 +3,10 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.PLAY_QUEUE
 import com.audnext.reader.domain.Book
 
@@ -50,7 +47,7 @@ internal fun BookMenu(selection: BookShortcuts) {
             if (book.canListen || r.local(book.itemId)?.valid() == true) {
                 val playing = r.playingId == book.itemId
                 RowItem(
-                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
                     if (playing) "暂停" else "收听",
                 ) {
                     dismiss()
@@ -59,7 +56,7 @@ internal fun BookMenu(selection: BookShortcuts) {
             }
             if (book.canListen && state.itemId != book.itemId) {
                 RowItem(
-                    Icons.Rounded.SkipNext,
+                    R.drawable.ic_skip_next_filled,
                     if (after == null) "加入播放队列" else "下一本播放",
                     if (after != null && !r.prefs.automaticNext) "已关闭自动连播，可从队列手动播放" else null,
                 ) {
@@ -71,37 +68,37 @@ internal fun BookMenu(selection: BookShortcuts) {
                     }
                 }
             }
-            RowItem(Icons.Outlined.AutoStories, "书籍详情") {
+            RowItem(R.drawable.ic_auto_stories, "书籍详情") {
                 dismiss()
                 r.book(book.itemId)
             }
             if (detail.value != null || original.card != null) {
                 val liked = r.isFavorite(book)
                 RowItem(
-                    if (liked) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                    if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite,
                     if (liked) "取消收藏" else "加入收藏",
                 ) {
                     dismiss()
                     r.favorite(book)
                 }
             }
-            RowItem(Icons.AutoMirrored.Outlined.PlaylistAdd, "加入书单") {
+            RowItem(R.drawable.ic_playlist_add, "加入书单") {
                 dismiss()
                 r.addToList = book
             }
-            RowItem(Icons.Outlined.History, "收听明细") {
+            RowItem(R.drawable.ic_history, "收听明细") {
                 dismiss()
                 r.go("activity/${book.itemId}")
             }
-            RowItem(Icons.Outlined.Share, "分享书籍") { sharing = true }
+            RowItem(R.drawable.ic_share, "分享书籍") { sharing = true }
             if (r.local(book.itemId) != null) {
-                RowItem(Icons.Outlined.OfflinePin, "管理本机下载") {
+                RowItem(R.drawable.ic_offline_pin, "管理本机下载") {
                     dismiss()
                     r.go("downloads")
                 }
             }
             if (selection.recentRevision != null) {
-                RowItem(Icons.Outlined.VisibilityOff, "从最近在听移除") { hide = true }
+                RowItem(R.drawable.ic_visibility_off, "从最近在听移除") { hide = true }
             }
         }
     }

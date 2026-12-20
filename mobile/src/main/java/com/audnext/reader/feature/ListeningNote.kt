@@ -8,10 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import java.time.LocalDate
@@ -159,7 +156,7 @@ internal fun ExportNotesButton(notes: List<SavedMark>, names: Map<String, Book>)
                 }
             } else if (uri != null) r.notice("所选内容已变化，请重新选择")
         }
-    Action(Icons.Outlined.FileDownload, "导出笔记", enabled = notes.isNotEmpty()) {
+    Action(R.drawable.ic_download, "导出笔记", enabled = notes.isNotEmpty()) {
         task.selection = notes.mapTo(mutableSetOf()) { it.exportId }
         task.choosing = true
     }

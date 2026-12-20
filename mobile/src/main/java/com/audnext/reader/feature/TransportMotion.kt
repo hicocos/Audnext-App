@@ -5,10 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +15,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
+import com.audnext.reader.R
 import kotlin.math.*
 
 /**
@@ -34,11 +31,11 @@ internal fun TransportSymbol(
     label: String? = null,
 ) {
     if (!glass.enabled || replay) {
-        Icon(
+        ReaderIcon(
             when {
-                replay -> Icons.Rounded.Replay
-                pause -> Icons.Rounded.Pause
-                else -> Icons.Rounded.PlayArrow
+                replay -> R.drawable.ic_replay
+                pause -> R.drawable.ic_pause_filled
+                else -> R.drawable.ic_play_arrow_filled
             },
             label,
             Modifier.size(diameter),

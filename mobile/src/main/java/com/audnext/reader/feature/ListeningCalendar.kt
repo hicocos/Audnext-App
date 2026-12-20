@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import java.time.LocalDate
@@ -35,15 +32,22 @@ import kotlinx.coroutines.*
 internal fun ListeningCalendar(requested: String) {
     val r = reader
     val dao = r.vm.history
-    val current = today()
+    val day = today()
+    var deviceOnly by rememberSaveable(r.id) { mutableStateOf(false) }
+    val report = if (deviceOnly) null else footprint(day)
+    val synced = report?.value
+    val local = deviceOnly || report.useLocalDays
+    val current = synced?.end ?: day
     var dateText by rememberSaveable(requested) { mutableStateOf(requested) }
-    val date =
-        remember(dateText) { runCatching { LocalDate.parse(dateText) }.getOrDefault(current) }
+    val chosen = remember(dateText) { runCatching { LocalDate.parse(dateText) }.getOrNull() }
+    val date = (chosen ?: current).coerceIn(synced?.start ?: LocalDate.MIN, current)
     val month = YearMonth.from(date)
     val first by remember(r) { dao.firstDay(r.id) }.collectAsStateWithLifecycle(null)
-    val earliest = first?.let { YearMonth.from(LocalDate.parse(it)) } ?: YearMonth.from(current)
+    val earliest = YearMonth.from(synced?.start ?: first?.let(LocalDate::parse) ?: current)
     val totals =
-        key(month) {
+        if (synced != null) synced.activity.filter { it.day.startsWith("$month-") }
+        else if (!local) emptyList()
+        else key(month) {
             remember(r, month) {
                     dao.month(
                         r.id,
@@ -55,7 +59,8 @@ internal fun ListeningCalendar(requested: String) {
                 .value
         }
     val activity =
-        key(date) {
+        if (!local) emptyList()
+        else key(date) {
             remember(r, date) { dao.onDay(r.id, date.toString()) }
                 .collectAsStateWithLifecycle(emptyList())
                 .value
@@ -70,16 +75,31 @@ internal fun ListeningCalendar(requested: String) {
     Column(Modifier.fillMaxSize()) {
         Header("收听日历") {
             if (date != current) TextButton({ dateText = current.toString() }) { Text("今天") }
-            if (first != null) Action(Icons.Outlined.MoreVert, "管理足迹") { menu = "manage" }
+            if (local && first != null) Action(R.drawable.ic_more_vert, "管理本机记录") { menu = "manage" }
+        }
+        if (r.online && (deviceOnly || !local))
+            Box(Modifier.fillMaxWidth().padding(horizontal = indent, vertical = 4.dp)) {
+                ChipLine(listOf("已同步", "本机记录"), if (deviceOnly) 1 else 0) {
+                    deviceOnly = it == 1
+                    menu = ""
+                }
+            }
+        if (!local && synced == null) {
+            report?.Content {}
+            return@Column
         }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = indent, end = indent, bottom = 22.dp),
         ) {
             item {
+                if (local && (!deviceOnly || !r.online))
+                    Hint("当前显示本机记录", Modifier.padding(vertical = 6.dp))
+                if (synced != null && report.failure != null)
+                    Hint("刷新失败，显示上次同步的足迹", Modifier.padding(vertical = 6.dp))
                 Paper {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Action(Icons.Outlined.ChevronLeft, "上个月", enabled = month > earliest) {
+                        Action(R.drawable.ic_chevron_left, "上个月", enabled = month > earliest) {
                             move(-1)
                         }
                         Text(
@@ -90,21 +110,29 @@ internal fun ListeningCalendar(requested: String) {
                             textAlign = TextAlign.Center,
                         )
                         Action(
-                            Icons.Outlined.ChevronRight,
+                            R.drawable.ic_chevron_right,
                             "下个月",
                             enabled = month < YearMonth.from(current),
                         ) {
                             move(1)
                         }
                     }
-                    MonthGrid(current, date, totals, r.prefs.dailyGoalMinutes) {
+                    MonthGrid(current, date, synced?.start, totals, r.prefs.dailyGoalMinutes) {
                         dateText = it.toString()
                     }
                     HorizontalDivider(
                         color = colors.outlineVariant,
                         modifier = Modifier.padding(vertical = 10.dp),
                     )
-                    Text("本月听了 ${totals.size} 天", fontWeight = FontWeight.Bold)
+                    val period =
+                        if (synced == null) "本月"
+                        else {
+                            val from = maxOf(synced.start, month.atDay(1))
+                            val to = minOf(synced.end, month.atEndOfMonth())
+                            if (from == to) from.format(format)
+                            else "${from.monthValue} 月 ${from.dayOfMonth}–${to.dayOfMonth} 日"
+                        }
+                    Text("$period · 收听 ${totals.size} 天", fontWeight = FontWeight.Bold)
                     val goal = r.prefs.dailyGoalMinutes
                     Hint(
                         "累计 ${elapsedText(totals.sumOf { it.milliseconds })}" +
@@ -121,12 +149,16 @@ internal fun ListeningCalendar(requested: String) {
                         else -> "${date.format(format)} 听过"
                     }
                 )
-                if (activity.isEmpty()) Hint("这一天没有本机收听记录。", Modifier.padding(vertical = 8.dp))
+                val selected = totals.find { it.day == date.toString() }
+                if (selected == null) Hint("这一天没有收听记录", Modifier.padding(vertical = 8.dp))
                 else
                     Hint(
-                        "${activity.size} 本 · 共 ${elapsedText(activity.sumOf { it.milliseconds })}",
+                        "${selected.titles} 本 · 共 ${elapsedText(selected.milliseconds)}",
                         Modifier.padding(bottom = 9.dp),
                     )
+                if (synced != null) {
+                    Hint("近 30 天已同步的可见书目", Modifier.padding(vertical = 6.dp))
+                }
             }
             items(activity, key = { it.bookId }) { record ->
                 val book = record.book ?: r.local(record.bookId)?.book()
@@ -141,23 +173,23 @@ internal fun ListeningCalendar(requested: String) {
                         Modifier.fillMaxWidth().padding(vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.Headphones, null, tint = muted)
+                        ReaderIcon(R.drawable.ic_headphones, null, tint = muted)
                         Hint("书籍资料不可用", Modifier.weight(1f).padding(horizontal = 10.dp))
                         Hint(elapsedText(record.milliseconds))
                     }
             }
-            item { Hint("只统计本机实际播放时间。续听使用最新进度。", Modifier.padding(vertical = 14.dp)) }
         }
     }
+    if (!local) return
     when (menu) {
         "manage" ->
-            Sheet("管理收听足迹", { menu = "" }) {
-                Hint("只清理本机统计，保留进度和书签。")
+            Sheet("管理本机记录", { menu = "" }) {
+                Hint("仅清除本机统计。已同步的足迹、进度和书签都会保留。")
                 if (activity.isNotEmpty())
-                    RowItem(Icons.Outlined.EventBusy, "清除 ${date.format(format)} 的足迹") {
+                    RowItem(R.drawable.ic_event_busy, "清除 ${date.format(format)} 的足迹") {
                         menu = "day"
                     }
-                RowItem(Icons.Outlined.DeleteOutline, "清除全部本机足迹", colored = true) { menu = "all" }
+                RowItem(R.drawable.ic_delete, "清除全部本机足迹", colored = true) { menu = "all" }
             }
         "day",
         "all" -> {
@@ -182,6 +214,7 @@ internal fun ListeningCalendar(requested: String) {
 private fun MonthGrid(
     today: LocalDate,
     date: LocalDate,
+    first: LocalDate?,
     values: List<DayTotal>,
     goal: Int,
     pick: (LocalDate) -> Unit,
@@ -212,7 +245,7 @@ private fun MonthGrid(
                     val day = month.atDay(number)
                     val ms = totals[day.toString()]?.milliseconds ?: 0L
                     val chosen = day == date
-                    val selectable = day <= today
+                    val selectable = day <= today && (first == null || day >= first)
                     val tint =
                         when {
                             chosen -> colors.primary
@@ -238,7 +271,8 @@ private fun MonthGrid(
                                 selected = chosen
                                 contentDescription = "${day.monthValue}月${day.dayOfMonth}日"
                                 stateDescription =
-                                    if (ms > 0)
+                                    if (!selectable) "不在统计范围"
+                                    else if (ms > 0)
                                         "收听 ${elapsedText(ms)}" + if (reached) "，目标已达成" else ""
                                     else "没有记录"
                             },

@@ -7,11 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import com.audnext.reader.R
 import com.audnext.reader.playback.PlayState
 
 @Composable
@@ -61,7 +57,7 @@ internal fun GlassPlayerHeader(state: PlayState) {
             },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.KeyboardArrowDown, "收起播放器", Modifier.size(26.dp))
+            ReaderIcon(R.drawable.ic_keyboard_arrow_down, "收起播放器", Modifier.size(26.dp))
         }
         Column(
             Modifier.fillMaxWidth()
@@ -113,11 +109,11 @@ internal fun GlassPlayerHeader(state: PlayState) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton({ r.sheet = "queue" }, Modifier.size(if (tight) 38.dp else 44.dp)) {
-                    Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, "播放队列")
+                    ReaderIcon(R.drawable.ic_playlist_play, "播放队列")
                 }
                 IconButton({ r.favorite(book) }, Modifier.size(if (tight) 38.dp else 44.dp)) {
-                    Icon(
-                        if (favorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                    ReaderIcon(
+                        if (favorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite,
                         if (favorite) "取消收藏" else "收藏",
                         Modifier.graphicsLayer {
                             val pulse = 4f * mark.value * (1f - mark.value)
@@ -137,7 +133,7 @@ internal fun Modifier.toolContact(active: Boolean, click: () -> Unit): Modifier 
     val glass = glass
     if (!glass.enabled)
         return clip(androidx.compose.foundation.shape.RoundedCornerShape(13.dp))
-            .clickable(onClick = click)
+            .clickable(role = Role.Button, onClick = click)
     val input = remember { MutableInteractionSource() }
     val pressed by input.collectIsPressedAsState()
     val highlight =

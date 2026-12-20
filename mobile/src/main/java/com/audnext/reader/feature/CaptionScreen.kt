@@ -15,10 +15,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,6 +30,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import com.audnext.reader.playback.PlayState
@@ -190,14 +187,14 @@ internal fun CaptionScreen() {
         Header(book.title) {
             if (visible != null && proposed == null) {
                 Action(
-                    if (searching) Icons.Outlined.Close else Icons.Outlined.Search,
+                    if (searching) R.drawable.ic_close else R.drawable.ic_search,
                     if (searching) "结束搜索" else "搜索字幕",
                 ) {
                     if (searching) endSearch() else searching = true
                 }
-                Action(Icons.Outlined.Tune, "调整字幕") { dialog = "tune" }
+                Action(R.drawable.ic_tune, "调整字幕") { dialog = "tune" }
             }
-            if (proposed == null) Action(Icons.Outlined.MoreVert, "字幕选项") { dialog = "options" }
+            if (proposed == null) Action(R.drawable.ic_more_vert, "字幕选项") { dialog = "options" }
         }
         if (searching && visible != null && proposed == null)
             Box(Modifier.padding(horizontal = indent, vertical = 5.dp)) {
@@ -220,7 +217,7 @@ internal fun CaptionScreen() {
                     contentPadding = PaddingValues(horizontal = 6.dp),
                 ) {
                     Text(if (single) "第 $trackNumber 轨" else "整书字幕")
-                    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(17.dp))
+                    ReaderIcon(R.drawable.ic_expand_more, null, Modifier.size(17.dp))
                 }
             }
         session.problem?.let {
@@ -279,8 +276,8 @@ internal fun CaptionScreen() {
                             .padding(horizontal = indent, vertical = 15.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(
-                            Icons.Outlined.Subtitles,
+                        ReaderIcon(
+                            R.drawable.ic_subtitles,
                             null,
                             Modifier.size(70.dp)
                                 .background(colors.secondaryContainer, CircleShape)
@@ -328,7 +325,7 @@ internal fun CaptionScreen() {
                             { following = true },
                             Modifier.align(Alignment.BottomCenter).padding(8.dp),
                         ) {
-                            Icon(Icons.Outlined.MyLocation, null, Modifier.size(17.dp))
+                            ReaderIcon(R.drawable.ic_my_location, null, Modifier.size(17.dp))
                             Text(" 回到当前句")
                         }
                 }
@@ -348,19 +345,19 @@ internal fun CaptionScreen() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
-                Action(Icons.Outlined.BookmarkAdd, "在当前位置加书签") { r.addMark(book, state.positionMs) }
-                Action(Icons.Rounded.SkipPrevious, "上一句", enabled = current > 0) {
+                Action(R.drawable.ic_bookmark_add, "在当前位置加书签") { r.addMark(book, state.positionMs) }
+                Action(R.drawable.ic_skip_previous_filled, "上一句", enabled = current > 0) {
                     go(current - 1, false)
                 }
                 FilledIconButton(r.controls::toggle, Modifier.size(56.dp)) {
-                    Icon(
-                        if (state.playRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    ReaderIcon(
+                        if (state.playRequested) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
                         if (state.playRequested) "暂停" else "播放",
                         Modifier.size(30.dp),
                     )
                 }
                 Action(
-                    Icons.Rounded.SkipNext,
+                    R.drawable.ic_skip_next_filled,
                     "下一句",
                     enabled = visible != null && current < visible.cues.lastIndex,
                 ) {
@@ -379,16 +376,16 @@ internal fun CaptionScreen() {
                     if (visible != null) Hint("${visible.filename} · ${visible.cues.size} 条")
                     if (layout.tracks.size > 1) {
                         RowItem(
-                            if (!single) Icons.Rounded.CheckCircle
-                            else Icons.Outlined.RadioButtonUnchecked,
+                            if (!single) R.drawable.ic_check_circle_filled
+                            else R.drawable.ic_radio_button_unchecked,
                             "整书时间轴",
                         ) {
                             single = false
                             dialog = ""
                         }
                         RowItem(
-                            if (single) Icons.Rounded.CheckCircle
-                            else Icons.Outlined.RadioButtonUnchecked,
+                            if (single) R.drawable.ic_check_circle_filled
+                            else R.drawable.ic_radio_button_unchecked,
                             "按音轨分开",
                             "每条音轨可以配不同字幕",
                         ) {
@@ -396,13 +393,13 @@ internal fun CaptionScreen() {
                             dialog = ""
                         }
                     }
-                    RowItem(Icons.Outlined.FileOpen, if (visible == null) "选择字幕" else "更换字幕") {
+                    RowItem(R.drawable.ic_file_open, if (visible == null) "选择字幕" else "更换字幕") {
                         dialog = ""
                         select()
                     }
                     if (visible != null) {
-                        RowItem(Icons.Outlined.Tune, "时间校准与字号") { dialog = "tune" }
-                        RowItem(Icons.Outlined.DeleteOutline, "移除当前字幕副本", colored = true) {
+                        RowItem(R.drawable.ic_tune, "时间校准与字号") { dialog = "tune" }
+                        RowItem(R.drawable.ic_delete, "移除当前字幕副本", colored = true) {
                             dialog = "remove"
                         }
                     }
@@ -472,7 +469,7 @@ private fun CaptionLines(
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (query.isNotEmpty() && rows == null) Pending("正在查找字幕")
         else if (rows != null && rows.isEmpty())
-            StatusPanel("没有匹配的字幕", icon = Icons.Outlined.SearchOff)
+            StatusPanel("没有匹配的字幕", icon = R.drawable.ic_search_off)
         else {
             if (rows != null)
                 Hint(
@@ -528,8 +525,8 @@ private fun CaptionLines(
                             )
                         }
                         if (active)
-                            Icon(
-                                Icons.Rounded.GraphicEq,
+                            ReaderIcon(
+                                R.drawable.ic_graphic_eq,
                                 "当前句",
                                 Modifier.size(19.dp),
                                 tint = colors.primary,
@@ -552,25 +549,25 @@ private fun CaptionLines(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
-                RowItem(Icons.Rounded.PlayArrow, "从这句听", value = clock(start)) {
+                RowItem(R.drawable.ic_play_arrow_filled, "从这句听", value = clock(start)) {
                     context = null
                     seek(index)
                 }
                 if (end - start >= 2000)
-                    RowItem(Icons.Outlined.Repeat, "复听这句 3 遍", "复听后从句末继续收听") {
+                    RowItem(R.drawable.ic_repeat, "复听这句 3 遍", "复听后从句末继续收听") {
                         context = null
                         follow(true)
                         r.controls.loop(book.itemId, start, end, 3)
                     }
-                RowItem(Icons.Outlined.BookmarkAdd, "在句首加书签", "只记录位置和章节名") {
+                RowItem(R.drawable.ic_bookmark_add, "在句首加书签", "只记录位置和章节名") {
                     context = null
                     r.addMark(book, start)
                 }
-                RowItem(Icons.Outlined.EditNote, "在这里写笔记") {
+                RowItem(R.drawable.ic_edit_note, "在这里写笔记") {
                     context = null
                     r.vm.noteDraft = NoteDraft(r.id, book, start)
                 }
-                RowItem(Icons.Outlined.Sync, "把这句对齐到 ${clock(at)}", "平移这份字幕的所有时间点") {
+                RowItem(R.drawable.ic_sync, "把这句对齐到 ${clock(at)}", "平移这份字幕的所有时间点") {
                     context = null
                     align(at - cue.startMs)
                     follow(true)
@@ -642,7 +639,7 @@ internal fun SubtitleStorageRow() {
     val usage = fetch(r.id) { r.vm.captions.usage(r.id) }
     val bytes = usage.value ?: return
     if (bytes > 0)
-        RowItem(Icons.Outlined.Subtitles, "清理字幕副本", "仅影响当前账号的本机字幕", sizeText(bytes)) {
+        RowItem(R.drawable.ic_subtitles, "清理字幕副本", "仅影响当前账号的本机字幕", sizeText(bytes)) {
             clear = true
         }
     if (clear)

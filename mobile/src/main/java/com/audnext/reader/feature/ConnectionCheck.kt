@@ -5,10 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -28,7 +25,7 @@ private enum class Readiness {
     ISSUE,
 }
 
-private data class CheckLine(val status: Readiness, val detail: String)
+private data class CheckLine(val status: Readiness, val detail: String? = null)
 
 private suspend fun readStatus(block: suspend () -> CheckLine): CheckLine =
     withTimeoutOrNull(9500L) {
@@ -93,7 +90,7 @@ internal fun ConnectionCheck(bookId: String? = null) {
                         val book = c.detail(item)
                         when {
                             book.permissions?.play == true && book.canListen ->
-                                CheckLine(Readiness.OK, "已确认《${book.title}》的播放权限")
+                                CheckLine(Readiness.OK)
                             else ->
                                 CheckLine(
                                     Readiness.NOTICE,
@@ -110,7 +107,7 @@ internal fun ConnectionCheck(bookId: String? = null) {
     val playCheck = checks["player"] ?: pending
     Column {
         Header("连接检查") {
-            Action(Icons.Outlined.Refresh, "重新检查", enabled = !checking && network != null) {
+            Action(R.drawable.ic_refresh, "重新检查", enabled = !checking && network != null) {
                 counter++
             }
         }
@@ -136,7 +133,7 @@ internal fun ConnectionCheck(bookId: String? = null) {
                 Paper {
                     CheckResult("站点连接", checks["site"] ?: pending)
                     CheckResult("当前账号", checks["account"] ?: pending)
-                    RowItem(Icons.Outlined.Dns, "服务器与账号") { r.go("servers") }
+                    RowItem(R.drawable.ic_dns, "服务器与账号") { r.go("servers") }
                 }
                 Section("在线播放")
                 Paper {
@@ -146,24 +143,20 @@ internal fun ConnectionCheck(bookId: String? = null) {
                 Paper {
                     if (r.showDownloads)
                         RowItem(
-                            Icons.Outlined.OfflinePin,
+                            R.drawable.ic_offline_pin,
                             if (r.mayDownload) "下载中心" else "本机副本",
                             "$offline 本可用 · ${r.downloads.count { it.needsCheck(now) }} 本许可需留意",
                         ) {
                             r.go("downloads")
                         }
                     RowItem(
-                        Icons.Outlined.Sync,
+                        R.drawable.ic_sync,
                         "进度同步",
                         "$queue 条待传事件 · ${problems.size} 个需处理的分支",
                     ) {
                         r.go("sync")
                     }
                 }
-                Hint(
-                    "检查不会开始播放。",
-                    Modifier.padding(horizontal = 5.dp, vertical = 14.dp),
-                )
             }
         }
     }
@@ -180,22 +173,22 @@ private fun CheckResult(title: String, result: CheckLine) {
         }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = if (result.detail == null) Alignment.CenterVertically else Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
+        ReaderIcon(
             when (result.status) {
-                Readiness.OK -> Icons.Outlined.CheckCircle
-                Readiness.NOTICE -> Icons.Outlined.Info
-                Readiness.ISSUE -> Icons.Outlined.ErrorOutline
-                Readiness.WAITING -> Icons.Outlined.HourglassEmpty
+                Readiness.OK -> R.drawable.ic_check_circle
+                Readiness.NOTICE -> R.drawable.ic_info
+                Readiness.ISSUE -> R.drawable.ic_error
+                Readiness.WAITING -> R.drawable.ic_hourglass_empty
             },
-            null,
+            if (result.status == Readiness.OK) "通过" else null,
             tint = color,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, fontWeight = FontWeight.Medium)
-            Hint(result.detail, color = color)
+            result.detail?.let { Hint(it, color = color) }
         }
     }
 }

@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.*
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -47,7 +44,7 @@ fun FormInput(
             else
                 ({
                     Action(
-                        if (shown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                        if (shown) R.drawable.ic_visibility_off else R.drawable.ic_visibility,
                         if (shown) "隐藏内容" else "显示内容",
                         muted,
                     ) {
@@ -305,7 +302,7 @@ fun ExpiredMembership(
             if (w.enabled) {
                 listOf(7, 30, 365).forEach { days ->
                     val cost = w.cost(days)
-                    RowItem(Icons.Outlined.EventAvailable, "续期 $days 天", value = "$cost 积分") {
+                    RowItem(R.drawable.ic_event_available, "续期 $days 天", value = "$cost 积分") {
                         if (w.balance < cost) problem = "积分不足，请联系管理员。"
                         else if (!busy) order = Redeem(days, cost)
                     }

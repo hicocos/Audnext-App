@@ -4,23 +4,17 @@ import android.content.Intent
 import android.provider.Settings as SystemSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +24,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.BuildConfig
+import com.audnext.reader.R
 import com.audnext.reader.domain.sizeText
 import com.audnext.reader.update.*
 import kotlinx.coroutines.launch
@@ -55,7 +50,7 @@ private fun Separator() =
 
 @Composable
 private fun AboutRow(
-    icon: ImageVector,
+    @DrawableRes icon: Int,
     label: String,
     secondary: String? = null,
     external: Boolean = false,
@@ -74,7 +69,7 @@ private fun AboutRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(15.dp),
     ) {
-        Icon(icon, null, tint = muted, modifier = Modifier.size(24.dp))
+        ReaderIcon(icon, null, tint = muted, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
             if (secondary != null) Hint(secondary)
@@ -87,14 +82,14 @@ private fun AboutRow(
                     onCheckedChange = null,
                     thumbContent =
                         if (checked) {
-                            { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
+                            { ReaderIcon(R.drawable.ic_check, null, Modifier.size(16.dp)) }
                         } else null,
                 )
         } else {
             if (dot) Badge { Text("新版本") }
-            Icon(
-                if (external) Icons.AutoMirrored.Outlined.OpenInNew
-                else Icons.Outlined.ChevronRight,
+            ReaderIcon(
+                if (external) R.drawable.ic_open_in_new
+                else R.drawable.ic_chevron_right,
                 null,
                 modifier = Modifier.size(20.dp),
                 tint = muted,
@@ -110,7 +105,7 @@ internal fun AboutSettings(r: Reader) {
     Section("关于")
     AboutGroup {
         AboutRow(
-            Icons.Outlined.Info,
+            R.drawable.ic_info,
             "关于 Audnext",
             "版本 " + BuildConfig.VERSION_NAME,
             dot = state.available != null,
@@ -124,7 +119,7 @@ internal fun AboutSettings(r: Reader) {
 
 @Composable
 private fun LaunchUpdateRow(state: UpdateState, updater: AppUpdates) {
-    AboutRow(Icons.Outlined.Update, "启动时检查更新", checked = state.launchCheck) {
+    AboutRow(R.drawable.ic_update, "启动时检查更新", checked = state.launchCheck) {
         updater.setAutomatic(!state.launchCheck)
     }
 }
@@ -175,7 +170,7 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Action(Icons.AutoMirrored.Outlined.ArrowBack, "返回", onClick = back)
+            Action(R.drawable.ic_arrow_back, "返回", onClick = back)
             Text("关于 Audnext", fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
         }
         LazyColumn(
@@ -215,13 +210,13 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
             }
             item {
                 AboutGroup {
-                    AboutRow(Icons.Outlined.WavingHand, "使用帮助") { panel = "help" }
+                    AboutRow(R.drawable.ic_waving_hand, "使用帮助") { panel = "help" }
                     Separator()
-                    AboutRow(Icons.Outlined.History, "更新日志") { panel = "log" }
+                    AboutRow(R.drawable.ic_history, "更新日志") { panel = "log" }
                     Separator()
-                    AboutRow(Icons.Outlined.Code, "项目主页", external = true) { visit(PROJECT) }
+                    AboutRow(R.drawable.ic_code, "项目主页", external = true) { visit(PROJECT) }
                     Separator()
-                    AboutRow(Icons.Outlined.Campaign, "问题反馈", external = true) {
+                    AboutRow(R.drawable.ic_campaign, "问题反馈", external = true) {
                         visit("$PROJECT/issues")
                     }
                 }
@@ -236,7 +231,7 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
                 item {
                     AboutGroup {
                         if (r.site.help.isNotBlank() || r.site.contact.isNotBlank()) {
-                            AboutRow(Icons.Outlined.SupportAgent, "站点帮助") { panel = "site" }
+                            AboutRow(R.drawable.ic_support_agent, "站点帮助") { panel = "site" }
                             if (!r.site.telegramBot.isNullOrBlank()) Separator()
                         }
                         r.site.telegramBot
@@ -245,7 +240,7 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
                             ?.takeIf { it.matches(Regex("[a-zA-Z0-9_]{5,32}")) }
                             ?.let { bot ->
                                 AboutRow(
-                                    Icons.AutoMirrored.Outlined.Send,
+                                    R.drawable.ic_send,
                                     "Telegram 机器人",
                                     external = true,
                                 ) {
@@ -257,11 +252,11 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
             }
             item {
                 AboutGroup {
-                    AboutRow(Icons.Outlined.Dns, "Audnext 服务端", external = true) {
+                    AboutRow(R.drawable.ic_dns, "Audnext 服务端", external = true) {
                         visit("https://github.com/hicocos/Audnext")
                     }
                     Separator()
-                    AboutRow(Icons.Outlined.Description, "开源许可", external = true) {
+                    AboutRow(R.drawable.ic_description, "开源许可", external = true) {
                         visit("$PROJECT/blob/main/LICENSE")
                     }
                 }
@@ -292,6 +287,16 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (releases.none { it.version == "0.0.4" })
+                        item {
+                            Section("0.0.4")
+                            Text(
+                                "· 播放器底栏改用圆角图标，常用功能一键打开，其余收进「更多」\n" +
+                                    "· 收听足迹与网页同步，日历可切换查看本机记录\n" +
+                                    "· 精简连接检查和应用设置",
+                                lineHeight = 24.sp,
+                            )
+                        }
                     if (releases.none { it.version == "0.0.3" })
                         item {
                             Section("0.0.3")
@@ -363,7 +368,7 @@ private fun UpdateButton(state: UpdateState, updater: AppUpdates) {
                             strokeWidth = 2.dp,
                             color = LocalContentColor.current,
                         )
-                    else Icon(Icons.Outlined.Update, null, Modifier.size(21.dp))
+                    else ReaderIcon(R.drawable.ic_update, null, Modifier.size(21.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         if (state.error != null) "重新检查" else "检查更新",
@@ -504,14 +509,22 @@ private fun HelpSheet(r: Reader?, close: () -> Unit) {
         add("连接站点" to "输入 Audnext 站点地址或扫码，使用站点账号登录。")
         add("播放与跳转" to "轻点底栏封面，播放或暂停并展开播放器。长按或上滑只展开。双击播放器封面左右侧可快退或快进。")
         add(
+            "播放器底栏" to
+                "从左到右依次是目录、倍速、定时、音效、书签和更多。点「更多 → 本书收听明细」可查看记录或回听片段。"
+        )
+        add(
             "音效" to
-                "在播放器「更多 → 音效」中切换试听，点「恢复原声」关闭。快节奏与「跳过静音」共用一个开关。" +
+                "点播放器底栏的三根竖条切换音效，点「恢复原声」关闭。快节奏与「跳过静音」共用一个开关。" +
                     "选择仅保存在本机当前账号下。支持单声道和双声道，其他声道布局保留原声。"
         )
         add("播放通知" to "如果通知中心没有播放栏，请在「我的 → 通知设置」中允许 Audnext 发送通知。")
         add("收藏与书单" to "点爱心收藏，长按书封可加入书单或播放队列。")
         add("书签与字幕" to "长按封面添加书签，在「更多」选择本机字幕。")
         if (r?.showDownloads == true) add("离线收听" to "在已获授权的专辑页下载，在书架管理本机副本。")
+        add(
+            "收听足迹" to
+                "与网页一样，按当前时区统计同一账号近 30 天已同步的可见书目。离线收听在补传后按提交日期计入。日历中的「本机记录」按实际播放日期保存，清理本机记录不影响已同步的足迹。"
+        )
         add("换设备续听" to "联网暂停后，在另一台设备登录同一账号。")
     }
     Sheet("使用帮助", close) {
@@ -525,9 +538,9 @@ private fun HelpSheet(r: Reader?, close: () -> Unit) {
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        Icon(
-                            if (expanded == index) Icons.Outlined.ExpandLess
-                            else Icons.Outlined.ExpandMore,
+                        ReaderIcon(
+                            if (expanded == index) R.drawable.ic_expand_less
+                            else R.drawable.ic_expand_more,
                             null,
                             tint = muted,
                         )
@@ -537,11 +550,11 @@ private fun HelpSheet(r: Reader?, close: () -> Unit) {
             }
             if (r != null)
                 item {
-                    RowItem(Icons.Outlined.NetworkCheck, "连接检查") {
+                    RowItem(R.drawable.ic_network_check, "连接检查") {
                         close()
                         r.go("connection")
                     }
-                    RowItem(Icons.Outlined.Feedback, "站点反馈") {
+                    RowItem(R.drawable.ic_feedback, "站点反馈") {
                         close()
                         r.go("feedback")
                     }

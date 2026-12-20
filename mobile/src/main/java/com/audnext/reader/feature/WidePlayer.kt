@@ -5,10 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -92,7 +89,7 @@ private fun WidePlayer() {
         ) {
             if (state.error == null) Pending(state.preparing ?: "正在打开音频")
             else
-                StatusPanel("暂时无法播放", state.error, Icons.Outlined.HeadsetOff, "查看播放器") {
+                StatusPanel("暂时无法播放", state.error, R.drawable.ic_headset_off, "查看播放器") {
                     r.go("player")
                 }
             TextButton({ r.controls.stop() }) { Text("关闭") }
@@ -129,8 +126,8 @@ private fun WidePlayer() {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Action(Icons.AutoMirrored.Outlined.PlaylistPlay, "播放队列") { r.sheet = "queue" }
-                Action(Icons.Outlined.OpenInFull, "展开播放器") { r.go("player") }
+                Action(R.drawable.ic_playlist_play, "播放队列") { r.sheet = "queue" }
+                Action(R.drawable.ic_open_in_full, "展开播放器") { r.go("player") }
             }
             val sizeModifier =
                 if (splitDirectory) Modifier.fillMaxWidth()

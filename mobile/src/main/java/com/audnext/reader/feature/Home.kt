@@ -6,10 +6,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -21,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlin.math.roundToInt
@@ -97,11 +94,11 @@ fun HomeScreen() {
                 BadgedBox(
                     badge = { Badge { Text(if (unread > 99) "99+" else unread.toString()) } }
                 ) {
-                    Action(Icons.Outlined.NotificationsNone, "$unread 条未读消息") {
+                    Action(R.drawable.ic_notifications, "$unread 条未读消息") {
                         r.go("notifications")
                     }
                 }
-            if (r.mayDownload) Action(Icons.Outlined.FileDownload, "离线下载") { r.go("downloads") }
+            if (r.mayDownload) Action(R.drawable.ic_download, "离线下载") { r.go("downloads") }
             FilledTonalButton(
                 { r.go("find") },
                 Modifier.liquid(reactive = true),
@@ -114,7 +111,7 @@ fun HomeScreen() {
                     else ButtonDefaults.filledTonalButtonColors(),
                 contentPadding = PaddingValues(horizontal = 13.dp),
             ) {
-                Icon(Icons.Outlined.Search, null, Modifier.size(19.dp))
+                ReaderIcon(R.drawable.ic_search, null, Modifier.size(19.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("找书")
             }
@@ -159,7 +156,7 @@ fun HomeScreen() {
                                 }
                                 if (r.downloads.isNotEmpty())
                                     TextButton({ r.go("downloads") }) { Text("下载") }
-                                Action(Icons.Outlined.Refresh, "重新连接", colors.onTertiaryContainer) {
+                                Action(R.drawable.ic_refresh, "重新连接", colors.onTertiaryContainer) {
                                     home.reload()
                                     recent.reload()
                                     inbox.reload()
@@ -170,7 +167,7 @@ fun HomeScreen() {
                 if (pending > 0)
                     item {
                         RowItem(
-                            Icons.Outlined.SyncProblem,
+                            R.drawable.ic_sync_problem,
                             "有 $pending 处进度冲突",
                             "选择本机或服务器位置后继续同步",
                         ) {
@@ -253,7 +250,7 @@ fun HomeScreen() {
                             StatusPanel(
                                 if (data.counts.readableItems == 0) "当前书库暂无书籍" else "暂时没有可续听的书",
                                 "可以切换书库，或前往「找书」浏览已有书目。",
-                                Icons.Outlined.AutoStories,
+                                R.drawable.ic_auto_stories,
                                 "浏览书库",
                             ) {
                                 r.go("find")
@@ -301,7 +298,7 @@ fun HomeScreen() {
                         StatusPanel(
                             "读取书库失败",
                             home.error,
-                            Icons.Outlined.CloudOff,
+                            R.drawable.ic_cloud_off,
                             "重试",
                             home::reload,
                         )
@@ -369,8 +366,8 @@ internal fun ContinueCard(book: Book) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.GraphicEq,
+                ReaderIcon(
+                    R.drawable.ic_graphic_eq,
                     null,
                     tint = colors.primary,
                     modifier = Modifier.size(17.dp),
@@ -406,9 +403,9 @@ internal fun ContinueCard(book: Book) {
                     Modifier.weight(1f, fill = false),
                     contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp),
                 ) {
-                    Icon(
-                        if (same && state.playRequested) Icons.Outlined.Headphones
-                        else Icons.Rounded.PlayArrow,
+                    ReaderIcon(
+                        if (same && state.playRequested) R.drawable.ic_headphones
+                        else R.drawable.ic_play_arrow_filled,
                         null,
                         Modifier.size(17.dp),
                     )
@@ -424,7 +421,7 @@ internal fun ContinueCard(book: Book) {
                     )
                 }
                 if (same && state.playRequested)
-                    Action(Icons.Rounded.Pause, "暂停", colors.primary) { r.controls.toggle() }
+                    Action(R.drawable.ic_pause_filled, "暂停", colors.primary) { r.controls.toggle() }
             }
         }
     }
@@ -459,7 +456,7 @@ internal fun NewBookCard(book: Book) {
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 Text("查看详情")
-                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
+                ReaderIcon(R.drawable.ic_chevron_right, null, Modifier.size(18.dp))
             }
         }
     }

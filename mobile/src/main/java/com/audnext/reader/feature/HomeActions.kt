@@ -2,46 +2,43 @@
 
 package com.audnext.reader.feature
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
 
-private data class HomeAction(val key: String, val label: String, val icon: ImageVector)
+private data class HomeAction(val key: String, val label: String, @param:DrawableRes val icon: Int)
 
 private val homeChoices =
     listOf(
-        HomeAction("favorites", "收藏", Icons.Outlined.FavoriteBorder),
-        HomeAction("lists", "书单", Icons.AutoMirrored.Outlined.QueueMusic),
-        HomeAction("marks", "书签", Icons.Outlined.Bookmarks),
-        HomeAction("history", "历史", Icons.Outlined.History),
-        HomeAction("journal", "足迹", Icons.Outlined.BarChart),
-        HomeAction("queue", "队列", Icons.AutoMirrored.Outlined.PlaylistPlay),
-        HomeAction("downloads", "下载", Icons.Outlined.FileDownload),
-        HomeAction("inProgress", "在听", Icons.Outlined.Headphones),
-        HomeAction("stats", "统计", Icons.Outlined.Insights),
-        HomeAction("sync", "同步", Icons.Outlined.Sync),
-        HomeAction("servers", "账号", Icons.Outlined.SwapHoriz),
-        HomeAction("preferences", "设置", Icons.Outlined.Settings),
+        HomeAction("favorites", "收藏", R.drawable.ic_favorite),
+        HomeAction("lists", "书单", R.drawable.ic_queue_music),
+        HomeAction("marks", "书签", R.drawable.ic_bookmarks),
+        HomeAction("history", "历史", R.drawable.ic_history),
+        HomeAction("journal", "足迹", R.drawable.ic_calendar_month),
+        HomeAction("queue", "队列", R.drawable.ic_playlist_play),
+        HomeAction("downloads", "下载", R.drawable.ic_download),
+        HomeAction("inProgress", "在听", R.drawable.ic_headphones),
+        HomeAction("stats", "统计", R.drawable.ic_insights),
+        HomeAction("sync", "同步", R.drawable.ic_sync),
+        HomeAction("servers", "账号", R.drawable.ic_swap_horiz),
+        HomeAction("preferences", "设置", R.drawable.ic_settings),
     )
 
 private val preset = listOf("favorites", "lists", "marks", "history")
@@ -95,7 +92,7 @@ internal fun HomeActions() {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
+                ReaderIcon(
                     link.icon,
                     null,
                     tint = colors.primary,
@@ -119,7 +116,7 @@ internal fun HomeActionSetting() {
     val r = reader
     var editing by rememberSaveable { mutableStateOf(false) }
     val summary = r.links().joinToString("、") { it.label }.ifBlank { "已隐藏" }
-    RowItem(Icons.Outlined.Widgets, "首页快捷方式", summary) { editing = true }
+    RowItem(R.drawable.ic_widgets, "首页快捷方式", summary) { editing = true }
     if (editing) ActionEditor { editing = false }
 }
 
@@ -159,7 +156,7 @@ private fun ActionEditor(close: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(15.dp),
                 ) {
-                    Icon(
+                    ReaderIcon(
                         item.icon,
                         null,
                         tint = if (allowed) colors.primary else muted.copy(alpha = .5f),
@@ -181,8 +178,8 @@ private fun ActionEditor(close: () -> Unit) {
                             )
                         }
                     else
-                        Icon(
-                            Icons.Outlined.AddCircleOutline,
+                        ReaderIcon(
+                            R.drawable.ic_add_circle,
                             null,
                             tint = if (allowed) colors.primary else colors.outlineVariant,
                         )

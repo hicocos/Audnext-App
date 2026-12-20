@@ -5,10 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import com.audnext.reader.playback.PlayState
@@ -164,7 +161,7 @@ internal fun RepeatSheet(state: PlayState, close: () -> Unit) {
                 Modifier.fillMaxWidth().heightIn(min = 49.dp),
                 enabled = ok && state.error == null && !state.finished,
             ) {
-                Icon(Icons.Outlined.Repeat, null, Modifier.size(19.dp))
+                ReaderIcon(R.drawable.ic_repeat, null, Modifier.size(19.dp))
                 Spacer(Modifier.width(7.dp))
                 Text("开始复听  ·  ${clock(right-left)}")
             }
@@ -188,8 +185,8 @@ private fun Endpoint(
             Hint(name)
             Text(clock(time), fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
-        Action(Icons.Outlined.Remove, "$name 减一秒", colors.primary) { adjust(time - 1000L) }
-        Action(Icons.Outlined.Add, "$name 加一秒", colors.primary) { adjust(time + 1000L) }
+        Action(R.drawable.ic_remove, "$name 减一秒", colors.primary) { adjust(time - 1000L) }
+        Action(R.drawable.ic_add, "$name 加一秒", colors.primary) { adjust(time + 1000L) }
         TextButton(mark, enabled = allowed, contentPadding = PaddingValues(4.dp)) { Text("当前位置") }
     }
 }

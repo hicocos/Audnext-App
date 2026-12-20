@@ -1,4 +1,7 @@
+<!-- RemoteViews is inflated by the launcher. Only the platform reads these image tints. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UseAppTint"
     android:id="@+id/widget"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:paddingHorizontal="12dp" android:paddingVertical="6dp"
@@ -21,15 +24,19 @@
             android:progressBackgroundTint="#307D6E" android:max="100" android:visibility="gone" />
     </LinearLayout>
     <ImageButton android:id="@+id/widget_mark" android:layout_width="48dp" android:layout_height="48dp"
-        android:background="@android:color/transparent" android:src="@drawable/widget_mark"
+        android:background="@android:color/transparent" android:tint="#F5FFF9"
+        android:src="@drawable/ic_bookmark_add"
         android:visibility="gone" android:contentDescription="@string/widget_mark" />
     <ImageButton android:id="@+id/widget_back" android:layout_width="44dp" android:layout_height="48dp"
-        android:background="@android:color/transparent" android:src="@drawable/widget_rewind"
+        android:background="@android:color/transparent" android:tint="#F5FFF9"
+        android:src="@drawable/ic_fast_rewind_filled"
         android:contentDescription="@string/widget_back"/>
     <ImageButton android:id="@+id/widget_toggle" android:layout_width="46dp" android:layout_height="46dp"
-        android:background="@drawable/widget_key" android:src="@drawable/widget_play"
+        android:background="@drawable/widget_key" android:tint="#005D50"
+        android:src="@drawable/ic_play_arrow_filled"
         android:contentDescription="@string/widget_play" />
     <ImageButton android:id="@+id/widget_forward" android:layout_width="44dp" android:layout_height="48dp"
-        android:background="@android:color/transparent" android:src="@drawable/widget_forward"
+        android:background="@android:color/transparent" android:tint="#F5FFF9"
+        android:src="@drawable/ic_fast_forward_filled"
         android:contentDescription="@string/widget_forward"/>
 </LinearLayout>

@@ -5,10 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +17,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
@@ -65,7 +62,7 @@ internal fun DownloadToolbar(now: Long, network: Boolean) {
     Column {
         if (expiring > 0) {
             RowItem(
-                Icons.Outlined.AccessTime,
+                R.drawable.ic_schedule,
                 "$expiring 本书的离线许可即将或已经到期",
                 if (network) "联网复核，不会重新下载音频" else "请联网后复核许可",
             ) {
@@ -74,7 +71,7 @@ internal fun DownloadToolbar(now: Long, network: Boolean) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton({ sorting = true }, contentPadding = PaddingValues(horizontal = 5.dp)) {
-                Icon(Icons.AutoMirrored.Outlined.Sort, null, Modifier.size(16.dp))
+                ReaderIcon(R.drawable.ic_sort, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(downloadOrder[r.prefs.downloadSort] ?: "排序")
             }
@@ -91,8 +88,8 @@ internal fun DownloadToolbar(now: Long, network: Boolean) {
         Sheet("下载排序", { sorting = false }) {
             downloadOrder.forEach { (key, label) ->
                 RowItem(
-                    if (r.prefs.downloadSort == key) Icons.Rounded.CheckCircle
-                    else Icons.Outlined.RadioButtonUnchecked,
+                    if (r.prefs.downloadSort == key) R.drawable.ic_check_circle_filled
+                    else R.drawable.ic_radio_button_unchecked,
                     label,
                 ) {
                     r.preferences { it.copy(downloadSort = key) }
