@@ -99,26 +99,17 @@ constructor(
         }
     }
 
-    // Only repeat session operations whose caller supplied a stable command key and body.
-    // An explicit quota denial has no useful short retry window.
-    private suspend fun <T> repeatCommand(send: suspend () -> T): T {
-        return try {
-            send()
-        } catch (error: IOException) {
-            val wait =
-                when {
-                    error is SSLException -> throw error
-                    error is ApiFailure -> {
-                        if (error.status !in listOf(408, 429, 502, 503, 504)) throw error
-                        if (error.status == 429 && error.retryAfterSeconds == null) throw error
-                        val seconds = error.retryAfterSeconds ?: 1
-                        if (seconds !in 0L..12L) throw error
-                        seconds * 1_000L
-                    }
-                    else -> 450L
-                }
-            delay(wait)
-            send()
+    // Only repeat operations whose caller supplied a stable command key and body.
+    private suspend fun <T> repeatCommand(prefetch: Boolean = false, send: suspend () -> T): T {
+        var retries = 0
+        while (true) {
+            try {
+                return send()
+            } catch (error: IOException) {
+                val wait = retryDelay(error, retries, prefetch) ?: throw error
+                retries++
+                delay(wait)
+            }
         }
     }
 
@@ -130,7 +121,12 @@ constructor(
             }
     }
 
-    suspend fun ready(api: ReaderApi, first: Playback, onWait: (String) -> Unit): Playback {
+    suspend fun ready(
+        api: ReaderApi,
+        first: Playback,
+        prefetch: Boolean = false,
+        onWait: (String) -> Unit,
+    ): Playback {
         var current = first
         while (current.state == "preparing") {
             onWait(if (current.mode == "remux") "正在准备音轨" else "服务器正在转码")
@@ -139,7 +135,8 @@ constructor(
             if (session.activeUntilMillis <= System.currentTimeMillis() + 15_000) {
                 renew(api, session.sessionId)
             }
-            current = repeatCommand { api.target(first.session.sessionId, first.targetId) }
+            current =
+                repeatCommand(prefetch) { api.target(first.session.sessionId, first.targetId) }
             check(
                 current.targetId == first.targetId &&
                     current.session.sessionId == first.session.sessionId
@@ -149,15 +146,25 @@ constructor(
         return current
     }
 
-    suspend fun select(api: ReaderApi, session: Session, point: Position): Playback {
-        val target = PlaybackTargetRequest(point)
+    suspend fun select(
+        api: ReaderApi,
+        session: Session,
+        point: Position,
+        ifTargetId: String? = null,
+        forceTranscode: Boolean = false,
+    ): Playback {
+        val target = session.targetRequest(point, ifTargetId, forceTranscode)
         val key = newId()
         return try {
-            repeatCommand { api.select(session.sessionId, target, key) }
+            repeatCommand(prefetch = ifTargetId != null) {
+                api.select(session.sessionId, target, key)
+            }
         } catch (e: ApiFailure) {
             if (e.code != "SESSION_SUSPENDED") throw e
             renew(api, session.sessionId)
-            repeatCommand { api.select(session.sessionId, target, key) }
+            repeatCommand(prefetch = ifTargetId != null) {
+                api.select(session.sessionId, target, key)
+            }
         }
     }
 
@@ -171,4 +178,25 @@ constructor(
         if (success) queue.modify(connection.id, session.branchId) { it.copy(needsClose = false) }
         else sync.schedule(connection.id)
     }
+}
+
+// A queued request still has buffered audio to play. Allow two more attempts
+// for a short transport interruption, cancelled with the prefetch coroutine.
+// Foreground calls and quota responses keep their original single retry.
+internal fun retryDelay(error: IOException, retries: Int, prefetch: Boolean): Long? {
+    if (error is SSLException || retries !in 0..2) return null
+    if (retries > 0 && (!prefetch || !error.transportUnavailable())) return null
+    val minimum =
+        when (retries) {
+            0 -> 450L
+            1 -> 1_500L
+            else -> 3_000L
+        }
+    if (error !is ApiFailure) return minimum
+    if (error.status !in listOf(408, 429, 502, 503, 504)) return null
+    if (error.status == 429 && error.retryAfterSeconds == null) return null
+    val seconds = error.retryAfterSeconds ?: 1
+    if (seconds !in 0L..12L) return null
+    val requested = seconds * 1_000L
+    return if (retries == 0) requested else maxOf(requested, minimum)
 }

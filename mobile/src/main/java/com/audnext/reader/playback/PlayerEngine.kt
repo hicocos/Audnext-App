@@ -60,13 +60,16 @@ private class ActiveBook(
     var loaded = false
     var prefetch: Job? = null
     var licenseObserver: Job? = null
-    var queued: Track? = null
+    var queued: PlaybackWindow? = null
+    var targetAdvanced = false
+    var decoderFallback: String? = null
     var prefetchAttempted = false
     var metadataIndex = -2
     var artwork: ByteArray? = null
     var artworkJob: Job? = null
     var retryCount = 0
     var recoveryPending = false
+    var pausedAtBoundary = false
     var stableSince = 0L
     var lastSection = -1
     var renewAt = 0L
@@ -581,7 +584,7 @@ constructor(
         when (value.mode) {
             "direct" -> "原音直放"
             "remux" -> "重封装"
-            else -> "HLS 转码"
+            else -> if (value.resources.any { it.kind == "artifacts" }) "转码音频" else "HLS 转码"
         }
 
     private fun rememberOrder(item: ActiveBook) {
@@ -687,78 +690,155 @@ constructor(
             .build()
     }
 
+    private suspend fun onlineWindow(
+        item: ActiveBook,
+        at: Long,
+        force: Boolean = false,
+        queued: Boolean = false,
+    ): PlaybackWindow {
+        check(!meteredBlocked) { METERED_STREAM_NOTICE }
+        val previous = requireNotNull(item.description)
+        val session = requireNotNull(item.session)
+        val point = item.layout.position(at)
+        val api = item.connection.media.api
+        var transcode = item.decoderFallback == point.trackId
+        val reuse =
+            !force &&
+                !item.targetAdvanced &&
+                !transcode &&
+                (previous.resourceAt(point) != null || previous.position == point)
+        // Once a new target has been sent, even cancellation can leave the previous
+        // media URL stale. Require a fresh selection on seek or foreground recovery.
+        val description =
+            if (reuse) previous
+            else {
+                item.targetAdvanced = true
+                sessions.select(
+                    api,
+                    session,
+                    point,
+                    ifTargetId = previous.targetId.takeIf { queued },
+                    forceTranscode = transcode,
+                )
+            }
+        fun waiting(text: String) {
+            if (!queued && item === active) output.update { it.copy(preparing = text) }
+        }
+        val response =
+            try {
+                sessions.ready(api, description, queued, ::waiting)
+            } catch (failure: ApiFailure) {
+                if (
+                    failure.code != "PLAYBACK_PREPARATION_FAILED" ||
+                        description.mode != "remux" ||
+                        !session.trackSelection ||
+                        transcode
+                )
+                    throw failure
+                item.targetAdvanced = true
+                transcode = true
+                val fallback =
+                    sessions.select(
+                        api,
+                        session,
+                        point,
+                        ifTargetId = description.targetId,
+                        forceTranscode = true,
+                    )
+                sessions.ready(api, fallback, queued, ::waiting)
+            }
+        currentCoroutineContext().ensureActive()
+        check(
+            response.session.sessionId == session.sessionId &&
+                response.session.deviceId == session.deviceId &&
+                response.session.itemId == session.itemId &&
+                response.session.mediaVersionId == item.layout.mediaVersionId &&
+                response.timeline.mediaVersionId == item.layout.mediaVersionId &&
+                (reuse || response.position == point)
+        ) {
+            "播放目标已变化"
+        }
+        val track = item.layout.tracks[item.layout.trackIndex(at)]
+        return response.window(track, point, queued).copy(forceTranscode = transcode)
+    }
+
+    private fun acceptWindow(item: ActiveBook, window: PlaybackWindow) {
+        item.origin = window.origin
+        item.limit = window.end
+        item.targetAdvanced = false
+        val response = window.description ?: return
+        item.description = response
+        if (response.session.activeUntilMillis > requireNotNull(item.session).activeUntilMillis)
+            item.session = response.session
+        item.decoderFallback = response.position.trackId.takeIf { window.forceTranscode }
+    }
+
+    private suspend fun mediaSource(
+        item: ActiveBook,
+        window: PlaybackWindow,
+        at: Long,
+    ): MediaSource {
+        val media = MediaItem.Builder().setMediaId("${item.connection.id}|${item.book.itemId}")
+        val factory: MediaSource.Factory
+        val local = item.local
+        if (local != null) {
+            require(local.row.valid()) { "离线许可已到期，请联网更新" }
+            val track = item.layout.tracks[item.layout.trackIndex(at)]
+            val file = downloads.verifiedTrack(local, track.trackId)
+            media.setUri(Uri.fromFile(file)).setMimeType(local.entry(track.trackId).contentType)
+            factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context))
+        } else {
+            check(!meteredBlocked) { METERED_STREAM_NOTICE }
+            val endpoint = item.connection.media
+            val resource = requireNotNull(window.resource)
+            val mime =
+                if (resource.kind == "manifests") MimeTypes.APPLICATION_M3U8
+                else resource.contentType
+            media.setUri(resourceUrl(endpoint.origin, resource.url)).setMimeType(mime)
+            factory = DefaultMediaSourceFactory(OkHttpDataSource.Factory(endpoint.client))
+        }
+        val source = factory.createMediaSource(media.setMediaMetadata(metadata(item, at)).build())
+        return if (window.resource?.kind == "manifests") WindowMediaSource(source) else source
+    }
+
+    private suspend fun windowAt(
+        item: ActiveBook,
+        at: Long,
+        force: Boolean = false,
+        queued: Boolean = false,
+    ): PlaybackWindow {
+        if (item.local == null) return onlineWindow(item, at, force, queued)
+        val track = item.layout.tracks[item.layout.trackIndex(at)]
+        return PlaybackWindow(track.offsetMs, track.offsetMs + track.durationMs)
+    }
+
     private suspend fun load(item: ActiveBook, at: Long, force: Boolean = false) {
+        if (at == item.layout.durationMs) {
+            finishBook(item, allowNext = false, markCompleted = false)
+            return
+        }
+        item.pausedAtBoundary = false
+        cancelNext(item)
         item.position = at
         output.update {
             it.copy(positionMs = at, preparing = "正在缓冲", error = null, finished = false)
         }
-        val track = item.layout.tracks[item.layout.trackIndex(at)]
-        val local = item.local
-        val sourceFactory: MediaSource.Factory
-        val media = MediaItem.Builder().setMediaId("${item.connection.id}|${item.book.itemId}")
-        val mode: String
-        val origin: Long
-        val end: Long
-        if (local != null) {
-            require(local.row.valid()) { "离线许可已到期，请联网更新" }
-            val file = downloads.verifiedTrack(local, track.trackId)
-            media.setUri(Uri.fromFile(file)).setMimeType(local.entry(track.trackId).contentType)
-            sourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context))
-            origin = track.offsetMs
-            end = origin + track.durationMs
-            mode = "离线"
-        } else {
-            check(!meteredBlocked) { METERED_STREAM_NOTICE }
-            val endpoint = item.connection.media
-            val previous = requireNotNull(item.description)
-            val session = requireNotNull(item.session)
-            val point = item.layout.position(at)
-            val resource = previous.resources.find { it.trackId == point.trackId }
-            val description =
-                when {
-                    !force && resource != null -> previous
-                    !force && previous.position == point -> previous
-                    else -> sessions.select(endpoint.api, session, point)
-                }
-            val response =
-                sessions.ready(endpoint.api, description) { text ->
-                    output.update { it.copy(preparing = text) }
-                }
-            val selected =
-                response.resources.firstOrNull { it.trackId == point.trackId }
-                    ?: response.resource()
-            check(selected.trackId == point.trackId || selected.kind == "manifests")
-            check(response.timeline.mediaVersionId == item.layout.mediaVersionId)
-            item.description = response
-            if (response.session.activeUntilMillis > session.activeUntilMillis)
-                item.session = response.session
-            origin = selected.timeOriginMs
-            end = selected.windowEndMs ?: (track.offsetMs + track.durationMs)
-            require(at in origin..end) { "服务器返回的音频区间不含当前播放位置" }
-            val mime =
-                if (selected.kind == "manifests") MimeTypes.APPLICATION_M3U8
-                else selected.contentType
-            media.setUri(resourceUrl(endpoint.origin, selected.url)).setMimeType(mime)
-            sourceFactory = DefaultMediaSourceFactory(OkHttpDataSource.Factory(endpoint.client))
-            mode = mode(response)
-        }
+        val window = windowAt(item, at, force)
+        val source = mediaSource(item, window, at)
         currentCoroutineContext().ensureActive()
-        if (item !== active) return
+        if (item !== active || item.connection !== accounts.current.value) return
         if (item.local == null) check(!meteredBlocked) { METERED_STREAM_NOTICE }
-        cancelNext(item)
+        acceptWindow(item, window)
         item.metadataIndex = item.layout.chapterIndex(at)
-        val source =
-            sourceFactory.createMediaSource(media.setMediaMetadata(metadata(item, at)).build())
-        item.lastSection = item.layout.chapterIndex(at)
-        item.origin = origin
-        item.limit = end.coerceAtMost(item.layout.durationMs)
+        item.lastSection = item.metadataIndex
         item.recoveryPending = false
         item.loaded = true
-        player.setMediaSource(source, at - origin)
+        player.setMediaSource(source, at - window.origin)
         updateSleepGain(at)
         player.prepare()
         player.playWhenReady = wants
-        output.update { it.copy(source = mode, positionMs = at, playRequested = wants) }
+        val sourceName = window.description?.let(::mode) ?: "离线"
+        output.update { it.copy(source = sourceName, positionMs = at, playRequested = wants) }
     }
 
     private fun cancelNext(item: ActiveBook) {
@@ -775,60 +855,64 @@ constructor(
         if (item.limit >= item.layout.durationMs || !wants || !item.loaded) return false
         if (output.value.sleepAtMs?.let { it <= item.limit } == true) return false
         if (output.value.loop?.let { it.end <= item.limit } == true) return false
+        if (item.connection !== accounts.current.value || item.local == null && meteredBlocked)
+            return false
         val skip = preferences.skip[item.book.itemId]
-        if (skip != null && (skip.introSeconds > 0 || skip.outroSeconds > 0)) return false
-        return item.local != null || item.description?.mode == "direct"
+        if (
+            skip != null &&
+                (skip.introSeconds > 0 || skip.outroSeconds > 0) &&
+                item.layout.chapterIndex(item.limit - 1) != item.layout.chapterIndex(item.limit)
+        )
+            return false
+        return true
     }
 
     /**
-     * Keep the current and the next track in ExoPlayer, even for books with thousands of tracks.
-     * Transcode windows still go through the target API when the current one finishes.
+     * Queue one contiguous window. Never move a live target while Media3 may still need bytes from
+     * it. Failure is silent until foreground retry.
      */
-    private fun prepareNext(item: ActiveBook) {
-        if (item.prefetchAttempted || !canQueueNext(item)) return
-        val layout = item.layout
-        val track = layout.tracks[layout.trackIndex(item.limit)]
-        if (track.offsetMs != item.limit) return
+    private fun prepareNext(item: ActiveBook, at: Long) {
+        if (item.prefetchAttempted || !canQueueNext(item) || player.mediaItemCount != 1) return
+        val boundary = item.limit
+        val point = item.layout.position(boundary)
+        val needsSelection =
+            item.local == null &&
+                (item.targetAdvanced ||
+                    item.description?.resourceAt(point) == null ||
+                    item.decoderFallback == point.trackId)
+        if (
+            needsSelection &&
+                !canAdvanceTarget(
+                    boundary - at,
+                    output.value.speed,
+                    player.isCurrentMediaItemDynamic,
+                    player.isLoading,
+                    player.duration,
+                    player.bufferedPosition,
+                )
+        )
+            return
         item.prefetchAttempted = true
         item.prefetch = scope.launch {
-            attempt {
-                val media =
-                    MediaItem.Builder().setMediaId("${item.connection.id}|${item.book.itemId}")
-                val factory: MediaSource.Factory
-                val copy = item.local
-                if (copy != null) {
-                    if (!copy.row.valid()) return@attempt
-                    val file = downloads.verifiedTrack(copy, track.trackId)
-                    media
-                        .setUri(Uri.fromFile(file))
-                        .setMimeType(copy.entry(track.trackId).contentType)
-                    factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context))
-                } else {
-                    val resource =
-                        item.description?.resources?.firstOrNull { it.trackId == track.trackId }
-                            ?: return@attempt
-                    if (resource.timeOriginMs != track.offsetMs || resource.kind != "tracks")
-                        return@attempt
-                    val endpoint = item.connection.media
-                    media
-                        .setUri(resourceUrl(endpoint.origin, resource.url))
-                        .setMimeType(resource.contentType)
-                    factory = DefaultMediaSourceFactory(OkHttpDataSource.Factory(endpoint.client))
-                }
-                currentCoroutineContext().ensureActive()
-                if (
-                    active !== item ||
-                        !canQueueNext(item) ||
-                        item.limit != track.offsetMs ||
-                        player.mediaItemCount != 1
-                )
-                    return@attempt
-                val source =
-                    factory.createMediaSource(
-                        media.setMediaMetadata(metadata(item, track.offsetMs)).build()
+            try {
+                attempt {
+                    val window = windowAt(item, boundary, queued = true)
+                    val source = mediaSource(item, window, boundary)
+                    currentCoroutineContext().ensureActive()
+                    if (
+                        active !== item ||
+                            !canQueueNext(item) ||
+                            item.limit != boundary ||
+                            player.mediaItemCount != 1 ||
+                            window.origin != boundary
                     )
-                item.queued = track
-                player.addMediaSource(source)
+                        return@attempt
+                    player.addMediaSource(source)
+                    item.queued = window
+                }
+            } finally {
+                if (item.queued == null && !wants && item.limit == boundary)
+                    item.prefetchAttempted = false
             }
         }
     }
@@ -840,22 +924,28 @@ constructor(
     ) {
         if (reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION) return
         val item = active ?: return
-        val track = item.queued ?: return
+        val window = item.queued ?: return
         if (
             !item.loaded ||
                 oldPosition.mediaItemIndex == newPosition.mediaItemIndex ||
-                track.offsetMs != item.limit
+                window.origin != item.limit
         )
             return
         item.journal.cut(item.limit)
         item.queued = null
         item.prefetchAttempted = false
-        item.origin = track.offsetMs
-        item.limit = track.offsetMs + track.durationMs
-        item.position = (track.offsetMs + newPosition.positionMs).coerceIn(item.origin, item.limit)
+        acceptWindow(item, window)
+        item.position = (window.origin + newPosition.positionMs).coerceIn(item.origin, item.limit)
         item.lastSection = item.layout.chapterIndex(item.position)
         item.metadataIndex = item.lastSection
-        output.update { it.copy(positionMs = item.position, playing = player.isPlaying) }
+        output.update {
+            it.copy(
+                positionMs = item.position,
+                playing = player.isPlaying,
+                preparing = null,
+                source = window.description?.let(::mode) ?: "离线",
+            )
+        }
         scope.launch {
             yield()
             if (active === item && item.loaded && player.currentMediaItemIndex > 0) {
@@ -909,7 +999,15 @@ constructor(
         wants = true
         pausedSince = 0
         output.update { it.copy(playRequested = true) }
-        if (item != null && item.recoveryPending && !item.loaded && change?.isActive != true) {
+        if (item != null && item.pausedAtBoundary) {
+            transition {
+                val destination = autoIntro(item, item.position)
+                if (destination != item.position) item.journal.seek(destination)
+                load(item, destination)
+            }
+        } else if (
+            item != null && item.recoveryPending && !item.loaded && change?.isActive != true
+        ) {
             reconnect(item, item.position, 0)
         } else if (item?.loaded == true) {
             if (item.local?.row?.valid() == false) {
@@ -1012,7 +1110,7 @@ constructor(
         if (output.value.loop?.covers(to) == false) output.update { it.copy(loop = null) }
         if (output.value.sleepAtMs?.let { to >= it } == true) timer(0, 0)
         if (startPlaying) wants = true
-        if (item.loaded && to >= item.origin && to < item.limit) {
+        if (item.loaded && !item.targetAdvanced && to >= item.origin && to < item.limit) {
             val position = item.now(player)
             item.journal.cut(position)
             item.journal.seek(to)
@@ -1267,7 +1365,7 @@ constructor(
             return
         val at = item.now(player)
         if (timerReached(item, at)) return
-        if (!item.loaded) return
+        if (!item.loaded && !item.pausedAtBoundary) return
         updateSleepGain(at)
         val local = item.local
         if (local != null && !local.row.valid()) {
@@ -1291,6 +1389,7 @@ constructor(
             }
             return
         }
+        if (item.pausedAtBoundary) return
         val session = item.session
         if (
             session != null &&
@@ -1315,7 +1414,7 @@ constructor(
             if (now - item.stableSince >= 15_000L) item.retryCount = 0
             item.journal.tick(at)
             if (repeatReached(at)) return
-            if ((item.limit - at) <= (35_000L * output.value.speed).toLong()) prepareNext(item)
+            if ((item.limit - at) <= (35_000L * output.value.speed).toLong()) prepareNext(item, at)
             val rule = preferences.skip[item.book.itemId]?.takeIf { output.value.loop == null }
             if (rule != null && index >= 0 && item.limit > at) {
                 val chapter = item.layout.sections[index]
@@ -1421,6 +1520,7 @@ constructor(
     private fun ended(item: ActiveBook) {
         if (!item.loaded || !wants) return
         val at = item.limit
+        cancelNext(item)
         item.journal.cut(at, "pause")
         item.position = at
         item.loaded = false
@@ -1431,7 +1531,12 @@ constructor(
         if (at >= item.layout.durationMs) {
             transition { finishBook(item, allowNext = !timedOut) }
         } else {
-            val dest = if (timedOut) at else autoIntro(item, at)
+            // A sleep timer must not open or transcode the following chapter.
+            if (timedOut) {
+                item.pausedAtBoundary = true
+                return
+            }
+            val dest = autoIntro(item, at)
             if (dest != at) item.journal.seek(dest)
             transition { load(item, dest) }
         }
@@ -1568,18 +1673,24 @@ constructor(
         val denied = causes.filterIsInstance<ApiFailure>().firstOrNull()
         val request = lastOpen
         // A platform decoder may reject a container/profile combination that normally works.
-        // Retry this book once through HLS without changing the reader's global preference.
+        // New servers can override just this track inside the same progress branch.
+        // Older servers require a fresh HLS session without changing the global preference.
         if (
             request != null &&
                 item.local == null &&
                 wants &&
                 denied == null &&
                 error.errorCode in 3000..4999 &&
-                item.description?.mode == "direct" &&
+                item.description?.mode in listOf("direct", "remux") &&
                 (request.mode ?: PlaybackMode.from(preferences.playbackMode)) == PlaybackMode.AUTO
         ) {
             hub.messages.tryEmit("设备无法解码原音频，正在从当前位置切换到转码")
             freeze(item, at)
+            if (item.session?.trackSelection == true) {
+                item.decoderFallback = item.layout.position(at).trackId
+                transition { load(item, at, force = true) }
+                return
+            }
             open(
                 request.copy(
                     at = at,

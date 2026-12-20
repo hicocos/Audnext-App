@@ -33,7 +33,7 @@ data class Capabilities(
 )
 
 enum class PlaybackMode(val key: String, val label: String, val tip: String) {
-    AUTO("auto", "自动选择", "根据设备能力直放，必要时转码"),
+    AUTO("auto", "自动选择", "优先直放，必要时重封装或转码"),
     DIRECT("direct_only", "仅原音直放", "整本书都能直接播放时才起播"),
     HLS("hls", "优先转码", "在线使用 HLS，适用于格式不兼容或原音频过大");
 
@@ -68,6 +68,7 @@ data class Session(
     val startPosition: Position,
     val activeUntil: String,
     val syncDeadlineAt: String,
+    val trackSelection: Boolean = false,
 ) {
     // Decode the two deadlines once, before installing the session on the playback looper.
     @kotlinx.serialization.Transient val activeUntilMillis = activeUntil.epochMillis()
@@ -86,7 +87,12 @@ data class MediaResource(
     val etag: String? = null,
 )
 
-@Serializable data class PlaybackTargetRequest(val position: Position)
+@Serializable
+data class PlaybackTargetRequest(
+    val position: Position,
+    val ifTargetId: String? = null,
+    val forceTranscode: Boolean? = null,
+)
 
 @Serializable
 data class Playback(
@@ -98,12 +104,7 @@ data class Playback(
     val position: Position,
     val resources: List<MediaResource> = emptyList(),
     val retryAfterSeconds: Int = 1,
-) {
-    fun resource(): MediaResource =
-        resources.firstOrNull { it.trackId == position.trackId }
-            ?: resources.firstOrNull { it.kind == "manifests" }
-            ?: error("播放清单中没有当前音轨")
-}
+)
 
 @Serializable
 data class ListenEvent(
