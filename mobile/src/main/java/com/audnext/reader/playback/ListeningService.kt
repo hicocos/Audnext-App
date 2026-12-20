@@ -90,7 +90,7 @@ class ListeningService : MediaLibraryService() {
                 )
             val preparing =
                 NotificationCompat.Builder(this, channel)
-                    .setSmallIcon(com.audnext.reader.R.drawable.ic_play_arrow_filled)
+                    .setSmallIcon(com.audnext.reader.R.drawable.ic_play_arrow)
                     .setContentTitle("Audnext")
                     .setContentText("正在准备续听…")
                     .setOnlyAlertOnce(true)

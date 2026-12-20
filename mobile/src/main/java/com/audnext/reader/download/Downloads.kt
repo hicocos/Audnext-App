@@ -541,7 +541,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(open)
-                .addAction(R.drawable.ic_pause_filled, "暂停下载", pause)
+                .addAction(R.drawable.ic_pause, "暂停下载", pause)
                 .setProgress(1000, (fraction(row.bytes, row.total) * 1000).toInt(), row.total <= 0)
                 .build()
         return if (Build.VERSION.SDK_INT >= 29)

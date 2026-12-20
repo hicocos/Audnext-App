@@ -1,10 +1,14 @@
-<!-- Google Material Symbols Rounded, Apache-2.0. Adapted tint and mirroring for Audnext. -->
+<!-- Kubai Line · layers · outline -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
-  <path
-      android:fillColor="#FF000000"
-      android:pathData="M161,594Q145,582 145.5,562.5Q146,543 162,531Q173,523 186,523Q199,523 210,531L480,740Q480,740 480,740Q480,740 480,740L750,531Q761,523 774,523Q787,523 798,531Q814,543 814.5,562.5Q815,582 799,594L529,804Q507,821 480,821Q453,821 431,804L161,594ZM431,602L201,423Q170,399 170,360Q170,321 201,297L431,118Q453,101 480,101Q507,101 529,118L759,297Q790,321 790,360Q790,399 759,423L529,602Q507,619 480,619Q453,619 431,602ZM480,538L710,360Q710,360 710,360Q710,360 710,360L480,182Q480,182 480,182Q480,182 480,182L250,360Q250,360 250,360Q250,360 250,360L480,538Q480,538 480,538Q480,538 480,538ZM480,360Q480,360 480,360Q480,360 480,360L480,360Q480,360 480,360Q480,360 480,360L480,360Q480,360 480,360Q480,360 480,360L480,360Q480,360 480,360Q480,360 480,360Z"/>
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M3 17.04L12 20.82L21 17.04" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M3 12.44L12 16.22L21 12.44" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M6.265 9.211C4.308 8.389 3.423 8.018 3.423 7.22C3.423 6.422 4.308 6.051 6.265 5.229L10.954 3.259C11.386 3.078 11.698 2.947 12 2.947C12.302 2.947 12.614 3.078 13.046 3.259L17.735 5.229C19.692 6.051 20.577 6.422 20.577 7.22C20.577 8.018 19.692 8.389 17.735 9.211L13.046 11.181C12.614 11.362 12.302 11.493 12 11.493C11.698 11.493 11.386 11.362 10.954 11.181Z" />
 </vector>

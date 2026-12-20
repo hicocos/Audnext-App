@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -201,7 +200,7 @@ fun PlayerScreen() {
                                         { r.play(prior.itemId) },
                                         Modifier.padding(top = 8.dp),
                                     ) {
-                                        ReaderIcon(R.drawable.ic_play_arrow_filled, null)
+                                        ReaderIcon(R.drawable.ic_play_arrow, null)
                                         Text(if (at != null && at > 0L) "继续收听" else "开始收听")
                                     }
                                     TextButton({ r.book(prior.itemId) }) { Text("查看书籍详情") }
@@ -558,7 +557,7 @@ private fun PlaybackControls(
     }
     Spacer(Modifier.height(if (short) 1.dp else 7.dp))
     val preview = drag?.let { layout.seekInChapter(state.positionMs, it) } ?: state.positionMs
-    val percentage = (fraction(preview, layout.durationMs) * 100).roundToInt()
+    val percentage = listeningPercent(preview, layout.durationMs)
     val remaining = ((layout.durationMs - preview) / state.speed.toDouble()).toLong()
     val index = layout.chapterIndex(state.positionMs)
     val chapterLabel =
@@ -578,7 +577,7 @@ private fun PlaybackControls(
         else null
     val largeType = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
     val summary =
-        listOfNotNull(state.source, chapterLabel, if (largeType) "$percentage%" else "已听 $percentage%")
+        listOfNotNull(chapterLabel, if (largeType) percentage else "已听 $percentage")
             .joinToString(if (compact || largeType) " · " else "  ·  ")
     if (glass.enabled) {
         GlassSeekReadout(
@@ -595,7 +594,7 @@ private fun PlaybackControls(
         Hint(
             if (nearestMark != null)
                 "书签 ${clock(nearestMark.bookMs)}  ·  ${nearestMark.note.orEmpty().replace('\n',' ')}"
-            else if (drag != null) "定位到 ${clock(preview)}  ·  全书 $percentage%"
+            else if (drag != null) "定位到 ${clock(preview)}  ·  全书 $percentage"
             else summary,
             Modifier.clip(CircleShape)
                 .clickable(onClickLabel = "切换播放来源") {
@@ -614,7 +613,7 @@ private fun PlaybackControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            ReaderIcon(R.drawable.ic_repeat, null, Modifier.size(17.dp), tint = colors.primary)
+            ReaderIcon(R.drawable.ic_repeat_filled, null, Modifier.size(17.dp), tint = colors.primary)
             Hint(
                 "${clock(loop.start)} – ${clock(loop.end)}  ·  $turns",
                 Modifier.weight(1f, fill = false).clickable { r.sheet = "repeat" }.padding(6.dp),
@@ -623,9 +622,9 @@ private fun PlaybackControls(
             TextButton(controls::clearLoop, contentPadding = PaddingValues(4.dp)) { Text("结束") }
         }
     }
-    if (state.sleepLabel != null) {
+    state.sleepLabel?.let { sleepLabel ->
         val until = state.remainingSeconds?.let { clock(it * 1000L) }
-        val label = if (until == null) state.sleepLabel else "${state.sleepLabel} · $until"
+        val label = if (until == null) sleepLabel else "$sleepLabel · $until"
         Hint(label, Modifier.clickable { r.sheet = "timer" }.padding(4.dp), color = colors.primary)
     }
     state.error?.let {
@@ -705,7 +704,7 @@ private fun PlaybackControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TransportAction({ controls.chapter(false) }, "上一章", -2) {
-                ReaderIcon(R.drawable.ic_skip_previous_filled, null, Modifier.size(26.dp))
+                ReaderIcon(R.drawable.ic_skip_previous, null, Modifier.size(26.dp), input = it)
             }
             SkipButton(jump, false) { skip(-jump) }
             val pause = state.playRequested && !state.finished && state.error == null
@@ -726,7 +725,7 @@ private fun PlaybackControls(
             }
             SkipButton(jump, true) { skip(jump) }
             TransportAction({ controls.chapter(true) }, "下一章", 2) {
-                ReaderIcon(R.drawable.ic_skip_next_filled, null, Modifier.size(26.dp))
+                ReaderIcon(R.drawable.ic_skip_next, null, Modifier.size(26.dp), input = it)
             }
         }
     }
@@ -740,42 +739,13 @@ private fun PlaybackControls(
 @Composable
 private fun SkipButton(seconds: Int, forward: Boolean, click: () -> Unit) {
     val label = if (forward) "快进 $seconds 秒" else "后退 $seconds 秒"
-    val ink = colors.onSurface
-    TransportAction(click, label, if (forward) 1 else -1) {
-        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.matchParentSize()) {
-                val line =
-                    androidx.compose.ui.graphics.drawscope.Stroke(
-                        1.8.dp.toPx(),
-                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                    )
-                val w = size.width
-                val shape =
-                    androidx.compose.ui.graphics.Path().apply {
-                        moveTo(.68f * w, .045f * w)
-                        lineTo(.68f * w, .21f * w)
-                        lineTo(.52f * w, .21f * w)
-                    }
-                withTransform({ if (!forward) scale(-1f, 1f) }) {
-                    drawArc(
-                        ink,
-                        0f,
-                        300f,
-                        false,
-                        topLeft = androidx.compose.ui.geometry.Offset(.127f * w, .15f * w),
-                        size = androidx.compose.ui.geometry.Size(.746f * w, .746f * w),
-                        style = line,
-                    )
-                    drawPath(shape, ink, style = line)
-                }
-            }
-            Text(
-                seconds.toString(),
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-            )
-        }
+    TransportAction(click, label, if (forward) 1 else -1) { input ->
+        ReaderIcon(
+            if (forward) R.drawable.ic_fast_forward else R.drawable.ic_fast_rewind,
+            null,
+            Modifier.size(26.dp),
+            input = input,
+        )
     }
 }
 

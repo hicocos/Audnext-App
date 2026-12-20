@@ -20,7 +20,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
-import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -352,7 +351,7 @@ internal fun ContinueCard(book: Book) {
     val duration = layout?.durationMs ?: book.durationMs
     val small = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.18f
     val percent =
-        if (duration == null) "" else "  ·  ${(fraction(ms, duration) * 100).roundToInt()}%"
+        if (duration == null) "" else "  ·  ${listeningPercent(ms, duration)}"
     val chapter = layout?.chapter(ms)
     val text =
         if (chapter == null || chapter.title.isBlank() || chapter.title == book.title)
@@ -396,7 +395,7 @@ internal fun ContinueCard(book: Book) {
                 ReaderButton(
                     onClick = {
                         if (same) {
-                            if (!state.playRequested) r.controls.toggle()
+                            if (!state.playRequested) r.controls.resume(book.itemId)
                             r.go("player")
                         } else r.play(book.itemId)
                     },
@@ -404,8 +403,8 @@ internal fun ContinueCard(book: Book) {
                     contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp),
                 ) {
                     ReaderIcon(
-                        if (same && state.playRequested) R.drawable.ic_headphones
-                        else R.drawable.ic_play_arrow_filled,
+                        if (same && state.playRequested) R.drawable.ic_headphones_filled
+                        else R.drawable.ic_play_arrow,
                         null,
                         Modifier.size(17.dp),
                     )
@@ -421,7 +420,7 @@ internal fun ContinueCard(book: Book) {
                     )
                 }
                 if (same && state.playRequested)
-                    Action(R.drawable.ic_pause_filled, "暂停", colors.primary) { r.controls.toggle() }
+                    Action(R.drawable.ic_pause, "暂停", colors.primary) { r.controls.toggle() }
             }
         }
     }

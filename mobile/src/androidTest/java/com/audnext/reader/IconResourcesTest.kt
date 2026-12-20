@@ -33,7 +33,7 @@ class IconResourcesTest {
             checkInk(R.id.widget_back, 0xFFF5FFF9.toInt())
             checkInk(R.id.widget_forward, 0xFFF5FFF9.toInt())
             checkInk(R.id.widget_toggle, 0xFF005D50.toInt())
-            views.setImageViewResource(R.id.widget_toggle, R.drawable.ic_pause_filled)
+            views.setImageViewResource(R.id.widget_toggle, R.drawable.ic_pause)
             views.reapply(context, widget)
             checkInk(R.id.widget_toggle, 0xFF005D50.toInt())
         }

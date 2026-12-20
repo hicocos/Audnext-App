@@ -211,7 +211,7 @@ fun ListScreen(id: String) {
                     { ids.firstOrNull()?.let { r.play(it, collection = id) } },
                     enabled = ids.isNotEmpty(),
                 ) {
-                    ReaderIcon(R.drawable.ic_play_arrow_filled, null)
+                    ReaderIcon(R.drawable.ic_play_arrow, null)
                     Text("按顺序播放")
                 }
                 Spacer(Modifier.weight(1f))
@@ -314,8 +314,8 @@ internal fun QueueSheet(state: PlayState, close: () -> Unit) {
                                     enabled = book.canListen,
                                 ) {
                                     ReaderIcon(
-                                        if (pause && following) R.drawable.ic_pause_filled
-                                        else R.drawable.ic_play_arrow_filled,
+                                        if (pause && following) R.drawable.ic_pause
+                                        else R.drawable.ic_play_arrow,
                                         if (pause && following) "暂停" else "播放${entry.title}",
                                     )
                                 }

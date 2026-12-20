@@ -377,7 +377,7 @@ internal fun BedtimeHistory() {
                     Modifier.weight(1f),
                     contentPadding = PaddingValues(8.dp),
                 ) {
-                    ReaderIcon(R.drawable.ic_play_arrow_filled, null, Modifier.size(18.dp))
+                    ReaderIcon(R.drawable.ic_play_arrow, null, Modifier.size(18.dp))
                     Text("从定时起点听")
                 }
                 TextButton({

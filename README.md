@@ -33,6 +33,6 @@
 ./gradlew :mobile:testDebugUnitTest
 ```
 
-界面图标采用 Google [Material Symbols Rounded](https://github.com/google/material-design-icons)，已调整着色与镜像属性，使用 [Apache 2.0 许可](mobile/src/main/assets/licenses/material-symbols.txt)。
+界面功能图标采用 [Kubai Icons](https://github.com/kubai087/kubai-icons) 的圆角线性和实心样式，随应用提供[许可说明](mobile/src/main/assets/licenses/kubai-icons.txt)。
 
 [开发参考](AGENTS.md) · [AGPL-3.0](LICENSE)

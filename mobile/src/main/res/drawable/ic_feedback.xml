@@ -1,10 +1,13 @@
-<!-- Google Material Symbols Rounded, Apache-2.0. Adapted tint and mirroring for Audnext. -->
+<!-- Kubai Line · message-square-warning · outline -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
-  <path
-      android:fillColor="#FF000000"
-      android:pathData="M480,600Q497,600 508.5,588.5Q520,577 520,560Q520,543 508.5,531.5Q497,520 480,520Q463,520 451.5,531.5Q440,543 440,560Q440,577 451.5,588.5Q463,600 480,600ZM508.5,428.5Q520,417 520,400L520,240Q520,223 508.5,211.5Q497,200 480,200Q463,200 451.5,211.5Q440,223 440,240L440,400Q440,417 451.5,428.5Q463,440 480,440Q497,440 508.5,428.5ZM240,720L148,812Q129,831 104.5,820.5Q80,810 80,783L80,160Q80,127 103.5,103.5Q127,80 160,80L800,80Q833,80 856.5,103.5Q880,127 880,160L880,640Q880,673 856.5,696.5Q833,720 800,720L240,720ZM206,640L800,640Q800,640 800,640Q800,640 800,640L800,160Q800,160 800,160Q800,160 800,160L160,160Q160,160 160,160Q160,160 160,160L160,685L206,640ZM160,640L160,640L160,160Q160,160 160,160Q160,160 160,160L160,160Q160,160 160,160Q160,160 160,160L160,640Q160,640 160,640Q160,640 160,640Z"/>
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M2 11.2C2 8.228 2 6.343 3.172 5.172C4.343 4 6.228 4 9.2 4L14.8 4C17.772 4 19.657 4 20.828 5.172C22 6.343 22 8.228 22 11.2L22 12.8C22 15.772 22 17.657 20.828 18.828C19.657 20 17.772 20 14.8 20L2 20Z" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M12 8L12 11" />
+    <path android:fillColor="#000000"
+        android:pathData="M10.56 15A1.44 1.44 0 1 1 13.44 15A1.44 1.44 0 1 1 10.56 15Z" />
 </vector>

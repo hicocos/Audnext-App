@@ -102,7 +102,6 @@ constructor(
     private var change: Job? = null
     private var wants = false
     private var preferences = Preferences()
-    private var timerFinishChapter = false
     private var pausedSince = 0L
     private var rewindOnResume = false
     private val renderers = SoundRenderersFactory(context)
@@ -136,6 +135,10 @@ constructor(
                         if (prefs.skip != preferences.skip) active?.let(::cancelNext)
                         val changedNetworkRule =
                             prefs.unmeteredStreams != preferences.unmeteredStreams
+                        if (prefs.finishTimerChapter != preferences.finishTimerChapter) {
+                            output.update { it.copy(finishTimerChapter = prefs.finishTimerChapter) }
+                            active?.let { updateSleepGain(it.now(player)) }
+                        }
                         preferences = prefs
                         if (changedNetworkRule) respectNetworkPreference()
                         applyAudioPreferences()
@@ -279,6 +282,8 @@ constructor(
                 }
             }
             "refreshPaused" -> refreshPaused()
+            "resume" ->
+                if (!wants && output.value.itemId == args.getString("item")) play()
             "toggle" -> if (wants) pause() else play()
             "jump" -> jump(args.getInt("seconds"))
             "chapter" -> chapter(args.getBoolean("next"))
@@ -333,7 +338,7 @@ constructor(
                 )
             }
             "timer" ->
-                timer(args.getInt("minutes"), args.getInt("chapters"), args.getBoolean("finish"))
+                timer(args.getInt("minutes"), args.getInt("chapters"))
             "speed" -> setSpeed(args.getFloat("value"))
         }
     }
@@ -390,7 +395,8 @@ constructor(
                     preparing = "正在打开音频",
                     speed = preferences.speed,
                     sleepUntil = savedTimer?.sleepUntil,
-                    sleepLabel = savedTimer?.sleepLabel,
+                    sleepChapterLabel = savedTimer?.sleepChapterLabel?.takeIf { sameTitle },
+                    finishTimerChapter = preferences.finishTimerChapter,
                     sleepStart = savedTimer?.sleepStart,
                     sleepAtMs = savedTimer?.sleepAtMs?.takeIf { sameTitle },
                     loop = savedTimer?.loop?.takeIf { sameTitle },
@@ -969,7 +975,7 @@ constructor(
             hub.messages.tryEmit("请选择至少两秒的有效片段")
             return
         }
-        if (output.value.sleepAtMs != null) timer(0, 0, false)
+        if (output.value.sleepAtMs != null) timer(0, 0)
         cancelNext(item)
         output.update { it.copy(loop = loop) }
         seek(loop.start, startPlaying = true)
@@ -1004,7 +1010,7 @@ constructor(
             return
         }
         if (output.value.loop?.covers(to) == false) output.update { it.copy(loop = null) }
-        if (output.value.sleepAtMs?.let { to >= it } == true) timer(0, 0, false)
+        if (output.value.sleepAtMs?.let { to >= it } == true) timer(0, 0)
         if (startPlaying) wants = true
         if (item.loaded && to >= item.origin && to < item.limit) {
             val position = item.now(player)
@@ -1087,7 +1093,7 @@ constructor(
                 layout.sections.firstOrNull { it.endMs > chapterEnd }?.endMs ?: layout.durationMs
             val index = layout.chapterIndex(next - 1)
             val label = if (index >= 0) "第 ${index + 1} 章结束" else "整书结束"
-            output.update { it.copy(sleepAtMs = next, sleepLabel = label) }
+            output.update { it.copy(sleepAtMs = next, sleepChapterLabel = label) }
         }
         active?.let { updateSleepGain(it.now(player)) }
     }
@@ -1095,29 +1101,27 @@ constructor(
     private fun timer(
         minutes: Int,
         chapters: Int,
-        finish: Boolean,
         preserveStart: Boolean = false,
     ) {
         val item = active
         val timeline = item?.layout ?: output.value.timeline ?: return
         val at = item?.now(player) ?: output.value.positionMs
-        timerFinishChapter = finish
         if (player.volume != 1f) player.volume = 1f
         if (chapters > 0 && item != null && timeline.endAfter(at, chapters) <= item.limit)
             cancelNext(item)
         val label =
             when {
-                minutes > 0 -> if (finish) "到时播完本章" else "定时"
                 chapters == 1 -> "本章结束"
                 chapters > 1 -> "听完 $chapters 章"
                 else -> null
             }
         output.update { state ->
             state.copy(
-                sleepLabel = label,
+                sleepChapterLabel = label,
+                finishTimerChapter = preferences.finishTimerChapter,
                 sleepStart =
                     when {
-                        label == null || !preferences.rememberBedtime -> null
+                        (minutes <= 0 && chapters <= 0) || !preferences.rememberBedtime -> null
                         preserveStart -> state.sleepStart
                         else ->
                             state.book?.let {
@@ -1159,16 +1163,16 @@ constructor(
         val clockEnded = snapshot.sleepUntil?.let { SystemClock.elapsedRealtime() >= it } == true
         val onBoundary = at > 0L && item.layout.chapter(at - 1L).endMs == at
         if (
-            clockEnded && wants && timerFinishChapter && !onBoundary && at < item.layout.durationMs
+            clockEnded && wants && snapshot.finishTimerChapter && !onBoundary && at < item.layout.durationMs
         ) {
-            timer(0, 1, false, preserveStart = true)
+            timer(0, 1, preserveStart = true)
             return false
         }
         val limit = snapshot.sleepAtMs
         if (clockEnded || (limit != null && at >= limit)) {
             rememberBedtime(snapshot, limit ?: at)
             pause()
-            timer(0, 0, false)
+            timer(0, 0)
             if (limit != null && at > limit && limit < item.layout.durationMs)
                 seek(limit)
             hub.messages.tryEmit("定时结束，已暂停")
@@ -1228,7 +1232,7 @@ constructor(
             sleepGain(
                 preferences.fadeSeconds,
                 current.sleepUntil
-                    ?.takeUnless { timerFinishChapter }
+                    ?.takeUnless { current.finishTimerChapter }
                     ?.minus(SystemClock.elapsedRealtime()),
                 current.sleepAtMs?.minus(at),
                 current.speed,
@@ -1248,7 +1252,7 @@ constructor(
                     it.copy(
                         sleepUntil = null,
                         sleepRemaining = null,
-                        sleepLabel = null,
+                        sleepChapterLabel = null,
                         sleepStart = null,
                     )
                 }
@@ -1502,7 +1506,7 @@ constructor(
             rememberBedtime(output.value, item.layout.durationMs)
         output.update {
             it.copy(
-                sleepLabel = null,
+                sleepChapterLabel = null,
                 sleepUntil = null,
                 sleepAtMs = null,
                 sleepStart = null,

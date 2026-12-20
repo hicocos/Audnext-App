@@ -135,6 +135,17 @@ fun clock(ms: Long): String {
 fun fraction(at: Long, total: Long?) =
     if (total != null && total > 0L) (at.toDouble() / total).coerceIn(0.0, 1.0).toFloat() else 0f
 
+/** Keep a small positive position visible, without announcing completion before the end. */
+fun listeningPercent(at: Long, total: Long?): String {
+    if (total == null || total <= 0) return "—"
+    if (at <= 0) return "0%"
+    if (at >= total) return "100%"
+    val percent = at.toDouble() * 100 / total
+    if (percent < 0.01) return "<0.01%"
+    if (percent > 99.99) return ">99.99%"
+    return "%.2f%%".format(Locale.ROOT, percent)
+}
+
 fun sizeText(bytes: Long): String =
     when {
         bytes >= 1L shl 30 -> "%.2f GB".format(Locale.ROOT, bytes.toDouble() / (1L shl 30))

@@ -4,6 +4,7 @@ package com.audnext.reader.feature
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.toggleable
@@ -17,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -33,19 +33,7 @@ import com.audnext.reader.domain.*
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.roundToInt
 import kotlinx.coroutines.*
-
-/** Shared single-colour Material Symbols. The current surface supplies the tint. */
-@Composable
-internal fun ReaderIcon(
-    @DrawableRes icon: Int,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-    tint: Color = LocalContentColor.current,
-) {
-    Icon(painterResource(icon), contentDescription, modifier, tint)
-}
 
 @Composable
 fun Action(
@@ -55,8 +43,9 @@ fun Action(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick, enabled = enabled) {
-        ReaderIcon(icon, label, tint = if (enabled) tint else muted.copy(alpha = .45f))
+    val input = remember { MutableInteractionSource() }
+    IconButton(onClick, enabled = enabled, interactionSource = input) {
+        ReaderIcon(icon, label, input = input, tint = if (enabled) tint else muted.copy(alpha = .45f))
     }
 }
 
@@ -214,10 +203,11 @@ fun RowItem(
     colored: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val input = remember { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .clickable(input, LocalIndication.current, onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -228,6 +218,7 @@ fun RowItem(
             null,
             tint = if (colored) colors.error else colors.primary,
             modifier = Modifier.size(23.dp),
+            input = input,
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -343,7 +334,7 @@ fun Book.subtitle(position: Long? = card?.progressMs): String {
     if (card?.completed == true) return "已听完"
     if (position != null && position > 0L) {
         val pct =
-            durationMs?.let { "  ·  已听 ${(fraction(position, it) * 100).roundToInt()}%" }.orEmpty()
+            durationMs?.let { "  ·  已听 ${listeningPercent(position, it)}" }.orEmpty()
         return "听至 ${clock(position)}$pct"
     }
     if (!canListen) return statusText
@@ -370,8 +361,8 @@ private fun BookProgressLabel(book: Book) {
     val state = activeBookState(book)
     if (state == null) Hint(book.subtitle(), maxLines = 2)
     else {
-        val percentage = (fraction(state.positionMs, state.timeline?.durationMs) * 100).roundToInt()
-        Hint("听至 ${clock(state.positionMs)}  ·  已听 $percentage%", maxLines = 2)
+        val percentage = listeningPercent(state.positionMs, state.timeline?.durationMs)
+        Hint("听至 ${clock(state.positionMs)}  ·  已听 $percentage", maxLines = 2)
     }
 }
 
@@ -421,7 +412,7 @@ fun BookRow(
                 modifier = Modifier.size(48.dp),
             ) {
                 ReaderIcon(
-                    if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
+                    if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
                     if (playing) "暂停${book.title}" else "收听${book.title}",
                     tint = colors.primary,
                 )
@@ -454,7 +445,8 @@ fun BookTile(
             BookArt(book, Modifier.fillMaxWidth())
             val playing = activeBookState(book)
             val position = playing?.positionMs ?: book.card?.progressMs ?: 0L
-            val percentage = fraction(position, playing?.timeline?.durationMs ?: book.durationMs)
+            val duration = playing?.timeline?.durationMs ?: book.durationMs
+            val percentage = fraction(position, duration)
             if (book.card?.completed == true || (book.itemId in r.availableIds)) {
                 val complete = book.card?.completed == true
                 ReaderIcon(
@@ -481,7 +473,7 @@ fun BookTile(
                 )
             }
             if (percentage > 0 && book.card?.completed != true) {
-                val status = "已听 ${(percentage*100).roundToInt()}%"
+                val status = "已听 ${listeningPercent(position, duration)}"
                 Box(
                     Modifier.align(Alignment.BottomCenter)
                         .padding(horizontal = 9.dp, vertical = 3.dp)

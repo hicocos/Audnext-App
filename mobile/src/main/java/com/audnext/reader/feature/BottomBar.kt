@@ -226,6 +226,7 @@ private fun RowScope.Destination(
                 scaleY = scaleX
             },
             tint = ink,
+            input = input,
         )
         Text(
             label,
@@ -264,7 +265,7 @@ private fun RowScope.PlaybackButton(fold: Hinge) {
         when {
             state?.error != null -> "查看播放问题"
             state?.finished == true -> "重新收听并展开播放器"
-            playing -> "暂停并展开播放器"
+            playing -> "展开播放器"
             state != null || r.resumeCandidates.isNotEmpty() -> "继续收听并展开播放器"
             book != null -> "开始收听并展开播放器"
             else -> "去发现"
@@ -299,7 +300,7 @@ private fun RowScope.PlaybackButton(fold: Hinge) {
                 onClick = {
                     when {
                         state != null -> {
-                            if (state.error == null) r.controls.toggle()
+                            if (!playing && state.error == null) state.itemId?.let(r.controls::resume)
                             r.go("player")
                         }
                         book != null -> r.play(book.itemId, expand = true)

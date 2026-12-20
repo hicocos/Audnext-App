@@ -284,7 +284,7 @@ fun ChapterDirectory(
                         Section("本章书签")
                         points.forEach { mark ->
                             RowItem(
-                                R.drawable.ic_play_arrow_filled,
+                                R.drawable.ic_play_arrow,
                                 mark.note.orEmpty(),
                                 clock(mark.bookMs),
                             ) {

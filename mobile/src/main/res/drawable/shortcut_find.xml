@@ -1,8 +1,14 @@
-<!-- Google Material Symbols Rounded, Apache-2.0. Scaled and recoloured on a circular tile. -->
+<!-- Kubai Line · search · outline -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp" android:viewportWidth="1280" android:viewportHeight="1280">
-    <path android:fillColor="#00695C" android:pathData="M640,0 A640,640 0,1 1,639.99,0 Z" />
-    <group android:translateX="160" android:translateY="160">
-        <path android:fillColor="#FFFFFF" android:pathData="M380,640Q271,640 195.5,564.5Q120,489 120,380Q120,271 195.5,195.5Q271,120 380,120Q489,120 564.5,195.5Q640,271 640,380Q640,424 626,463Q612,502 588,532L812,756Q823,767 823,784Q823,801 812,812Q801,823 784,823Q767,823 756,812L532,588Q502,612 463,626Q424,640 380,640ZM380,560Q455,560 507.5,507.5Q560,455 560,380Q560,305 507.5,252.5Q455,200 380,200Q305,200 252.5,252.5Q200,305 200,380Q200,455 252.5,507.5Q305,560 380,560Z"/>
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="36" android:viewportHeight="36">
+    <path android:fillColor="#00695C" android:pathData="M0,18A18,18 0,1 1,36 18A18,18 0,1 1,0 18Z" />
+    <group android:translateX="6" android:translateY="6">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M2.5 11A8.5 8.5 0 1 1 19.5 11A8.5 8.5 0 1 1 2.5 11Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="2"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M17.01 17.01L21 21" />
     </group>
 </vector>

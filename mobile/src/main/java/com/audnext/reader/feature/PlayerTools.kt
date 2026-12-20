@@ -2,6 +2,7 @@ package com.audnext.reader.feature
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -87,17 +88,25 @@ private fun RowScope.ToolButton(
     value: String? = null,
     click: () -> Unit,
 ) {
+    val input = remember { MutableInteractionSource() }
     Box(
         Modifier.weight(1f)
             .height(48.dp)
-            .toolContact(active, click)
+            .toolContact(active, input, click)
             .semantics {
                 contentDescription = label
                 if (value != null) stateDescription = value
             },
         contentAlignment = Alignment.Center,
     ) {
-        ReaderIcon(icon, null, Modifier.size(26.dp), tint = if (active) colors.primary else colors.onSurface)
+        val symbol = when {
+            !active -> icon
+            icon == R.drawable.ic_speed -> R.drawable.ic_speed_filled
+            icon == R.drawable.ic_timer -> R.drawable.ic_timer_filled
+            icon == R.drawable.ic_equalizer -> R.drawable.ic_equalizer_filled
+            else -> icon
+        }
+        ReaderIcon(symbol, null, Modifier.size(26.dp), if (active) colors.primary else colors.onSurface, input)
         if (active)
             Box(
                 Modifier.align(Alignment.BottomCenter)
@@ -120,7 +129,7 @@ internal fun MoreActions(state: PlayState, book: Book, close: () -> Unit) {
             RowItem(R.drawable.ic_history, "本书收听明细") { r.go("activity/${book.itemId}") }
             if (state.error == null && !state.finished)
                 RowItem(
-                    R.drawable.ic_repeat,
+                    if (state.loop != null) R.drawable.ic_repeat_filled else R.drawable.ic_repeat,
                     "片段复听",
                     value = if (state.loop != null) "已开启" else null,
                 ) { r.sheet = "repeat" }

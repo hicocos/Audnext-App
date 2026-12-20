@@ -152,21 +152,23 @@ fun SpeedOptions(value: Float, itemId: String? = null, select: (Float) -> Unit) 
 @Composable
 private fun TimerOptions(state: PlayState) {
     val r = reader
-    var finish by rememberSaveable { mutableStateOf(state.sleepLabel == "到时播完本章") }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     var custom by rememberSaveable { mutableStateOf(false) }
     var customChapters by rememberSaveable { mutableStateOf(false) }
     fun time(minutes: Int) {
-        r.controls.timer(minutes = minutes, finish = finish)
+        custom = false
+        r.controls.timer(minutes = minutes)
         r.preferences { it.copy(lastTimerMinutes = minutes) }
-        r.sheet = null
+        scope.launch { scroll.scrollTo(0) }
     }
-    Column(Modifier.verticalScroll(rememberScrollState())) {
-        if (state.sleepLabel != null) {
+    Column(Modifier.verticalScroll(scroll)) {
+        state.sleepLabel?.let { sleepLabel ->
             Paper(color = colors.primaryContainer) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         state.remainingSeconds?.let { "剩余 ${clock(it * 1000)}" }
-                            ?: state.sleepLabel,
+                            ?: sleepLabel,
                         Modifier.weight(1f),
                         fontWeight = FontWeight.Bold,
                         color = colors.onPrimaryContainer,
@@ -179,6 +181,9 @@ private fun TimerOptions(state: PlayState) {
                     }
                 }
                 if (state.sleepUntil != null) {
+                    SwitchRow("到时播完本章再停", state.finishTimerChapter) { enabled ->
+                        r.preferences { it.copy(finishTimerChapter = enabled) }
+                    }
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -203,7 +208,6 @@ private fun TimerOptions(state: PlayState) {
         }
         if (state.sleepLabel == null) BedtimeHistory()
         Section("按时间")
-        SwitchRow("到时播完本章再停", finish) { finish = it }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(15, 30, 60).forEach { minutes ->
                 FilledTonalButton(

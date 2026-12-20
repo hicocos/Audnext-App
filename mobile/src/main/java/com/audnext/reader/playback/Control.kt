@@ -40,7 +40,8 @@ data class PlayState(
     val sleepUntil: Long? = null,
     val sleepRemaining: Long? = null,
     val sleepAtMs: Long? = null,
-    val sleepLabel: String? = null,
+    val sleepChapterLabel: String? = null,
+    val finishTimerChapter: Boolean = false,
     val sleepStart: com.audnext.reader.domain.BedtimePoint? = null,
     val canSync: Boolean = true,
     val loop: com.audnext.reader.domain.ListeningLoop? = null,
@@ -53,6 +54,13 @@ data class PlayState(
 
     val chapterTitle: String
         get() = timeline?.chapter(positionMs)?.title.orEmpty()
+
+    val sleepLabel: String?
+        get() = when {
+            sleepUntil != null -> if (finishTimerChapter) "到时播完本章" else "定时"
+            sleepAtMs != null -> sleepChapterLabel
+            else -> null
+        }
 
     val remainingSeconds: Long?
         get() = sleepUntil?.let {
@@ -151,6 +159,8 @@ constructor(
 
     fun toggle() = send("toggle")
 
+    fun resume(item: String) = send("resume", "item" to item)
+
     fun seek(ms: Long, play: Boolean = false) = send("seek", "at" to ms, "play" to play)
 
     fun jump(seconds: Int) = send("jump", "seconds" to seconds)
@@ -164,8 +174,8 @@ constructor(
 
     fun speed(value: Float) = send("speed", "value" to value)
 
-    fun timer(minutes: Int = 0, chapters: Int = 0, finish: Boolean = false) =
-        send("timer", "minutes" to minutes, "chapters" to chapters, "finish" to finish)
+    fun timer(minutes: Int = 0, chapters: Int = 0) =
+        send("timer", "minutes" to minutes, "chapters" to chapters)
 
     fun extendTimer(minutes: Int) = send("extendTimer", "minutes" to minutes)
 

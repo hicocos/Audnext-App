@@ -287,6 +287,17 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (releases.none { it.version == "0.0.5" })
+                        item {
+                            Section("0.0.5")
+                            Text(
+                                "· 功能图标改为圆角线性样式，选中时填充，点按时有动画\n" +
+                                    "· 轻点底栏封面展开播放器，正在播放时不再暂停\n" +
+                                    "· 设置定时时长后，可随时开关「到时播完本章再停」\n" +
+                                    "· 章节下方隐藏播放来源，全书收听进度显示两位小数",
+                                lineHeight = 24.sp,
+                            )
+                        }
                     if (releases.none { it.version == "0.0.4" })
                         item {
                             Section("0.0.4")
@@ -507,7 +518,7 @@ private fun UpdateCard(
 private fun HelpSheet(r: Reader?, close: () -> Unit) {
     val items = buildList {
         add("连接站点" to "输入 Audnext 站点地址或扫码，使用站点账号登录。")
-        add("播放与跳转" to "轻点底栏封面，播放或暂停并展开播放器。长按或上滑只展开。双击播放器封面左右侧可快退或快进。")
+        add("播放与跳转" to "轻点底栏封面展开播放器，播放中保持播放，暂停时继续收听。长按或上滑只展开。双击播放器封面左右侧可快退或快进。")
         add(
             "播放器底栏" to
                 "从左到右依次是目录、倍速、定时、音效、书签和更多。点「更多 → 本书收听明细」可查看记录或回听片段。"

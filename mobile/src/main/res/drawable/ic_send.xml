@@ -1,11 +1,12 @@
-<!-- Google Material Symbols Rounded, Apache-2.0. Adapted tint and mirroring for Audnext. -->
+<!-- Kubai Line · send · outline -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960"
-    android:autoMirrored="true">
-  <path
-      android:fillColor="#FF000000"
-      android:pathData="M792,517L176,777Q156,785 138,773.5Q120,762 120,740L120,220Q120,198 138,186.5Q156,175 176,183L792,443Q817,454 817,480Q817,506 792,517ZM200,680L674,480L200,280L200,420L440,480L200,540L200,680ZM200,680L200,480L200,280L200,420L200,420L200,540L200,540L200,680Z"/>
+    android:autoMirrored="true"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M5.553 12.234C3.096 11.502 2.089 11.202 2.051 10.349C2.012 9.497 2.988 9.108 5.369 8.157L18.131 3.064C20.058 2.294 20.94 1.942 21.499 2.501C22.058 3.06 21.707 3.942 20.938 5.87L15.849 18.635C14.9 21.015 14.511 21.989 13.659 21.952C12.807 21.914 12.506 20.908 11.773 18.453L10.479 14.126C10.422 13.934 10.381 13.798 10.292 13.708C10.202 13.619 10.066 13.578 9.874 13.521Z" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M10.34 13.66L17.193 6.807" />
 </vector>

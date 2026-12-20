@@ -1,10 +1,18 @@
-<!-- Google Material Symbols Rounded, Apache-2.0. Adapted tint and mirroring for Audnext. -->
+<!-- Kubai Line · calendar-x · outline -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
-  <path
-      android:fillColor="#FF000000"
-      android:pathData="M480,656L416,720Q405,731 388,731Q371,731 360,720Q349,709 349,692Q349,675 360,664L424,600L360,536Q349,525 349,508Q349,491 360,480Q371,469 388,469Q405,469 416,480L480,544L544,480Q555,469 572,469Q589,469 600,480Q611,491 611,508Q611,525 600,536L536,600L600,664Q611,675 611,692Q611,709 600,720Q589,731 572,731Q555,731 544,720L480,656ZM200,880Q167,880 143.5,856.5Q120,833 120,800L120,240Q120,207 143.5,183.5Q167,160 200,160L240,160L240,120Q240,103 251.5,91.5Q263,80 280,80Q297,80 308.5,91.5Q320,103 320,120L320,160L640,160L640,120Q640,103 651.5,91.5Q663,80 680,80Q697,80 708.5,91.5Q720,103 720,120L720,160L760,160Q793,160 816.5,183.5Q840,207 840,240L840,800Q840,833 816.5,856.5Q793,880 760,880L200,880ZM200,800L760,800Q760,800 760,800Q760,800 760,800L760,400L200,400L200,800Q200,800 200,800Q200,800 200,800ZM200,320L760,320L760,240Q760,240 760,240Q760,240 760,240L200,240Q200,240 200,240Q200,240 200,240L200,320ZM200,320L200,240Q200,240 200,240Q200,240 200,240L200,240Q200,240 200,240Q200,240 200,240L200,320Z"/>
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M10.2 21C7.228 21 5.343 21 4.172 19.828C3 18.657 3 16.772 3 13.8L3 10.2C3 7.228 3 5.343 4.172 4.172C5.343 3 7.228 3 10.2 3L13.8 3C16.772 3 18.657 3 19.828 4.172C21 5.343 21 7.228 21 10.2" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M4 8L20 8" />
+    <path android:fillColor="#000000"
+        android:pathData="M6.38 12.293A1.1199999999999999 1.1199999999999999 0 1 1 8.62 12.293A1.1199999999999999 1.1199999999999999 0 1 1 6.38 12.293Z" />
+    <path android:fillColor="#000000"
+        android:pathData="M6.38 16.707A1.1199999999999999 1.1199999999999999 0 1 1 8.62 16.707A1.1199999999999999 1.1199999999999999 0 1 1 6.38 16.707Z" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M15.58 15.58L20.42 20.42M20.42 15.58L15.58 20.42" />
 </vector>

@@ -1,10 +1,13 @@
-<!-- Google Material Symbols Rounded, Apache-2.0. Adapted tint and mirroring for Audnext. -->
+<!-- Kubai Line · circle-alert · outline -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
-  <path
-      android:fillColor="#FF000000"
-      android:pathData="M480,840Q447,840 423.5,816.5Q400,793 400,760Q400,727 423.5,703.5Q447,680 480,680Q513,680 536.5,703.5Q560,727 560,760Q560,793 536.5,816.5Q513,840 480,840ZM480,600Q447,600 423.5,576.5Q400,553 400,520L400,200Q400,167 423.5,143.5Q447,120 480,120Q513,120 536.5,143.5Q560,167 560,200L560,520Q560,553 536.5,576.5Q513,600 480,600Z"/>
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M2 12A10 10 0 1 1 22 12A10 10 0 1 1 2 12Z" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M12 6.25L12 12.75" />
+    <path android:fillColor="#000000"
+        android:pathData="M10.4 17A1.6 1.6 0 1 1 13.6 17A1.6 1.6 0 1 1 10.4 17Z" />
 </vector>

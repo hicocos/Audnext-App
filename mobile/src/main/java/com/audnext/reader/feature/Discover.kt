@@ -426,7 +426,7 @@ internal fun Spotlight(book: Book, rotate: Boolean, offline: Boolean, next: () -
                     ) {
                         if (!tiny)
                             ReaderIcon(
-                                if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
+                                if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
                                 null,
                                 Modifier.size(19.dp),
                             )

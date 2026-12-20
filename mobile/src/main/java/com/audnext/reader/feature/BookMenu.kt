@@ -47,7 +47,7 @@ internal fun BookMenu(selection: BookShortcuts) {
             if (book.canListen || r.local(book.itemId)?.valid() == true) {
                 val playing = r.playingId == book.itemId
                 RowItem(
-                    if (playing) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
+                    if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
                     if (playing) "暂停" else "收听",
                 ) {
                     dismiss()
@@ -56,7 +56,7 @@ internal fun BookMenu(selection: BookShortcuts) {
             }
             if (book.canListen && state.itemId != book.itemId) {
                 RowItem(
-                    R.drawable.ic_skip_next_filled,
+                    R.drawable.ic_skip_next,
                     if (after == null) "加入播放队列" else "下一本播放",
                     if (after != null && !r.prefs.automaticNext) "已关闭自动连播，可从队列手动播放" else null,
                 ) {

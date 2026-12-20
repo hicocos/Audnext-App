@@ -84,7 +84,7 @@ internal fun CoverFeedback() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ReaderIcon(
-                    if (seconds > 0) R.drawable.ic_fast_forward_filled else R.drawable.ic_fast_rewind_filled,
+                    if (seconds > 0) R.drawable.ic_fast_forward else R.drawable.ic_fast_rewind,
                     if (seconds > 0) "快进" else "后退",
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),

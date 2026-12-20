@@ -241,7 +241,7 @@ internal fun BookmarkIndex() {
                                 version = mark.position().mediaVersionId,
                             )
                         }) {
-                            ReaderIcon(R.drawable.ic_play_arrow_filled, null, Modifier.size(19.dp))
+                            ReaderIcon(R.drawable.ic_play_arrow, null, Modifier.size(19.dp))
                             Text("从 ${clock(mark.bookMs)} 听")
                         }
                         Spacer(Modifier.weight(1f))

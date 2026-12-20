@@ -346,18 +346,18 @@ internal fun CaptionScreen() {
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 Action(R.drawable.ic_bookmark_add, "在当前位置加书签") { r.addMark(book, state.positionMs) }
-                Action(R.drawable.ic_skip_previous_filled, "上一句", enabled = current > 0) {
+                Action(R.drawable.ic_skip_previous, "上一句", enabled = current > 0) {
                     go(current - 1, false)
                 }
                 FilledIconButton(r.controls::toggle, Modifier.size(56.dp)) {
                     ReaderIcon(
-                        if (state.playRequested) R.drawable.ic_pause_filled else R.drawable.ic_play_arrow_filled,
+                        if (state.playRequested) R.drawable.ic_pause else R.drawable.ic_play_arrow,
                         if (state.playRequested) "暂停" else "播放",
                         Modifier.size(30.dp),
                     )
                 }
                 Action(
-                    R.drawable.ic_skip_next_filled,
+                    R.drawable.ic_skip_next,
                     "下一句",
                     enabled = visible != null && current < visible.cues.lastIndex,
                 ) {
@@ -549,7 +549,7 @@ private fun CaptionLines(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
-                RowItem(R.drawable.ic_play_arrow_filled, "从这句听", value = clock(start)) {
+                RowItem(R.drawable.ic_play_arrow, "从这句听", value = clock(start)) {
                     context = null
                     seek(index)
                 }

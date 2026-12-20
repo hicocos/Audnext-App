@@ -1,10 +1,19 @@
-<!-- Google Material Symbols Rounded, Apache-2.0. Adapted tint and mirroring for Audnext. -->
+<!-- Kubai Line · headset · outline -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="960"
-    android:viewportHeight="960">
-  <path
-      android:fillColor="#FF000000"
-      android:pathData="M480,840Q463,840 451.5,828.5Q440,817 440,800Q440,783 451.5,771.5Q463,760 480,760L760,760Q760,760 760,760Q760,760 760,760L760,476Q760,359 678.5,277.5Q597,196 480,196Q363,196 281.5,277.5Q200,359 200,476L200,680Q200,697 188.5,708.5Q177,720 160,720L160,720Q127,720 103.5,696.5Q80,673 80,640L80,560Q80,539 90.5,520.5Q101,502 120,491L123,438Q131,370 162.5,312Q194,254 241.5,211Q289,168 350.5,144Q412,120 480,120Q548,120 609,144Q670,168 718,210.5Q766,253 797,311Q828,369 837,437L840,489Q859,498 869.5,516Q880,534 880,554L880,646Q880,666 869.5,684Q859,702 840,711L840,760Q840,793 816.5,816.5Q793,840 760,840L480,840ZM331.5,548.5Q320,537 320,520Q320,503 331.5,491.5Q343,480 360,480Q377,480 388.5,491.5Q400,503 400,520Q400,537 388.5,548.5Q377,560 360,560Q343,560 331.5,548.5ZM571.5,548.5Q560,537 560,520Q560,503 571.5,491.5Q583,480 600,480Q617,480 628.5,491.5Q640,503 640,520Q640,537 628.5,548.5Q617,560 600,560Q583,560 571.5,548.5ZM241,498Q234,392 305,316Q376,240 482,240Q571,240 638.5,296.5Q706,353 720,441Q629,440 552.5,392Q476,344 435,262Q419,342 367.5,404.5Q316,467 241,498Z"/>
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M2 14V12A10 10 0 0 1 22 12V14" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M2 15.25C2 14.321 2 13.732 2.366 13.366C2.732 13 3.321 13 4.25 13L4.75 13C5.679 13 6.268 13 6.634 13.366C7 13.732 7 14.321 7 15.25L7 15.75C7 16.679 7 17.268 6.634 17.634C6.268 18 5.679 18 4.75 18L4.25 18C3.321 18 2.732 18 2.366 17.634C2 17.268 2 16.679 2 15.75Z" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M17 15.25C17 14.321 17 13.732 17.366 13.366C17.732 13 18.321 13 19.25 13L19.75 13C20.679 13 21.268 13 21.634 13.366C22 13.732 22 14.321 22 15.25L22 15.75C22 16.679 22 17.268 21.634 17.634C21.268 18 20.679 18 19.75 18L19.25 18C18.321 18 17.732 18 17.366 17.634C17 17.268 17 16.679 17 15.75Z" />
+    <path android:strokeColor="#000000" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M19.5 19A2 2 0 0 1 17.5 21H13.5" />
+    <path android:fillColor="#000000"
+        android:pathData="M10.66 21A1.84 1.84 0 1 1 14.34 21A1.84 1.84 0 1 1 10.66 21Z" />
 </vector>

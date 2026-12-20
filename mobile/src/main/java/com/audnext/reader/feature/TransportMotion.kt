@@ -1,7 +1,6 @@
 package com.audnext.reader.feature
 
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -10,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.semantics.*
@@ -18,10 +16,6 @@ import androidx.compose.ui.unit.*
 import com.audnext.reader.R
 import kotlin.math.*
 
-/**
- * The same two pieces form a triangle and the two pause bars. The visual interpolation follows the
- * service's requested state, including headset and notification actions.
- */
 @Composable
 internal fun TransportSymbol(
     pause: Boolean,
@@ -30,55 +24,12 @@ internal fun TransportSymbol(
     replay: Boolean = false,
     label: String? = null,
 ) {
-    if (!glass.enabled || replay) {
-        ReaderIcon(
-            when {
-                replay -> R.drawable.ic_replay
-                pause -> R.drawable.ic_pause_filled
-                else -> R.drawable.ic_play_arrow_filled
-            },
-            label,
-            Modifier.size(diameter),
-            tint = ink,
-        )
-        return
+    val symbol = when {
+        replay -> R.drawable.ic_replay
+        pause -> R.drawable.ic_pause
+        else -> R.drawable.ic_play_arrow
     }
-    val position =
-        animateFloatAsState(
-            if (pause) 1f else 0f,
-            if (glass.motion) tween(245, easing = FastOutSlowInEasing) else snap(),
-            label = "play pause transition",
-        )
-    val shape = remember { Path() }
-    Canvas(
-        Modifier.size(diameter).semantics {
-            if (label != null) contentDescription = label
-        }
-    ) {
-        val t = position.value
-        val phase = 4f * t * (1f - t)
-        fun blend(a: Float, b: Float) = a + (b - a) * t
-        val width = size.minDimension / 32f
-        val edge = Stroke(2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        fun piece(left: Float, right: Float, topLeft: Float, topRight: Float) {
-            shape.reset()
-            shape.moveTo(left, topLeft)
-            shape.lineTo(right, topRight)
-            shape.lineTo(right, 32f - topRight)
-            shape.lineTo(left, 32f - topLeft)
-            shape.close()
-            drawPath(shape, ink)
-            drawPath(shape, ink, style = edge)
-        }
-        withTransform({
-            scale(width, width, Offset.Zero)
-            scale(1f - .102f * phase, 1f + .064f * phase, Offset(16f, 16f))
-            rotate(-5f * phase, Offset(16f, 16f))
-        }) {
-            piece(blend(8.3f, 8.6f), blend(16.8f, 12.4f), 6.8f, blend(11.25f, 6.8f))
-            piece(blend(16.4f, 19.6f), blend(25.7f, 23.4f), blend(11.12f, 6.8f), blend(16f, 6.8f))
-        }
-    }
+    ReaderIcon(symbol, label, Modifier.size(diameter), tint = ink)
 }
 
 /** A single reflection travels around the button when play or pause is acknowledged. */
@@ -127,7 +78,7 @@ internal fun TransportAction(
     action: () -> Unit,
     pressedLabel: String,
     direction: Int,
-    symbol: @Composable () -> Unit,
+    symbol: @Composable (MutableInteractionSource) -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -149,11 +100,10 @@ internal fun TransportAction(
                 scaleX = 1f - .11f * value
                 scaleY = scaleX
                 translationX = direction * value * 3.dp.toPx()
-                if (abs(direction) == 1) rotationZ = 18f * direction * value
             },
             contentAlignment = Alignment.Center,
         ) {
-            symbol()
+            symbol(source)
         }
     }
 }

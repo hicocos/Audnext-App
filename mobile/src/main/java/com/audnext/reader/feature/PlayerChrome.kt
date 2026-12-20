@@ -129,12 +129,11 @@ internal fun GlassPlayerHeader(state: PlayState) {
 }
 
 @Composable
-internal fun Modifier.toolContact(active: Boolean, click: () -> Unit): Modifier {
+internal fun Modifier.toolContact(active: Boolean, input: MutableInteractionSource, click: () -> Unit): Modifier {
     val glass = glass
     if (!glass.enabled)
         return clip(androidx.compose.foundation.shape.RoundedCornerShape(13.dp))
-            .clickable(role = Role.Button, onClick = click)
-    val input = remember { MutableInteractionSource() }
+            .clickable(input, androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = click)
     val pressed by input.collectIsPressedAsState()
     val highlight =
         animateFloatAsState(

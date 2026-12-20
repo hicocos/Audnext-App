@@ -34,7 +34,6 @@ import com.audnext.reader.artwork.IllustratedCover
 import com.audnext.reader.artwork.illustrationSeed
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
-import kotlin.math.roundToInt
 
 private val nightInk = Color(0xff17161f)
 
@@ -514,7 +513,7 @@ internal fun AlbumPlayback(
                     when {
                         completed?.completed == true -> "已听完"
                         current != null && (count ?: 0) > 1 -> "听至第 ${current+1} 章"
-                        else -> "已听 ${(fraction(at,duration)*100).roundToInt()}%"
+                        else -> "已听 ${listeningPercent(at, duration)}"
                     }
                 Hint(label + "  ·  " + clock(at), color = muted, maxLines = 1)
                 ProgressLine(at, duration, Modifier.height(3.dp))
@@ -540,7 +539,7 @@ internal fun AlbumPlayback(
             contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp),
         ) {
             ReaderIcon(
-                if (playing) R.drawable.ic_headphones else R.drawable.ic_play_arrow_filled,
+                if (playing) R.drawable.ic_headphones_filled else R.drawable.ic_play_arrow,
                 null,
                 Modifier.size(21.dp),
             )

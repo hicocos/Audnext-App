@@ -405,7 +405,7 @@ fun DownloadsScreen(header: Boolean = true) {
                         )
                         if (ready && row.valid(now)) {
                             FilledTonalButton({ r.play(book.itemId, offline = true) }) {
-                                ReaderIcon(R.drawable.ic_play_arrow_filled, null, Modifier.size(18.dp))
+                                ReaderIcon(R.drawable.ic_play_arrow, null, Modifier.size(18.dp))
                                 Text("离线播放")
                             }
                         } else if (active) {

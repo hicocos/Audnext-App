@@ -4,6 +4,7 @@ package com.audnext.reader.feature
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.toggleable
@@ -79,11 +80,14 @@ internal fun HomeActions() {
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         links.forEach { link ->
+            val input = remember(link.key) { MutableInteractionSource() }
             Column(
                 Modifier.weight(1f, fill = false)
                     .widthIn(min = 65.dp, max = 116.dp)
                     .clip(round)
                     .combinedClickable(
+                        interactionSource = input,
+                        indication = LocalIndication.current,
                         onClick = { r.openLink(link.key) },
                         onLongClickLabel = "编辑首页快捷方式",
                         onLongClick = { editing = true },
@@ -95,6 +99,7 @@ internal fun HomeActions() {
                 ReaderIcon(
                     link.icon,
                     null,
+                    input = input,
                     tint = colors.primary,
                     modifier =
                         Modifier.size(if (glass.enabled) 47.dp else 43.dp)

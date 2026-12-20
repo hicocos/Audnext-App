@@ -64,6 +64,7 @@ data class Preferences(
     val automaticNext: Boolean = true,
     val activeOrder: ActiveOrder? = null,
     val lastTimerMinutes: Int = 30,
+    val finishTimerChapter: Boolean = false,
     val rememberBedtime: Boolean = true,
     val bedtime: com.audnext.reader.domain.BedtimeRecord? = null,
     val dailyGoalMinutes: Int = 0,
