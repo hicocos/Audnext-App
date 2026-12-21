@@ -42,6 +42,7 @@ private data class OpenRequest(
     val collection: String? = null,
     val version: String? = null,
     val mode: PlaybackMode? = null,
+    val chapter: Boolean = false,
 )
 
 private class ActiveBook(
@@ -96,6 +97,7 @@ constructor(
     private val sync: SyncEngine,
     private val bookmarks: com.audnext.reader.sync.BookmarkStore,
     private val settings: Settings,
+    private val skips: SkipStore,
     private val hub: PlaybackHub,
 ) : Player.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -154,6 +156,7 @@ constructor(
                 if (network == null) return@collectLatest
                 delay(650)
                 val item = active ?: return@collectLatest
+                launch { attempt { skips.refresh(item.connection, item.book.itemId) } }
                 val copy = item.local ?: return@collectLatest
                 val result = attempt { downloads.checkPermission(item.connection, copy) }
                 if (active !== item) return@collectLatest
@@ -224,6 +227,7 @@ constructor(
                         args.getString("source") ?: "auto",
                         args.getString("collection"),
                         args.getString("version"),
+                        chapter = args.getBoolean("chapter"),
                     )
                 val current = active
                 if (
@@ -237,7 +241,7 @@ constructor(
                     lastOpen = request.copy(collection = request.collection ?: lastOpen?.collection)
                     output.update { it.copy(collectionId = lastOpen?.collection) }
                     rememberOrder(current)
-                    if (at != null) seek(at, true) else play()
+                    if (at != null) seek(if (request.chapter) autoIntro(current, at) else at, true) else play()
                 } else open(request)
             }
             "queue" -> {
@@ -358,7 +362,14 @@ constructor(
                     sleepAtMs = savedTimer?.sleepAtMs?.takeIf { sameTitle },
                     loop = savedTimer?.loop?.takeIf { sameTitle },
                 )
-            if (previous != null) retire(previous, requireNotNull(stoppingAt))
+            // Read rules in parallel with releasing the prior session. A missing
+            // endpoint or slow network must not prevent local playback.
+            coroutineScope {
+                if (connectivity.network.value != null) launch {
+                    withTimeoutOrNull(1500L) { attempt { skips.refresh(connection, request.item) } }
+                }
+                if (previous != null) retire(previous, requireNotNull(stoppingAt))
+            }
             currentCoroutineContext().ensureActive()
             check(accounts.current.value === connection) { "账号已切换" }
             applyPreferences(settings.forUser(connection.id).first())
@@ -439,7 +450,7 @@ constructor(
         val recorder = ProgressRecorder(connection, copy.book, syncBranch, start, queue, sync, hub)
         val book = ActiveBook(connection, copy.book, recorder, copy, null, null, proposed)
         active = book
-        val destination = if (request.at == null) autoIntro(book, proposed) else proposed
+        val destination = if (request.at == null || request.chapter) autoIntro(book, proposed) else proposed
         val position = layout.position(destination)
         if (start != position) recorder.seek(position.bookMs)
         book.licenseObserver = scope.launch {
@@ -524,7 +535,7 @@ constructor(
             if (request.at == null)
                 (receipt.position.bookMs - preferences.rewindSeconds * 1000L).coerceAtLeast(0)
             else receipt.position.bookMs
-        val destination = if (request.at == null) autoIntro(current, start) else start
+        val destination = if (request.at == null || request.chapter) autoIntro(current, start) else start
         if (destination != receipt.position.bookMs) journal.seek(destination)
         load(current, destination)
     }
@@ -931,7 +942,7 @@ constructor(
         if (output.value.error != null || output.value.finished) {
             val request = lastOpen ?: return
             val start = if (output.value.finished) 0L else item?.now(player) ?: request.at
-            open(request.copy(at = start))
+            open(request.copy(at = start, chapter = output.value.finished))
             return
         }
         val rewind =
@@ -1042,14 +1053,14 @@ constructor(
             val layout = saved.timeline ?: return
             if (change?.isActive == true || saved.finished) return
             val to = ms.coerceIn(0L, layout.durationMs)
-            val request = lastOpen?.copy(at = to) ?: return
+            val request = lastOpen?.copy(at = to, chapter = false) ?: return
             lastOpen = request
             if (startPlaying) open(request) else output.update { it.copy(positionMs = to) }
             return
         }
         val to = ms.coerceIn(0, item.layout.durationMs)
         if (output.value.error != null || output.value.finished) {
-            lastOpen?.let { open(it.copy(at = to)) }
+            lastOpen?.let { open(it.copy(at = to, chapter = false)) }
             return
         }
         if (output.value.loop?.covers(to) == false) output.update { it.copy(loop = null) }
@@ -1355,6 +1366,7 @@ constructor(
             }
         }
         if (player.isPlaying) {
+            val previous = item.position
             item.position = at
             if (now - item.stableSince >= 15_000L) item.retryCount = 0
             item.journal.tick(at)
@@ -1375,11 +1387,22 @@ constructor(
                     rule.outroSeconds > 0 &&
                         chapter.endMs >
                             (rule.introSeconds + rule.outroSeconds) * 1000L + chapter.startMs &&
-                        chapter.endMs - at <= rule.outroSeconds * 1000L &&
-                        chapter.endMs < item.layout.durationMs
+                        previous < chapter.endMs - rule.outroSeconds * 1000L &&
+                        chapter.endMs - at <= rule.outroSeconds * 1000L
                 ) {
-                    if (!timerReached(item, chapter.endMs))
-                        seek(autoIntro(item, chapter.endMs))
+                    val timedOut = timerReached(item, chapter.endMs)
+                    if (timedOut || chapter.endMs == item.layout.durationMs) {
+                        // Close the actual listen interval before the skipped tail.
+                        freeze(item, at)
+                        item.position = chapter.endMs
+                        item.journal.seek(item.position)
+                        if (item.position == item.layout.durationMs) {
+                            transition { finishBook(item, allowNext = !timedOut) }
+                        } else {
+                            item.pausedAtBoundary = true
+                            output.update { it.copy(positionMs = item.position, playing = false) }
+                        }
+                    } else seek(autoIntro(item, chapter.endMs))
                     return
                 }
             }

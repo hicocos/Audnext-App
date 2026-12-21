@@ -222,6 +222,9 @@ private fun Connected(
     LaunchedEffect(r.foregroundGeneration) {
         if (r.foregroundGeneration > 0) {
             vm.controls.refreshPaused()
+            r.currentTitleId?.let { item ->
+                launch { attempt { vm.skips.refresh(connection, item) } }
+            }
             launch { attempt { connection.refreshAccount() } }
             launch {
                 attempt { connection.public.site() }.onSuccess { connection.rules.value = it }

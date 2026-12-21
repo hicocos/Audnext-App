@@ -128,6 +128,7 @@ constructor(
         offline: Boolean? = null,
         collection: String? = null,
         version: String? = null,
+        chapter: Boolean = false,
     ) {
         send(
             "open",
@@ -141,6 +142,7 @@ constructor(
                 },
             "collection" to collection,
             "version" to version,
+            "chapter" to chapter,
         )
     }
 

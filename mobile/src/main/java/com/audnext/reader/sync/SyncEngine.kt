@@ -33,6 +33,7 @@ constructor(
     @param:ApplicationContext private val context: Context,
     private val queue: Queue,
     private val bookmarks: BookmarkStore,
+    private val skips: SkipStore,
     private val dao: ReaderDao,
 ) {
     private val mutex = Mutex()
@@ -57,7 +58,8 @@ constructor(
     suspend fun hasWork(owner: String) =
         dao.unsent(owner).isNotEmpty() ||
             dao.pendingMarks(owner).isNotEmpty() ||
-            dao.finishes(owner).isNotEmpty()
+            dao.finishes(owner).isNotEmpty() ||
+            skips.hasPending(owner)
 
     suspend fun finished(connection: Connection, book: Book) {
         val layout = book.timeline ?: return
@@ -228,6 +230,13 @@ constructor(
             }
             if (!serverBusy) {
                 attempt { bookmarks.upload(connection) }
+                    .onFailure {
+                        if (it is IOException) retry = true
+                        message = it.explain()
+                    }
+            }
+            if (!serverBusy) {
+                attempt { skips.upload(connection) }
                     .onFailure {
                         if (it is IOException) retry = true
                         message = it.explain()

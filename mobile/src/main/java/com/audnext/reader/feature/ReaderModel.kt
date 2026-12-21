@@ -23,6 +23,7 @@ constructor(
     val appUpdates: com.audnext.reader.update.AppUpdates,
     val accounts: Accounts,
     val settings: Settings,
+    val skips: SkipStore,
     val lists: ReadingLists,
     val history: HistoryDao,
     val captions: CaptionStore,
@@ -292,6 +293,7 @@ class Reader(
         collection: String? = null,
         version: String? = null,
         expand: Boolean = !playerBeside,
+        chapter: Boolean = false,
     ) {
         if (vm.accounts.current.value !== connection) return
         val ready = local(item)?.status == DownloadRow.READY
@@ -301,6 +303,7 @@ class Reader(
             if (ready && usingDownloads && offline == null) true else offline,
             collection,
             version,
+            chapter,
         )
         if (expand) go("player")
     }

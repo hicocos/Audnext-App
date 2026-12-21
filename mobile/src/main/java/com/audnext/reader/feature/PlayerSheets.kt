@@ -283,10 +283,30 @@ private fun SkipOptions(book: Book, position: Long) {
     val options = r.prefs.skip[book.itemId] ?: SkipSettings()
     var intro by rememberSaveable(book.itemId) { mutableIntStateOf(options.introSeconds) }
     var outro by rememberSaveable(book.itemId) { mutableIntStateOf(options.outroSeconds) }
+    var revision by rememberSaveable(book.itemId) { mutableLongStateOf(options.revision) }
+    var edited by rememberSaveable(book.itemId) { mutableStateOf(false) }
+    var saving by remember(book.itemId) { mutableStateOf(false) }
+    var hint by remember(book.itemId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(book.itemId, r.online) {
+        hint = null
+        if (r.online) attempt { r.vm.skips.refresh(r.connection, book.itemId) }
+            .onFailure { hint = "暂时无法读取站点设置，正在使用本机设置。" }
+    }
+    LaunchedEffect(options, edited) {
+        if (!edited) {
+            intro = options.introSeconds
+            outro = options.outroSeconds
+            revision = options.revision
+        }
+    }
     val anchor = rememberSaveable(book.itemId) { position }
     val chapter = book.timeline?.chapter(anchor)
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        Hint("仅本书生效")
+        Hint("仅此专辑 · " + book.title, maxLines = 2)
+        Hint(hint ?: when {
+            !r.online || options.pendingKey != null -> "联网后同步本机修改。"
+            else -> "片头片尾设置随账号同步。"
+        })
         val elapsed = chapter?.let { ((anchor - it.startMs) / 1000L).toInt() }
         val remaining = chapter?.let { ((it.endMs - anchor + 999) / 1000L).toInt() }
         if (chapter != null)
@@ -295,8 +315,8 @@ private fun SkipOptions(book: Book, position: Long) {
                 Modifier.padding(top = 8.dp),
                 color = colors.primary,
             )
-        SkipControl("片头", intro, elapsed) { intro = it }
-        SkipControl("片尾", outro, remaining) { outro = it }
+        SkipControl("片头", intro, elapsed) { if (!saving) { intro = it; edited = true } }
+        SkipControl("片尾", outro, remaining) { if (!saving) { outro = it; edited = true } }
         if (chapter != null && (intro + outro) * 1000L >= chapter.endMs - chapter.startMs)
             Hint("当前章较短，将完整播放。", color = colors.tertiary)
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -304,24 +324,45 @@ private fun SkipOptions(book: Book, position: Long) {
                 {
                     intro = 0
                     outro = 0
+                    edited = true
                 },
                 Modifier.weight(1f),
+                enabled = !saving,
             ) {
                 Text("重置")
             }
             ReaderButton(
                 {
-                    r.preferences { prefs ->
-                        val next =
-                            if (intro + outro == 0) prefs.skip - book.itemId
-                            else prefs.skip + (book.itemId to SkipSettings(intro, outro))
-                        prefs.copy(skip = next)
+                    val change = SkipChange(revision, intro, outro)
+                    saving = true
+                    r.vm.launch {
+                        try {
+                            val result = r.vm.skips.save(r.connection, book.itemId, change, r.online)
+                            if (result == SkipResult.PENDING) r.vm.sync.schedule(r.id)
+                            if (r.vm.accounts.current.value !== r.connection) return@launch
+                            val message = when (result) {
+                                SkipResult.SAVED -> "本专辑的跳过设置已同步"
+                                SkipResult.PENDING -> "已保存到本机，联网后同步"
+                                SkipResult.LOCAL -> "已保存到本机，本站暂不支持同步"
+                                SkipResult.CONFLICT -> "其他设备已修改设置，已读取最新值，请重新确认"
+                            }
+                            if (result == SkipResult.CONFLICT) {
+                                edited = false
+                                hint = message
+                            } else {
+                                if (r.sheet == "skip" && r.controls.state.value.itemId == book.itemId)
+                                    r.sheet = null
+                                r.notice(message)
+                            }
+                        } finally {
+                            saving = false
+                        }
                     }
-                    r.sheet = null
                 },
                 Modifier.weight(1f),
+                enabled = !saving,
             ) {
-                Text("保存")
+                Text(if (saving) "正在保存…" else "保存")
             }
         }
     }

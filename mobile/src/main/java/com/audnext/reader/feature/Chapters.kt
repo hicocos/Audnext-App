@@ -208,13 +208,14 @@ fun ChapterDirectory(
                                 onLongClick = { options = chapter },
                                 onClick = {
                                     if (inPlayer) {
-                                        r.controls.seek(chapter.startMs, true)
+                                        r.controls.open(book.itemId, chapter.startMs, version = layout.mediaVersionId, chapter = true)
                                         r.sheet = null
                                     } else
                                         r.play(
                                             book.itemId,
                                             chapter.startMs,
                                             version = layout.mediaVersionId,
+                                            chapter = true,
                                         )
                                 },
                             )

@@ -239,6 +239,16 @@ interface ReaderApi {
 
     @GET("items/{id}/progress") suspend fun progress(@Path("id") id: String): Progress
 
+    @GET("items/{id}/skip-settings")
+    suspend fun skipSettings(@Path("id") id: String): SkipRecord
+
+    @PUT("items/{id}/skip-settings")
+    suspend fun setSkipSettings(
+        @Path("id") id: String,
+        @Body body: SkipChange,
+        @Header("Idempotency-Key") key: String,
+    ): SkipRecord
+
     @GET("items/{id}/completion") suspend fun completion(@Path("id") id: String): Completion
 
     @PUT("items/{id}/completion")

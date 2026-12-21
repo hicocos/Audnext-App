@@ -31,7 +31,13 @@ internal fun readMaterial(value: String?): MaterialPreferences =
     value?.let { runCatching { json.decodeFromString<MaterialPreferences>(it) }.getOrNull() }
         ?: MaterialPreferences()
 
-@Serializable data class SkipSettings(val introSeconds: Int = 0, val outroSeconds: Int = 0)
+@Serializable
+data class SkipSettings(
+    val introSeconds: Int = 0,
+    val outroSeconds: Int = 0,
+    val revision: Long = 0,
+    val pendingKey: String? = null,
+)
 
 @Serializable data class CaptionPreference(val version: String, val separate: Boolean)
 
