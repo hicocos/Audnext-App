@@ -56,16 +56,9 @@ class ListeningService : MediaLibraryService() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         callback = Callback()
-        val markButton =
-            CommandButton.Builder(CommandButton.ICON_BOOKMARK_UNFILLED)
-                .setDisplayName("添加书签")
-                .setSessionCommand(bookmark)
-                .setSlots(CommandButton.SLOT_OVERFLOW)
-                .build()
         mediaSession =
             MediaLibrarySession.Builder(this, BookControls(engine), callback)
                 .setSessionActivity(launch)
-                .setMediaButtonPreferences(listOf(markButton))
                 .build()
     }
 
@@ -130,12 +123,20 @@ class ListeningService : MediaLibraryService() {
     }
 
     private inner class Callback : CarCatalog(accounts, dao, lists) {
-        private fun canBookmark(session: MediaSession, controller: MediaSession.ControllerInfo): Boolean =
-            controller.uid == Process.myUid() ||
+        private val markButton =
+            CommandButton.Builder(CommandButton.ICON_BOOKMARK_UNFILLED)
+                .setDisplayName("添加书签")
+                .setSessionCommand(bookmark)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build()
+
+        private fun canBookmark(session: MediaSession, controller: MediaSession.ControllerInfo): Boolean {
+            // Media3's notification controller shares our UID with the home-screen widget.
+            if (session.isMediaNotificationController(controller)) return false
+            return controller.uid == Process.myUid() ||
                 controller.isTrusted &&
-                    (session.isMediaNotificationController(controller) ||
-                        session.isAutoCompanionController(controller) ||
-                        session.isAutomotiveController(controller))
+                    (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller))
+        }
 
         override fun onConnect(
             session: MediaSession,
@@ -145,14 +146,19 @@ class ListeningService : MediaLibraryService() {
             if (!own && !controller.isTrusted) return MediaSession.ConnectionResult.reject()
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
             if (own) sessionCommands.add(SessionCommand(ACTION_COMMAND, Bundle.EMPTY))
-            if (canBookmark(session, controller)) sessionCommands.add(bookmark)
+            val allowBookmark = canBookmark(session, controller)
+            if (allowBookmark) sessionCommands.add(bookmark)
             val commands =
                 MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
                     .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
                     .remove(Player.COMMAND_SET_SHUFFLE_MODE)
                     .remove(Player.COMMAND_SET_REPEAT_MODE)
                     .build()
-            return MediaSession.ConnectionResult.accept(sessionCommands.build(), commands)
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(sessionCommands.build())
+                .setAvailablePlayerCommands(commands)
+                .setMediaButtonPreferences(if (allowBookmark) listOf(markButton) else emptyList())
+                .build()
         }
 
         override fun onCustomCommand(

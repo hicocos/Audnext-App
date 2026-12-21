@@ -313,6 +313,8 @@ fun PlayerScreen() {
                                     else spring(.85f, 330f),
                                 label = "封面尺寸",
                             )
+                        // Share spare height above and below the cover. The tools keep the
+                        // same bottom margin even when the system navigation bar is hidden.
                         Column(
                             Modifier.align(Alignment.TopCenter)
                                 .widthIn(max = 520.dp)
@@ -320,20 +322,19 @@ fun PlayerScreen() {
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
+                            verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Spacer(Modifier.height(16.dp))
                             PlayerCover(book, coverSize)
-                            Spacer(Modifier.height(gap))
                             Column(
                                 Modifier.fillMaxWidth()
+                                    .padding(top = gap, bottom = 14.dp)
                                     .onSizeChanged { controlsHeight = it.height }
                                     .playerReveal(.64f, 50.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 PlayerControls(state, book, layout, compact, inset = 16.dp)
                             }
-                            Spacer(Modifier.height(14.dp))
                         }
                     }
                 }
