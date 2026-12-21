@@ -34,7 +34,7 @@ constructor(
     val downloads: Downloads,
     val controls: Controls,
 ) : ViewModel() {
-    val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    internal val messages = MutableSharedFlow<ReaderNotice>(extraBufferCapacity = 8)
     // Hold public onboarding information across rotation. Passwords and codes remain in the form.
     internal var noteDraft by mutableStateOf<NoteDraft?>(null)
     var loginCertificate by mutableStateOf<String?>(null)
@@ -56,7 +56,7 @@ constructor(
     }
 
     init {
-        viewModelScope.launch { controls.hub.messages.collect { messages.emit(it) } }
+        viewModelScope.launch { controls.hub.messages.collect { messages.emit(ReaderNotice(it)) } }
         viewModelScope.launch {
             accounts.current.collect {
                 if (noteDraft?.owner != it?.id) noteDraft = null
@@ -95,14 +95,18 @@ constructor(
     }
 
     fun notice(text: String) {
-        messages.tryEmit(text)
+        messages.tryEmit(ReaderNotice(text))
+    }
+
+    internal fun done(text: String) {
+        messages.tryEmit(ReaderNotice(text, NoticeKind.DONE))
     }
 
     fun launch(success: String? = null, block: suspend () -> Unit) {
         viewModelScope.launch {
             attempt { block() }
-                .onFailure { notice(it.explain()) }
-                .onSuccess { if (success != null) notice(success) }
+                .onFailure { messages.tryEmit(ReaderNotice(it.explain(), NoticeKind.ERROR)) }
+                .onSuccess { if (success != null) done(success) }
         }
     }
 
@@ -315,6 +319,8 @@ class Reader(
         vm.launch {
             changes.toggle(book) { to ->
                 if (to) api.favorite(book.itemId) else api.unfavorite(book.itemId)
+                if (vm.accounts.current.value === connection)
+                    vm.done(if (to) "已收藏专辑" else "已取消专辑收藏")
             }
         }
     }
@@ -323,10 +329,9 @@ class Reader(
         if (vm.accounts.current.value !== connection || !site.trackFavorites) return
         vm.launch {
             changes.tracks.toggle(trackId, saved) { to ->
-                if (to) api.favoriteTrack(itemId, trackId)
-                else api.unfavoriteTrack(itemId, trackId)
+                if (to) api.favoriteTrack(itemId, trackId) else api.unfavoriteTrack(itemId, trackId)
                 if (vm.accounts.current.value === connection)
-                    notice(if (to) "已收藏音频" else "已取消音频收藏")
+                    vm.done(if (to) "已收藏音频" else "已取消音频收藏")
             }
         }
     }

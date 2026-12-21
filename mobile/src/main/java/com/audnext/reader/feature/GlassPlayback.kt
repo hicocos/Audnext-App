@@ -93,7 +93,7 @@ internal fun TransportButton(
 
 /** Parent row is the single switch target for both touch and accessibility. */
 @Composable
-internal fun LiquidSwitch(checked: Boolean) {
+internal fun LiquidSwitch(checked: Boolean, pressed: Boolean) {
     val motion = glass.motion
     val tint = colors.primary
     val inactive = if (glass.dark) Color(0xFF4C5B62) else Color(0xFFC0CDCF)
@@ -103,8 +103,15 @@ internal fun LiquidSwitch(checked: Boolean) {
             if (motion) spring(.72f, 470f) else snap(),
             label = "switch",
         )
+    val contact by
+        animateFloatAsState(
+            if (pressed && motion) 1f else 0f,
+            if (motion) spring(.76f, 520f) else snap(),
+            label = "按住开关",
+        )
     val track = rememberGlassSource()
     val pos = time.value
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val phase = (1 - abs(pos * 2 - 1)).coerceIn(0f, 1f)
     Box(Modifier.size(51.dp, 31.dp), contentAlignment = Alignment.CenterStart) {
         Box(
@@ -116,8 +123,12 @@ internal fun LiquidSwitch(checked: Boolean) {
             Modifier.offset { IntOffset((3.dp.toPx() + 20.dp.toPx() * pos).roundToInt(), 0) }
                 .size(25.dp)
                 .graphicsLayer {
-                    scaleX = 1f + .38f * phase
-                    scaleY = 1f + .13f * phase
+                    // Press toward the centre while the outside edge stays anchored.
+                    val inward = (1f - 2f * pos) * if (rtl) -1f else 1f
+                    val stretch = .19f * contact * (1f - phase)
+                    translationX = size.width * stretch * .5f * inward
+                    scaleX = 1f + stretch + .28f * phase
+                    scaleY = 1f - .06f * contact + .08f * phase
                 }
                 .liquid(GlassKind.Knob, tint = Color.White, source = track)
                 .clip(CircleShape)

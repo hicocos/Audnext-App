@@ -39,7 +39,7 @@ private val nightInk = Color(0xff17161f)
 
 // Sample the decoded thumbnail once. Ignore extreme highlights and leave a dark
 // enough floor for the white title, even for a completely white or yellow cover.
-private fun coverInk(bitmap: Bitmap): Color {
+internal fun coverInk(bitmap: Bitmap): Color {
     if (bitmap.isRecycled || bitmap.config == Bitmap.Config.HARDWARE) return nightInk
     var red = 0f
     var green = 0f

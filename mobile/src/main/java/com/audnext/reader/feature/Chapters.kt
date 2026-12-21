@@ -112,6 +112,7 @@ fun ChapterDirectory(
         Column(
             Modifier.fillMaxWidth()
                 .onSizeChanged { toolbarHeight = it.height }
+                .panelHeight()
                 .then(material)
                 .padding(horizontal = 7.dp, vertical = 2.dp)
         ) {
@@ -183,7 +184,7 @@ fun ChapterDirectory(
         if (inPlayer) toolbar()
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().readingEdges(list, pinned = !inPlayer),
             contentPadding =
                 if (inPlayer) PaddingValues(bottom = 18.dp)
                 else PaddingValues(start = indent, end = indent, bottom = 28.dp),
@@ -404,7 +405,7 @@ fun Marks(
     Column {
         if (inPlayer) tools()
         LazyColumn(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().readingEdges(list),
             state = list,
             contentPadding =
                 if (inPlayer) PaddingValues(bottom = 16.dp)

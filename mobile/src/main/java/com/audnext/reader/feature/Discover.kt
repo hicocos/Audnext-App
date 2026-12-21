@@ -3,10 +3,15 @@
 package com.audnext.reader.feature
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -16,12 +21,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -29,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.domain.*
 import java.time.LocalDate
+import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -194,17 +203,42 @@ fun DiscoverScreen() {
                     }
                 if (featured != null)
                     item(key = "pick") {
-                        HorizontalPager(
-                            carousel,
-                            pageSpacing = 12.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { page ->
-                            Spotlight(candidates[page], candidates.size > 1, offline) {
-                                scope.launch {
-                                    if (page >= carousel.pageCount - 1) carousel.scrollToPage(0)
-                                    else carousel.animateScrollToPage(page + 1)
+                        val motion = glass.animate
+                        val multiple = candidates.size > 1
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            HorizontalPager(
+                                carousel,
+                                pageSpacing = 8.dp,
+                                key = { candidates[it].itemId },
+                                modifier = Modifier.fillMaxWidth().panelHeight(),
+                            ) { page ->
+                                val card =
+                                    if (motion && multiple)
+                                        Modifier.graphicsLayer {
+                                            val proximity =
+                                                abs(carousel.getOffsetDistanceInPages(page))
+                                                    .coerceAtMost(1f)
+                                            scaleX = 1f - .075f * proximity
+                                            scaleY = scaleX
+                                            alpha = 1f - .24f * proximity
+                                        }
+                                    else Modifier
+                                Spotlight(candidates[page], multiple, offline, card) {
+                                    scope.launch {
+                                        val count = carousel.pageCount
+                                        if (count <= 1) return@launch
+                                        val target = (page + 1) % count
+                                        if (!motion || (target == 0 && count > 4))
+                                            carousel.scrollToPage(target)
+                                        else
+                                            carousel.animateScrollToPage(
+                                                target,
+                                                animationSpec = spring(.94f, 328f),
+                                            )
+                                    }
                                 }
                             }
+                            if (multiple) CarouselDots(carousel)
                         }
                     }
                 else if (source.busy)
@@ -323,20 +357,72 @@ private fun RowScope.BrowseButton(kind: String, @DrawableRes icon: Int, tint: Co
 }
 
 @Composable
-internal fun Spotlight(book: Book, rotate: Boolean, offline: Boolean, next: () -> Unit) {
+private fun CarouselDots(pager: PagerState) {
+    val active = colors.primary
+    val rest = colors.onSurface.copy(alpha = .20f)
+    val motion = glass.animate
+    Canvas(Modifier.width(106.dp).height(19.dp)) {
+        val count = pager.pageCount
+        if (count <= 1) return@Canvas
+        val at = pager.currentPage + if (motion) pager.currentPageOffsetFraction else 0f
+        val step = 13.dp.toPx()
+        val middle = at.coerceIn(minOf(3f, (count - 1) / 2f), maxOf((count - 1) / 2f, count - 4f))
+        val sign = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+        val y = size.height * .65f
+        for (index in maxOf(0, middle.toInt() - 3)..minOf(count - 1, middle.toInt() + 4)) {
+            val proximity = (4f - abs(middle - index)).coerceIn(0f, 1f)
+            drawCircle(
+                rest,
+                2.5.dp.toPx() * proximity,
+                Offset(center.x + sign * (index - middle) * step, y),
+            )
+        }
+        val x = center.x + sign * (at - middle) * step
+        val half =
+            2.5.dp.toPx() + if (motion) abs(pager.currentPageOffsetFraction) * step * .5f else 0f
+        drawLine(
+            active,
+            Offset(x - half, y),
+            Offset(x + half, y),
+            5.dp.toPx(),
+            androidx.compose.ui.graphics.StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+internal fun Spotlight(
+    book: Book,
+    rotate: Boolean,
+    offline: Boolean,
+    modifier: Modifier = Modifier,
+    next: () -> Unit,
+) {
     val r = reader
     val white = Color(0xFFFAFFF8)
     val playing = r.playingId == book.itemId
+    val style = glass
+    val animated = style.animate && !style.options.reduceTransparency && !r.prefs.nightPlayer
+    var swatch by remember(r.id, book.itemId, book.cover) { mutableStateOf(Color(0xFF134843)) }
+    val background =
+        animateColorAsState(
+            swatch,
+            if (animated) tween(460) else snap(),
+            label = "封面配色",
+        )
     BoxWithConstraints(
-        Modifier.fillMaxWidth()
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(if (style.enabled) 26.dp else 24.dp))
+            .drawBehind {
+                val ink = background.value
+                val edge = lerp(ink, Color.Black, if (style.dark) .38f else .14f)
+                val glow = lerp(ink, Color.White, if (style.dark) .07f else .16f)
+                drawRect(Brush.linearGradient(listOf(edge, ink, glow)))
+            }
             .then(
-                if (glass.enabled)
-                    Modifier.liquid(GlassKind.Tinted, 26.dp, tint = Color(0xFF065957))
-                else
-                    Modifier.clip(RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.linearGradient(listOf(Color(0xFF123E37), Color(0xFF247861)))
-                        )
+                if (style.clear) Modifier.liquid(GlassKind.Panel, 26.dp, tint = Color.Transparent)
+                else Modifier
             )
             .combinedClickable(
                 onClick = { r.book(book.itemId) },
@@ -447,14 +533,19 @@ internal fun Spotlight(book: Book, rotate: Boolean, offline: Boolean, next: () -
                             Modifier.padding(start = 4.dp),
                             contentPadding = PaddingValues(horizontal = 4.dp),
                         ) {
-                            ReaderIcon(R.drawable.ic_shuffle, null, Modifier.size(16.dp), tint = white)
+                            ReaderIcon(
+                                R.drawable.ic_shuffle,
+                                null,
+                                Modifier.size(16.dp),
+                                tint = white,
+                            )
                             Spacer(Modifier.width(3.dp))
                             Text("换一本", fontSize = 13.sp, color = white, maxLines = 1)
                         }
                 }
             }
             Box(Modifier.size(size).rotate(6f).shadow(10.dp, RoundedCornerShape(13.dp))) {
-                BookArt(book, Modifier.fillMaxSize())
+                BookArt(book, Modifier.fillMaxSize(), onInk = { swatch = it })
             }
         }
     }

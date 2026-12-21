@@ -215,15 +215,7 @@ fun EmailScreen() {
                 if (data.pendingEmail != null) {
                     Section("待验证邮箱")
                     Text(data.pendingEmail)
-                    FormInput(
-                        code,
-                        "6 位邮箱验证码",
-                        kind = KeyboardType.NumberPassword,
-                        maxLength = 6,
-                        enabled = !busy,
-                    ) {
-                        code = it.filter(Char::isDigit)
-                    }
+                    EmailCode(code, !busy) { code = it }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         ReaderButton(
                             { update("邮箱验证成功") { r.api.verifyEmail(mapOf("code" to code)) } },

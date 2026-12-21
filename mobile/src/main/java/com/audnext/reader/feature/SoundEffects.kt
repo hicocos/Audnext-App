@@ -77,6 +77,7 @@ private fun SoundEffectOptions(
                     Text("恢复原声")
                 }
             }
+            val highlight = rememberHighlight()
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(264.dp),
                 modifier = Modifier.weight(1f, fill = false).selectableGroup(),
@@ -85,7 +86,7 @@ private fun SoundEffectOptions(
                 contentPadding = PaddingValues(vertical = 8.dp),
             ) {
                 items(SoundEffect.presets, key = { it.key }) { effect ->
-                    EffectRow(effect, current == effect) { select(effect) }
+                    EffectRow(effect, current == effect, highlight) { select(effect) }
                 }
                 if (short) item(key = "skip", span = { GridItemSpan(maxLineSpan) }) { quick() }
             }
@@ -98,9 +99,15 @@ private fun SoundEffectOptions(
 }
 
 @Composable
-private fun EffectRow(effect: SoundEffect, selected: Boolean, select: () -> Unit) {
+private fun EffectRow(
+    effect: SoundEffect,
+    selected: Boolean,
+    highlight: ChoiceHighlight,
+    select: () -> Unit,
+) {
     val ink = if (selected) colors.onPrimaryContainer else colors.onSurface
     Surface(
+        modifier = with(highlight) { Modifier.highlight(effect.key, selected, 16.dp) },
         shape = RoundedCornerShape(16.dp),
         color = if (selected) colors.primaryContainer else colors.surfaceContainer,
     ) {

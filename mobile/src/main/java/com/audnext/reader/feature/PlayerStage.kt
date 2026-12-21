@@ -2,7 +2,6 @@ package com.audnext.reader.feature
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -113,7 +112,7 @@ internal fun PlayerStage(motion: PlayerMotion?, snackbar: SnackbarHostState) {
                     ) {
                         PlayerScreen()
                         if (motion.animated) FlightTitle(motion)
-                        SnackbarHost(
+                        ReaderToastHost(
                             snackbar,
                             Modifier.align(Alignment.BottomCenter)
                                 .navigationBarsPadding()

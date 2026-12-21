@@ -208,11 +208,13 @@ fun DetailScreen(id: String, topInset: Dp) {
                     }
                 }
                 val pages: @Composable (@Composable () -> Unit) -> Unit = { header ->
-                    sections.SaveableStateProvider("$id/$tab") {
-                        when (tab) {
-                            0 -> ChapterDirectory(current, position, false, header, directory)
-                            1 -> Marks(current, position, false, header, bookmarks)
-                            else -> Related(current, header, related)
+                    TabBody(tab, 3, { tab = it }) {
+                        sections.SaveableStateProvider("$id/$tab") {
+                            when (tab) {
+                                0 -> ChapterDirectory(current, position, false, header, directory)
+                                1 -> Marks(current, position, false, header, bookmarks)
+                                else -> Related(current, header, related)
+                            }
                         }
                     }
                 }
@@ -334,7 +336,6 @@ private fun BookSummary(
         }
     }
     if (!summary.isNullOrEmpty()) {
-        val previewLines = 4
         var collapsible by remember(summary) { mutableStateOf(false) }
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp),
@@ -356,16 +357,11 @@ private fun BookSummary(
                     )
                 }
         }
-        Text(
+        SummaryParagraph(
             summary,
+            expanded,
             Modifier.fillMaxWidth().padding(bottom = 9.dp),
-            color = colors.onSurface.copy(alpha = .82f),
-            maxLines = if (expanded) Int.MAX_VALUE else previewLines,
-            overflow = TextOverflow.Ellipsis,
-            fontSize = 14.sp,
-            lineHeight = 24.sp,
-            onTextLayout = { collapsible = it.didOverflowHeight || it.lineCount > previewLines },
-        )
+        ) { collapsible = it }
     }
 }
 

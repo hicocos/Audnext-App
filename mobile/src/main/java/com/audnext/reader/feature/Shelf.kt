@@ -38,12 +38,14 @@ fun ShelfScreen() {
             Spacer(Modifier.height(10.dp))
         }
         val stateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-        stateHolder.SaveableStateProvider(page) {
-            when (page) {
-                0 -> InProgress()
-                1 -> Favorites()
-                2 -> Collections()
-                3 -> DownloadsScreen(header = false)
+        TabBody(page, labels.size, { r.shelfPage = it }) {
+            stateHolder.SaveableStateProvider(page) {
+                when (page) {
+                    0 -> InProgress()
+                    1 -> Favorites()
+                    2 -> Collections()
+                    3 -> DownloadsScreen(header = false)
+                }
             }
         }
     }
@@ -169,27 +171,30 @@ fun HistoryScreen() {
         Box(Modifier.padding(horizontal = indent, vertical = 6.dp)) {
             ChipLine(listOf("已听完", "在听", "本机记录"), selected) { selected = it }
         }
-        key(selected) {
-            if (selected == 2) {
-                LazyColumn(contentPadding = PaddingValues(horizontal = indent)) {
-                    if (r.recent.isEmpty()) item { StatusPanel("此设备没有收听记录") }
-                    items(r.recent) { entry ->
-                        val book = entry.book()
-                        val summary = "${day(entry.updatedAt)} · ${clock(entry.position().bookMs)}"
-                        BookRow(
-                            book,
-                            summary + if (entry.unconfirmed) " · 本机进度" else "",
-                            play = { r.play(book.itemId) },
-                        )
+        val stateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        TabBody(selected, 3, { selected = it }) {
+            stateHolder.SaveableStateProvider(selected) {
+                if (selected == 2) {
+                    LazyColumn(contentPadding = PaddingValues(horizontal = indent)) {
+                        if (r.recent.isEmpty()) item { StatusPanel("此设备没有收听记录") }
+                        items(r.recent) { entry ->
+                            val book = entry.book()
+                            val summary = "${day(entry.updatedAt)} · ${clock(entry.position().bookMs)}"
+                            BookRow(
+                                book,
+                                summary + if (entry.unconfirmed) " · 本机进度" else "",
+                                play = { r.play(book.itemId) },
+                            )
+                        }
                     }
+                } else {
+                    val state = if (selected == 0) "completed" else "in_progress"
+                    val data =
+                        pages("history", state, refresh = r.listeningSignal, identity = Book::itemId) {
+                            r.api.books(listening = state, cursor = it)
+                        }
+                    BookResults(data, empty = "暂无记录")
                 }
-            } else {
-                val state = if (selected == 0) "completed" else "in_progress"
-                val data =
-                    pages("history", state, refresh = r.listeningSignal, identity = Book::itemId) {
-                        r.api.books(listening = state, cursor = it)
-                    }
-                BookResults(data, empty = "暂无记录")
             }
         }
     }

@@ -226,169 +226,171 @@ fun PreferenceScreen(startSection: Int = 0) {
         Box(Modifier.fillMaxWidth().padding(horizontal = indent, vertical = 4.dp)) {
             ChipLine(listOf("外观", "播放", "工具", "网络"), section) { section = it }
         }
-        holder.SaveableStateProvider(section) {
-            Column(
-                Modifier.verticalScroll(rememberScrollState())
-                    .padding(horizontal = indent)
-                    .padding(bottom = 24.dp + LocalDockInset.current)
-            ) {
-                when (section) {
-                    0 -> {
-                        Section("外观")
-                        MaterialOptions(r.vm)
-                        ChipLine(listOf("跟随系统", "浅色", "深色"), theme.indexOf(look.theme)) { index ->
-                            r.preferences { it.copy(appearance = look.copy(theme = theme[index])) }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Paper {
-                            AppearanceOptions()
-                            HomeActionSetting()
-                            SwitchRow("大屏侧边播放器", pref.sidePlayer) { value ->
-                                r.preferences { it.copy(sidePlayer = value) }
+        TabBody(section, 4, { section = it }) {
+            holder.SaveableStateProvider(section) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState())
+                        .padding(horizontal = indent)
+                        .padding(bottom = 24.dp + LocalDockInset.current)
+                ) {
+                    when (section) {
+                        0 -> {
+                            Section("外观")
+                            MaterialOptions(r.vm)
+                            ChipLine(listOf("跟随系统", "浅色", "深色"), theme.indexOf(look.theme)) { index ->
+                                r.preferences { it.copy(appearance = look.copy(theme = theme[index])) }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("界面字号", Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                                Text(
-                                    "${sizePreview?.toInt() ?: look.fontSize}%",
+                            Spacer(Modifier.height(12.dp))
+                            Paper {
+                                AppearanceOptions()
+                                HomeActionSetting()
+                                SwitchRow("大屏侧边播放器", pref.sidePlayer) { value ->
+                                    r.preferences { it.copy(sidePlayer = value) }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("界面字号", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                    Text(
+                                        "${sizePreview?.toInt() ?: look.fontSize}%",
+                                        color = colors.primary,
+                                    )
+                                    TextButton({
+                                        r.preferences {
+                                            it.copy(appearance = look.copy(fontSize = 100))
+                                        }
+                                    }) {
+                                        Text("还原")
+                                    }
+                                }
+                                Slider(
+                                    sizePreview ?: look.fontSize.toFloat(),
+                                    { sizePreview = it },
+                                    valueRange = 80f..150f,
+                                    steps = 13,
+                                    onValueChangeFinished = {
+                                        val value = sizePreview?.let {
+                                            (it + .5f).toInt().coerceIn(80, 150)
+                                        }
+                                        if (value != null)
+                                            r.preferences {
+                                                it.copy(appearance = look.copy(fontSize = value))
+                                            }
+                                        sizePreview = null
+                                    },
+                                )
+                                RowItem(R.drawable.ic_cloud_sync, "与账号同步外观") {
+                                    syncLook = true
+                                }
+                            }
+                        }
+                        1 -> {
+                            Section("播放")
+                            Paper {
+                                RowItem(R.drawable.ic_speed, "默认播放倍速", value = speedText(pref.speed)) {
+                                    speed = true
+                                }
+                                SoundEffectSetting { r.sheet = "effects" }
+                                Hint("快进与后退", Modifier.padding(9.dp))
+                                ChipLine(jumps.map { "$it 秒" }, jumps.indexOf(pref.jumpSeconds)) { i ->
+                                    r.preferences { it.copy(jumpSeconds = jumps[i]) }
+                                }
+                                Spacer(Modifier.height(15.dp))
+                                Hint("恢复播放时回退", Modifier.padding(9.dp))
+                                ChipLine(
+                                    back.map { if (it == 0) "关闭" else "$it 秒" },
+                                    back.indexOf(pref.rewindSeconds),
+                                ) { i ->
+                                    r.preferences { it.copy(rewindSeconds = back[i]) }
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                SwitchRow("自动连播", pref.automaticNext) { value ->
+                                    r.preferences { it.copy(automaticNext = value) }
+                                }
+                                SwitchRow("被其他应用中断后继续播放", pref.continueDuringInterruptions) { value ->
+                                    if (value) confirmInterruptions = true
+                                    else r.preferences { it.copy(continueDuringInterruptions = false) }
+                                }
+                                SwitchRow("封面手势", pref.useCoverGestures) { value ->
+                                    r.preferences { it.copy(useCoverGestures = value) }
+                                }
+                                SwitchRow("跳过静音", pref.skipSilence) { value ->
+                                    r.preferences { it.copy(skipSilence = value) }
+                                }
+                                SwitchRow("显示剩余收听时间", pref.showTimeLeft) { value ->
+                                    r.preferences { it.copy(showTimeLeft = value) }
+                                }
+                                RowItem(
+                                    R.drawable.ic_graphic_eq,
+                                    "在线播放方式",
+                                    value = PlaybackMode.from(pref.playbackMode).label,
+                                ) {
+                                    chooseSource = true
+                                }
+                            }
+                        }
+                        2 -> {
+                            Section("睡眠定时")
+                            Paper {
+                                SleepFadeOptions()
+                                RememberBedtimeSwitch()
+                            }
+                            Section("字幕跟读")
+                            Paper {
+                                CaptionAwakeSwitch()
+                                SubtitleStorageRow()
+                            }
+                            Section("桌面组件")
+                            Paper {
+                                SwitchRow(
+                                    "隐藏桌面组件的书籍信息",
+                                    pref.privateWidget,
+                                ) { value ->
+                                    r.preferences { it.copy(privateWidget = value) }
+                                }
+                            }
+                            Section("收听记录")
+                            Paper {
+                                RowItem(R.drawable.ic_calendar_month, "收听日历") {
+                                    r.go("calendar/${java.time.LocalDate.now()}")
+                                }
+                                RowItem(R.drawable.ic_bookmarks, "书签汇总") {
+                                    r.go("marks")
+                                }
+                            }
+                        }
+                        3 -> {
+                            Section("网络与存储")
+                            Paper {
+                                val metered by r.vm.connectivity.metered.collectAsStateWithLifecycle()
+                                Hint(
+                                    if (r.online) networkStatus(metered) else "当前未联网",
+                                    Modifier.padding(9.dp),
                                     color = colors.primary,
                                 )
-                                TextButton({
-                                    r.preferences {
-                                        it.copy(appearance = look.copy(fontSize = 100))
+                                if (r.showDownloads)
+                                    SwitchRow("优先播放离线文件", pref.preferLocal) { value ->
+                                        r.preferences { it.copy(preferLocal = value) }
                                     }
-                                }) {
-                                    Text("还原")
-                                }
-                            }
-                            Slider(
-                                sizePreview ?: look.fontSize.toFloat(),
-                                { sizePreview = it },
-                                valueRange = 80f..150f,
-                                steps = 13,
-                                onValueChangeFinished = {
-                                    val value = sizePreview?.let {
-                                        (it + .5f).toInt().coerceIn(80, 150)
-                                    }
-                                    if (value != null)
-                                        r.preferences {
-                                            it.copy(appearance = look.copy(fontSize = value))
+                                if (r.mayDownload)
+                                    SwitchRow("仅在 Wi-Fi 下下载", pref.wifiOnly) { value ->
+                                        r.vm.launch {
+                                            r.vm.downloads.applyNetworkPreference(r.id, value)
                                         }
-                                    sizePreview = null
-                                },
-                            )
-                            RowItem(R.drawable.ic_cloud_sync, "与账号同步外观") {
-                                syncLook = true
-                            }
-                        }
-                    }
-                    1 -> {
-                        Section("播放")
-                        Paper {
-                            RowItem(R.drawable.ic_speed, "默认播放倍速", value = speedText(pref.speed)) {
-                                speed = true
-                            }
-                            SoundEffectSetting { r.sheet = "effects" }
-                            Hint("快进与后退", Modifier.padding(9.dp))
-                            ChipLine(jumps.map { "$it 秒" }, jumps.indexOf(pref.jumpSeconds)) { i ->
-                                r.preferences { it.copy(jumpSeconds = jumps[i]) }
-                            }
-                            Spacer(Modifier.height(15.dp))
-                            Hint("恢复播放时回退", Modifier.padding(9.dp))
-                            ChipLine(
-                                back.map { if (it == 0) "关闭" else "$it 秒" },
-                                back.indexOf(pref.rewindSeconds),
-                            ) { i ->
-                                r.preferences { it.copy(rewindSeconds = back[i]) }
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            SwitchRow("自动连播", pref.automaticNext) { value ->
-                                r.preferences { it.copy(automaticNext = value) }
-                            }
-                            SwitchRow("被其他应用中断后继续播放", pref.continueDuringInterruptions) { value ->
-                                if (value) confirmInterruptions = true
-                                else r.preferences { it.copy(continueDuringInterruptions = false) }
-                            }
-                            SwitchRow("封面手势", pref.useCoverGestures) { value ->
-                                r.preferences { it.copy(useCoverGestures = value) }
-                            }
-                            SwitchRow("跳过静音", pref.skipSilence) { value ->
-                                r.preferences { it.copy(skipSilence = value) }
-                            }
-                            SwitchRow("显示剩余收听时间", pref.showTimeLeft) { value ->
-                                r.preferences { it.copy(showTimeLeft = value) }
-                            }
-                            RowItem(
-                                R.drawable.ic_graphic_eq,
-                                "在线播放方式",
-                                value = PlaybackMode.from(pref.playbackMode).label,
-                            ) {
-                                chooseSource = true
-                            }
-                        }
-                    }
-                    2 -> {
-                        Section("睡眠定时")
-                        Paper {
-                            SleepFadeOptions()
-                            RememberBedtimeSwitch()
-                        }
-                        Section("字幕跟读")
-                        Paper {
-                            CaptionAwakeSwitch()
-                            SubtitleStorageRow()
-                        }
-                        Section("桌面组件")
-                        Paper {
-                            SwitchRow(
-                                "隐藏桌面组件的书籍信息",
-                                pref.privateWidget,
-                            ) { value ->
-                                r.preferences { it.copy(privateWidget = value) }
-                            }
-                        }
-                        Section("收听记录")
-                        Paper {
-                            RowItem(R.drawable.ic_calendar_month, "收听日历") {
-                                r.go("calendar/${java.time.LocalDate.now()}")
-                            }
-                            RowItem(R.drawable.ic_bookmarks, "书签汇总") {
-                                r.go("marks")
-                            }
-                        }
-                    }
-                    3 -> {
-                        Section("网络与存储")
-                        Paper {
-                            val metered by r.vm.connectivity.metered.collectAsStateWithLifecycle()
-                            Hint(
-                                if (r.online) networkStatus(metered) else "当前未联网",
-                                Modifier.padding(9.dp),
-                                color = colors.primary,
-                            )
-                            if (r.showDownloads)
-                                SwitchRow("优先播放离线文件", pref.preferLocal) { value ->
-                                    r.preferences { it.copy(preferLocal = value) }
-                                }
-                            if (r.mayDownload)
-                                SwitchRow("仅在 Wi-Fi 下下载", pref.wifiOnly) { value ->
-                                    r.vm.launch {
-                                        r.vm.downloads.applyNetworkPreference(r.id, value)
                                     }
-                                }
-                            if (r.showDownloads)
+                                if (r.showDownloads)
+                                    RowItem(
+                                        R.drawable.ic_storage,
+                                        if (r.mayDownload) "管理下载" else "管理本机副本",
+                                        value = sizeText(r.downloads.sumOf { it.bytes }),
+                                    ) {
+                                        r.go("downloads")
+                                    }
                                 RowItem(
-                                    R.drawable.ic_storage,
-                                    if (r.mayDownload) "管理下载" else "管理本机副本",
-                                    value = sizeText(r.downloads.sumOf { it.bytes }),
+                                    R.drawable.ic_cleaning_services,
+                                    "清理封面缓存",
+                                    value = sizeText(r.connection.images.diskCache?.size ?: 0),
                                 ) {
-                                    r.go("downloads")
+                                    clear = true
                                 }
-                            RowItem(
-                                R.drawable.ic_cleaning_services,
-                                "清理封面缓存",
-                                value = sizeText(r.connection.images.diskCache?.size ?: 0),
-                            ) {
-                                clear = true
                             }
                         }
                     }

@@ -73,6 +73,7 @@ fun Audnext(vm: ReaderModel) {
             )
         }
     val snackbar = remember(connection?.id) { SnackbarHostState() }
+    val windows = remember(snackbar) { NoticeWindows(snackbar) }
     val currentRoute by rememberUpdatedState(entry?.destination?.route)
     LaunchedEffect(snackbar) {
         vm.messages.collectLatest {
@@ -81,9 +82,12 @@ fun Audnext(vm: ReaderModel) {
             val state = vm.controls.state.value
             val overlayOpen =
                 nav.currentBackStackEntry?.savedStateHandle?.get<Boolean>(PLAYER_OPEN) == true
-            if ((overlayOpen || currentRoute in setOf("player", "captions")) && state.error == it)
+            if (
+                (overlayOpen || currentRoute in setOf("player", "captions")) &&
+                    state.error == it.message
+            )
                 return@collectLatest
-            snackbar.showSnackbar(it, duration = SnackbarDuration.Short)
+            snackbar.showSnackbar(it)
         }
     }
     LaunchedEffect(snackbar) {
@@ -97,7 +101,7 @@ fun Audnext(vm: ReaderModel) {
                 previous = issue
             }
     }
-    CompositionLocalProvider(LocalDensity provides scaled) {
+    CompositionLocalProvider(LocalDensity provides scaled, LocalNotices provides windows) {
         ReaderTheme(
             appearance.theme,
             preferences?.accent ?: "forest",
@@ -141,7 +145,7 @@ fun Audnext(vm: ReaderModel) {
                                     loginState.SaveableStateProvider("login") {
                                         LoginScreen(vm) { guestAbout = true }
                                     }
-                                SnackbarHost(
+                                ReaderToastHost(
                                     snackbar,
                                     Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                                 )
@@ -358,7 +362,7 @@ private fun Connected(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
                 snackbarHost = {
                     if (motion?.visible != true)
-                        SnackbarHost(
+                        ReaderToastHost(
                             snackbar,
                             if (showBar) Modifier
                             else Modifier.navigationBarsPadding().imePadding(),

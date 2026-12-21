@@ -479,7 +479,7 @@ private fun CaptionLines(
                         .padding(horizontal = indent, vertical = 6.dp),
                 )
             LazyColumn(
-                Modifier.widthIn(max = 740.dp).fillMaxSize(),
+                Modifier.widthIn(max = 740.dp).fillMaxSize().readingEdges(lines),
                 state = lines,
                 contentPadding = PaddingValues(horizontal = indent, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),

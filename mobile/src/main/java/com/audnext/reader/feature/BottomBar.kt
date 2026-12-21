@@ -81,14 +81,14 @@ internal fun ReaderBottomBar(route: String) {
     }
     val insets =
         WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+    val selectedSlot =
+        when (selected) {
+            "discover" -> 1
+            "shelf" -> 3
+            "me" -> 4
+            else -> 0
+        }
     if (glass.enabled) {
-        val selectedSlot =
-            when (selected) {
-                "discover" -> 1
-                "shelf" -> 3
-                "me" -> 4
-                else -> 0
-            }
         val fade = colors.surface
         val overlay = dockOverContent(route)
         Box(
@@ -138,13 +138,37 @@ internal fun ReaderBottomBar(route: String) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             HorizontalDivider(color = colors.outlineVariant, thickness = .6.dp)
+            val tab =
+                animateFloatAsState(
+                    selectedSlot.toFloat(),
+                    if (glass.animate && !fold.split) spring(.91f, 385f) else snap(),
+                    label = "底栏选中背景",
+                )
+            val tint = colors.primaryContainer.copy(alpha = .62f)
             Row(
                 Modifier.widthIn(
                         max = if (fold.split) androidx.compose.ui.unit.Dp.Infinity else 720.dp
                     )
                     .fillMaxWidth()
                     .heightIn(min = 68.dp)
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 4.dp)
+                    .drawBehind {
+                        val slot = size.width / 5
+                        val center =
+                            if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl)
+                                4f - tab.value
+                            else tab.value
+                        val visible = glide(0f, .92f, kotlin.math.abs(center - 2f))
+                        val width = (slot * .92f).coerceAtMost(100.dp.toPx()) * visible
+                        val height = size.height - 4.dp.toPx()
+                        drawRoundRect(
+                            tint,
+                            Offset((center + .5f) * slot - width / 2, 2.dp.toPx()),
+                            Size(width, height),
+                            androidx.compose.ui.geometry.CornerRadius(height / 2),
+                            alpha = visible,
+                        )
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 content = buttons,
             )
@@ -156,7 +180,9 @@ internal fun ReaderBottomBar(route: String) {
 internal fun dockOverContent(route: String?): Boolean =
     glass.enabled &&
         !LocalHinge.current.split &&
-        (route in mainSections || route == "preferences" || route?.startsWith("preferences/") == true) &&
+        (route in mainSections ||
+            route == "preferences" ||
+            route?.startsWith("preferences/") == true) &&
         androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width <
             with(androidx.compose.ui.platform.LocalDensity.current) { 830.dp.toPx() }
 
@@ -172,7 +198,7 @@ private fun RowScope.Destination(
     val lens = LocalDockLens.current
     val input = remember { MutableInteractionSource() }
     val pressed by input.collectIsPressedAsState()
-    val moving = glass.motion
+    val moving = glass.animate
     val down =
         animateFloatAsState(
             if (pressed && moving) 1f else 0f,
@@ -230,6 +256,13 @@ private fun RowScope.Destination(
         )
         Text(
             label,
+            Modifier.graphicsLayer {
+                val emphasis =
+                    if (moving) lens?.focus(index) ?: selected.value else if (active) 1f else 0f
+                scaleX = .96f + .04f * emphasis
+                scaleY = scaleX
+                translationY = (.8f * (1f - emphasis)).dp.toPx()
+            },
             color = ink,
             fontSize = if (glass.enabled) 12.sp else 13.sp,
             lineHeight = 18.sp,
@@ -300,7 +333,8 @@ private fun RowScope.PlaybackButton(fold: Hinge) {
                 onClick = {
                     when {
                         state != null -> {
-                            if (!playing && state.error == null) state.itemId?.let(r.controls::resume)
+                            if (!playing && state.error == null)
+                                state.itemId?.let(r.controls::resume)
                             r.go("player")
                         }
                         book != null -> r.play(book.itemId, expand = true)
@@ -355,7 +389,12 @@ private fun RowScope.PlaybackButton(fold: Hinge) {
                 if (book != null) TransitionArt(book, large = false)
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .32f)))
                 if (state?.error != null)
-                    ReaderIcon(R.drawable.ic_priority_high, null, Modifier.size(28.dp), tint = Color.White)
+                    ReaderIcon(
+                        R.drawable.ic_priority_high,
+                        null,
+                        Modifier.size(28.dp),
+                        tint = Color.White,
+                    )
                 else
                     TransportSymbol(
                         playing,

@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
@@ -91,7 +93,7 @@ private fun FavoriteQueue(order: FavoriteOrder, close: () -> Unit) {
     }
     val list = rememberLazyListState()
     LaunchedEffect(order.index) { list.scrollToItem((order.index - 1).coerceAtLeast(0)) }
-    LazyColumn(state = list, modifier = Modifier.fillMaxWidth()) {
+    LazyColumn(state = list, modifier = Modifier.fillMaxWidth().readingEdges(list)) {
         itemsIndexed(order.entries, key = { _, audio -> audio.track.trackId }) { index, audio ->
             RowItem(
                 if (order.index == index) R.drawable.ic_favorite_filled
@@ -165,6 +167,7 @@ fun SpeedOptions(value: Float, itemId: String? = null, select: (Float) -> Unit) 
             }
         }
         val speeds = listOf(.75f, 1f, 1.25f, 1.5f, 2f, 3f)
+        val highlight = rememberHighlight()
         speeds.chunked(3).forEach { row ->
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -173,10 +176,20 @@ fun SpeedOptions(value: Float, itemId: String? = null, select: (Float) -> Unit) 
                 row.forEach { speed ->
                     FilledTonalButton(
                         { select(speed) },
-                        Modifier.weight(1f),
+                        with(highlight) {
+                            Modifier.weight(1f)
+                                .semantics { selected = speed == current }
+                                .highlight(speed, speed == current, 28.dp)
+                        },
                         colors =
-                            if (speed == current) ButtonDefaults.buttonColors()
-                            else ButtonDefaults.filledTonalButtonColors(),
+                            ButtonDefaults.filledTonalButtonColors(
+                                containerColor =
+                                    if (speed == current) colors.primaryContainer
+                                    else colors.surfaceContainer,
+                                contentColor =
+                                    if (speed == current) colors.onPrimaryContainer
+                                    else colors.onSurface,
+                            ),
                     ) {
                         Text(speedText(speed))
                     }
@@ -199,7 +212,7 @@ private fun TimerOptions(state: PlayState) {
         r.preferences { it.copy(lastTimerMinutes = minutes) }
         scope.launch { scroll.scrollTo(0) }
     }
-    Column(Modifier.verticalScroll(scroll)) {
+    Column(Modifier.verticalScroll(scroll).panelHeight()) {
         state.sleepLabel?.let { sleepLabel ->
             Paper(color = colors.primaryContainer) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

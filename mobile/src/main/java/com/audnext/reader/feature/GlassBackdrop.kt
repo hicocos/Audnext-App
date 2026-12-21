@@ -33,11 +33,12 @@ internal data class GlassContext(
     val enabled
         get() = options.liquidGlass
 
+    // Interaction feedback is shared with the classic theme. Glass optics stay opt-in.
+    val animate
+        get() = !options.reduceMotion && android.animation.ValueAnimator.areAnimatorsEnabled()
+
     val motion
-        get() =
-            enabled &&
-                !options.reduceMotion &&
-                android.animation.ValueAnimator.areAnimatorsEnabled()
+        get() = enabled && animate
 
     val clear
         get() = enabled && !options.reduceTransparency

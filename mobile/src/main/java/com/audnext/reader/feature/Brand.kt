@@ -186,7 +186,12 @@ internal fun coverSource(book: Book, large: Boolean): Any? {
 }
 
 @Composable
-fun BookArt(book: Book, modifier: Modifier = Modifier, large: Boolean = false) {
+fun BookArt(
+    book: Book,
+    modifier: Modifier = Modifier,
+    large: Boolean = false,
+    onInk: ((Color) -> Unit)? = null,
+) {
     val r = reader
     val source = coverSource(book, large)
     BoxWithConstraints(
@@ -219,10 +224,30 @@ fun BookArt(book: Book, modifier: Modifier = Modifier, large: Boolean = false) {
             overflow = TextOverflow.Ellipsis,
         )
         if (source != null) {
+            // Only the two backgrounds that sample the thumbnail need CPU-readable pixels.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val request =
+                if (onInk == null) source
+                else
+                    remember(context, source) {
+                        coil.request.ImageRequest.Builder(context)
+                            .data(source)
+                            .allowHardware(false)
+                            .build()
+                    }
             AsyncImage(
-                source,
-                null,
+                model = request,
+                contentDescription = null,
                 imageLoader = r.connection.images,
+                onSuccess = { result ->
+                    if (onInk != null) {
+                        (result.result.drawable as? android.graphics.drawable.BitmapDrawable)
+                            ?.bitmap
+                            ?.let {
+                                onInk(coverInk(it))
+                            }
+                    }
+                },
                 modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,
             )

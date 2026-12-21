@@ -196,21 +196,8 @@ fun AccountForms(
                         if (email != it) emailCode = ""
                         email = it
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(Modifier.weight(1f)) {
-                            FormInput(
-                                emailCode,
-                                "验证码",
-                                kind = KeyboardType.NumberPassword,
-                                maxLength = 6,
-                                enabled = !saving,
-                            ) {
-                                emailCode = it.filter(Char::isDigit)
-                            }
-                        }
+                    EmailCode(emailCode, !saving) { emailCode = it }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(
                             { submit("registration_code") },
                             enabled = !saving && cooldown == 0 && email.isNotBlank(),

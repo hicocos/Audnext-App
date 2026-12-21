@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.toggleable
@@ -58,9 +60,17 @@ private fun AboutRow(
     dot: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val input = remember { MutableInteractionSource() }
     val actionable =
         if (checked == null) Modifier.clickable(onClick = onClick)
-        else Modifier.toggleable(checked, role = Role.Switch, onValueChange = { onClick() })
+        else
+            Modifier.toggleable(
+                checked,
+                input,
+                androidx.compose.foundation.LocalIndication.current,
+                role = Role.Switch,
+                onValueChange = { onClick() },
+            )
     Row(
         Modifier.fillMaxWidth()
             .then(actionable)
@@ -75,10 +85,11 @@ private fun AboutRow(
             if (secondary != null) Hint(secondary)
         }
         if (checked != null) {
-            if (glass.enabled) LiquidSwitch(checked)
+            if (glass.enabled) LiquidSwitch(checked, input.collectIsPressedAsState().value)
             else
                 Switch(
                     checked = checked,
+                    interactionSource = input,
                     onCheckedChange = null,
                     thumbContent =
                         if (checked) {
@@ -88,8 +99,7 @@ private fun AboutRow(
         } else {
             if (dot) Badge { Text("新版本") }
             ReaderIcon(
-                if (external) R.drawable.ic_open_in_new
-                else R.drawable.ic_chevron_right,
+                if (external) R.drawable.ic_open_in_new else R.drawable.ic_chevron_right,
                 null,
                 modifier = Modifier.size(20.dp),
                 tint = muted,
@@ -519,21 +529,17 @@ private fun HelpSheet(r: Reader?, close: () -> Unit) {
     val items = buildList {
         add("连接站点" to "输入 Audnext 站点地址或扫码，使用站点账号登录。")
         add("播放与跳转" to "轻点底栏封面展开播放器，播放中保持播放，暂停时继续收听。长按或上滑只展开。双击播放器封面左右侧可快退或快进。")
-        add(
-            "播放器底栏" to
-                "从左到右依次是目录、倍速、定时、音效、书签和更多。点「更多 → 本书收听明细」可查看记录或回听片段。"
-        )
+        add("播放器底栏" to "从左到右依次是目录、倍速、定时、音效、书签和更多。点「更多 → 本书收听明细」可查看记录或回听片段。")
         add(
             "音效" to
                 "点播放器底栏的三根竖条切换音效，点「恢复原声」关闭。快节奏与「跳过静音」共用一个开关。" +
                     "选择仅保存在本机当前账号下。支持单声道和双声道，其他声道布局保留原声。"
         )
-        add(
-            "和其他应用同时播放" to
-                "在「我的 → 应用设置 → 播放」中开启「被其他应用中断后继续播放」。需要暂停时可使用通知栏或播放器。耳机断开时仍会暂停。"
-        )
+        add("和其他应用同时播放" to "在「我的 → 应用设置 → 播放」中开启「被其他应用中断后继续播放」。需要暂停时可使用通知栏或播放器。耳机断开时仍会暂停。")
         add("播放通知" to "如果通知中心没有播放栏，请在「我的 → 通知设置」中允许 Audnext 发送通知。")
-        add("收藏与书单" to "专辑页的爱心收藏整张专辑，播放器的爱心收藏当前音频。在「书架 → 收藏 → 音频」点「全部播放」只连播收藏的音频。进入专辑后按集序播放该专辑的收藏，点单条可从这里开始。长按书封可加入书单或播放队列。")
+        add("收藏与书单" to "专辑页的爱心收藏整张专辑。长按书封可加入书单或播放队列。")
+        if (r?.site?.trackFavorites == true)
+            add("音频收藏" to "点播放器的爱心收藏当前音频。在「书架 → 收藏 → 音频」点「全部播放」连播收藏。进入专辑后按集序播放该专辑的收藏，点单条可从这里开始。")
         add("书签与字幕" to "长按封面添加书签，在「更多」选择本机字幕。")
         if (r?.showDownloads == true) add("离线收听" to "在已获授权的专辑页下载，在书架管理本机副本。")
         add(

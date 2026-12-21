@@ -115,13 +115,13 @@ internal fun GlassTrack(
         val center =
             animateFloatAsState(
                 steps,
-                if (moving && held == null) spring(.77f, 470f) else snap(),
+                if (moving && held == null) spring(.91f, 385f) else snap(),
                 label = "tab position",
             )
         val tail =
             animateFloatAsState(
                 steps,
-                if (moving) spring(.82f, 235f) else snap(),
+                if (moving) spring(.88f, 245f) else snap(),
                 label = "tab trailing edge",
             )
         val pressed = held != null
@@ -154,10 +154,10 @@ internal fun GlassTrack(
                             // Tuck the lens into the middle play control as it passes through.
                             val crossing = if (dock) lens.focus(2) else 0f
                             scaleX =
-                                (1f + .48f * stretch + .06f * pressure.value) *
+                                (1f + .34f * stretch + .06f * pressure.value) *
                                     (1f - .43f * crossing)
                             scaleY = 1f - .125f * stretch - .26f * crossing
-                            alpha = 1f - .88f * crossing
+                            alpha = 1f - .68f * crossing
                             translationY = -1.5.dp.toPx() * pressure.value
                         }
                         .liquid(GlassKind.Lens, tint = active, source = raised)

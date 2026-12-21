@@ -3,8 +3,11 @@
 package com.audnext.reader.feature
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.toggleable
@@ -18,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -45,7 +49,12 @@ fun Action(
 ) {
     val input = remember { MutableInteractionSource() }
     IconButton(onClick, enabled = enabled, interactionSource = input) {
-        ReaderIcon(icon, label, input = input, tint = if (enabled) tint else muted.copy(alpha = .45f))
+        ReaderIcon(
+            icon,
+            label,
+            input = input,
+            tint = if (enabled) tint else muted.copy(alpha = .45f),
+        )
     }
 }
 
@@ -236,10 +245,17 @@ fun RowItem(
 
 @Composable
 fun SwitchRow(label: String, value: Boolean, subtitle: String? = null, changed: (Boolean) -> Unit) {
+    val input = remember { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth()
             .clip(round)
-            .toggleable(value, role = Role.Switch, onValueChange = changed)
+            .toggleable(
+                value,
+                input,
+                LocalIndication.current,
+                role = Role.Switch,
+                onValueChange = changed,
+            )
             .heightIn(min = 58.dp)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -249,7 +265,8 @@ fun SwitchRow(label: String, value: Boolean, subtitle: String? = null, changed: 
             Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             if (subtitle != null) Hint(subtitle)
         }
-        if (glass.enabled) LiquidSwitch(value) else Switch(checked = value, onCheckedChange = null)
+        if (glass.enabled) LiquidSwitch(value, input.collectIsPressedAsState().value)
+        else Switch(checked = value, onCheckedChange = null, interactionSource = input)
     }
 }
 
@@ -333,8 +350,7 @@ fun ProgressLine(at: Long, total: Long?, modifier: Modifier = Modifier) {
 fun Book.subtitle(position: Long? = card?.progressMs): String {
     if (card?.completed == true) return "已听完"
     if (position != null && position > 0L) {
-        val pct =
-            durationMs?.let { "  ·  已听 ${listeningPercent(position, it)}" }.orEmpty()
+        val pct = durationMs?.let { "  ·  已听 ${listeningPercent(position, it)}" }.orEmpty()
         return "听至 ${clock(position)}$pct"
     }
     if (!canListen) return statusText
@@ -525,9 +541,17 @@ fun BookStrip(books: List<Book>) {
 
 @Composable
 fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val motion = glass.animate
+    val dismiss by rememberUpdatedState(close)
+    val lift = remember(motion) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(lift) {
+        if (motion) lift.animateTo(1f, spring(.78f, 435f))
+    }
     ModalBottomSheet(
         onDismissRequest = close,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = state,
         containerColor =
             colors.surfaceContainerLowest.copy(
                 alpha = if (glass.clear && android.os.Build.VERSION.SDK_INT >= 31) .94f else 1f
@@ -541,7 +565,13 @@ fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() 
                     topEnd = 32.dp,
                 )
             else BottomSheetDefaults.ExpandedShape,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                Modifier.graphicsLayer {
+                    scaleX = .58f + .42f * lift.value
+                }
+            )
+        },
     ) {
         BlurBehindSheet()
         // A dialog has its own window coordinates. A glass control here sits on
@@ -549,12 +579,38 @@ fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() 
         CompositionLocalProvider(
             LocalGlass provides glass.copy(wallpaper = null, page = null, softWallpaper = null)
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = indent).padding(bottom = 19.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Action(R.drawable.ic_close, "关闭", onClick = close)
+            Box(Modifier.fillMaxWidth()) {
+                // The native sheet owns swipes, nested scrolling and predictive back. The
+                // contents settle inside it without moving the drag target or changing focus.
+                Column(
+                    Modifier.fillMaxWidth()
+                        .graphicsLayer {
+                            val raised = lift.value
+                            translationY = (1f - raised) * 18.dp.toPx()
+                            alpha = .64f + .36f * raised.coerceIn(0f, 1f)
+                        }
+                        .padding(horizontal = indent)
+                        .padding(bottom = 19.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            title,
+                            Modifier.weight(1f),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Action(R.drawable.ic_close, "关闭") {
+                            if (!motion) dismiss()
+                            else
+                                scope.launch {
+                                    state.hide()
+                                    if (!state.isVisible) dismiss()
+                                }
+                        }
+                    }
+                    content()
                 }
-                content()
+                SheetNotice(Modifier.align(Alignment.BottomCenter))
             }
         }
     }

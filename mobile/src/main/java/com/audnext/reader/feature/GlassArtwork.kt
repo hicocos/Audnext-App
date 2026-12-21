@@ -1,6 +1,9 @@
 package com.audnext.reader.feature
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +34,10 @@ internal fun PlayerBackdrop(book: Book?, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         if (active && canvas != null) {
             val wash = if (ui.dark) .33f else .42f
+            var ink by remember(book.itemId, book.cover) { mutableStateOf(tint) }
+            val accent = animateColorAsState(
+                ink, if (ui.animate) tween(480) else snap(), label = "播放器封面渐变",
+            )
             BoxWithConstraints(
                 Modifier.matchParentSize()
                     .clearAndSetSemantics {}
@@ -40,9 +47,9 @@ internal fun PlayerBackdrop(book: Book?, content: @Composable () -> Unit) {
                         drawContent()
                         drawRect(
                             Brush.verticalGradient(
-                                0f to tint.copy(alpha = .04f),
+                                0f to accent.value.copy(alpha = if (ui.dark) .27f else .11f),
                                 .5f to tint.copy(alpha = .17f),
-                                .93f to tint.copy(alpha = .03f),
+                                .93f to tint.copy(alpha = .04f),
                             )
                         )
                     },
@@ -64,6 +71,7 @@ internal fun PlayerBackdrop(book: Book?, content: @Composable () -> Unit) {
                             colorFilter =
                                 ColorFilter.tint(tint.copy(alpha = wash), BlendMode.SrcAtop)
                         },
+                    onInk = { ink = it },
                 )
             }
         }
