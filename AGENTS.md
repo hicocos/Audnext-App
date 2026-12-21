@@ -46,6 +46,6 @@
 2. 发布脚本为 `scripts/package_release.sh`。沿用原有签名与轮换谱系，将本机私有文件与源码隔离。发布前检查 APK、签名和校验文件。
 3. 在本仓库创建同名 Git 标签与正式 Release。使用纯数字版本号，如 `0.0.1`，APK 使用 `Audnext-0.0.1.apk`，附上 SHA-256 文件和对应源码。
 4. 更新组件只接受本仓库公开正式版。启动时检查新版，六小时内可用 ETag 核对缓存，手动检查立即刷新。下载前显示版本和大小，安装前核对 SHA-256、包名、版本、构建号和签名，最后由系统确认。
-5. 当前版本为 `0.0.6`，构建号 16。沿用应用 ID，支持从首发版和早期预览版升级。
+5. 当前版本为 `0.0.7`，构建号 17。沿用应用 ID，支持从首发版和早期预览版升级。
 
 [OpenAPI](https://github.com/hicocos/Audnext/blob/main/api/openapi.json) · [播放与同步](https://github.com/hicocos/Audnext/blob/main/docs/develop/playback.md) · [站点会话](https://github.com/hicocos/Audnext/blob/main/docs/develop/api.md)

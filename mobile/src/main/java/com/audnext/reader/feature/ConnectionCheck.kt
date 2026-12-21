@@ -27,6 +27,8 @@ private enum class Readiness {
 
 private data class CheckLine(val status: Readiness, val detail: String? = null)
 
+internal fun networkStatus(metered: Boolean) = if (metered) "当前使用移动流量" else "当前使用 Wi-Fi"
+
 private suspend fun readStatus(block: suspend () -> CheckLine): CheckLine =
     withTimeoutOrNull(9500L) {
         attempt { block() }.getOrElse { CheckLine(Readiness.ISSUE, it.explain()) }
@@ -124,7 +126,7 @@ internal fun ConnectionCheck(bookId: String? = null) {
                     Hint(current.siteUrl, Modifier.padding(5.dp), color = colors.onPrimaryContainer)
                     Hint(
                         if (network == null) "未联网  ·  $offline 本可离线收听"
-                        else if (metered) "计费网络" else "非计费网络",
+                        else networkStatus(metered),
                         Modifier.padding(5.dp),
                         color = colors.onPrimaryContainer,
                     )

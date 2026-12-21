@@ -55,7 +55,6 @@ data class Preferences(
     val rewindSeconds: Int = 0,
     val playbackMode: String = "auto",
     val wifiOnly: Boolean = false,
-    val unmeteredStreams: Boolean = false,
     val preferLocal: Boolean = true,
     val libraryId: String? = null,
     val listView: Boolean = false,
@@ -74,6 +73,7 @@ data class Preferences(
     val useCoverGestures: Boolean = true,
     val skipSilence: Boolean = false,
     val soundEffectKey: String = SoundEffect.ORIGINAL.key,
+    val continueDuringInterruptions: Boolean = false,
 ) {
     val soundEffect: SoundEffect
         get() = SoundEffect.from(soundEffectKey)

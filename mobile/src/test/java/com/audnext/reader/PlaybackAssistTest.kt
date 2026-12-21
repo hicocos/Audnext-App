@@ -1,10 +1,36 @@
 package com.audnext.reader
 
+import com.audnext.reader.core.json
+import com.audnext.reader.data.Preferences
 import com.audnext.reader.domain.*
+import kotlinx.serialization.encodeToString
 import org.junit.Assert.*
 import org.junit.Test
 
 class PlaybackAssistTest {
+    @Test
+    fun upgradingDropsTheStreamingRestrictionAndPreservesDownloadAndPlaybackChoices() {
+        val previous =
+            json.decodeFromString<Preferences>(
+                """{"unmetered_streams":true,"wifi_only":true,"skip_silence":true,"speed":1.5}"""
+            )
+        assertFalse(Preferences().continueDuringInterruptions)
+        assertFalse(previous.continueDuringInterruptions)
+        assertTrue(previous.wifiOnly)
+        assertTrue(previous.skipSilence)
+        assertEquals(1.5f, previous.speed)
+        assertFalse(json.encodeToString(previous).contains("unmetered_streams"))
+    }
+
+    @Test
+    fun simultaneousPlaybackIsOptInAndCanBeTurnedOffAgain() {
+        val previous = Preferences(wifiOnly = true, skipSilence = true, speed = 1.5f)
+        val enabled = previous.copy(continueDuringInterruptions = true)
+        val restored = json.decodeFromString<Preferences>(json.encodeToString(enabled))
+        assertTrue(restored.continueDuringInterruptions)
+        assertEquals(previous, restored.copy(continueDuringInterruptions = false))
+    }
+
     @Test
     fun sleepFadeRespectsSpeedOnlyForMediaDeadlines() {
         assertEquals(.5f, sleepGain(30, 15000L, null, 2f), .0001f)

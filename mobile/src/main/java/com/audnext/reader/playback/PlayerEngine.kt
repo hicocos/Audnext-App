@@ -136,15 +136,11 @@ constructor(
                 if (connection != null) {
                     settings.forUser(connection.id).collect { prefs ->
                         if (prefs.skip != preferences.skip) active?.let(::cancelNext)
-                        val changedNetworkRule =
-                            prefs.unmeteredStreams != preferences.unmeteredStreams
                         if (prefs.finishTimerChapter != preferences.finishTimerChapter) {
                             output.update { it.copy(finishTimerChapter = prefs.finishTimerChapter) }
                             active?.let { updateSleepGain(it.now(player)) }
                         }
-                        preferences = prefs
-                        if (changedNetworkRule) respectNetworkPreference()
-                        applyAudioPreferences()
+                        applyPreferences(prefs)
                         active?.let {
                             val target = prefs.speedFor(it.book.itemId)
                             if (player.playbackParameters.speed != target) applySpeed(target)
@@ -153,7 +149,6 @@ constructor(
                 }
             }
         }
-        scope.launch { connectivity.metered.collect { if (it) respectNetworkPreference() } }
         scope.launch {
             connectivity.network.drop(1).collectLatest { network ->
                 if (network == null) return@collectLatest
@@ -178,47 +173,15 @@ constructor(
         }
     }
 
-    private val meteredBlocked: Boolean
-        get() = preferences.unmeteredStreams && connectivity.metered.value
-
-    private fun applyAudioPreferences() {
-        renderers.effect = preferences.soundEffect
-        if (player.skipSilenceEnabled != preferences.skipSilence)
-            player.skipSilenceEnabled = preferences.skipSilence
-    }
-
-    /**
-     * Applies equally to the UI, a queue, a headset, Android Auto and widget playback. A cost
-     * change stops the streaming source immediately. Do not restart a paused player.
-     */
-    private fun respectNetworkPreference() {
-        if (!meteredBlocked) return
-        val current = active ?: return
-        val request = lastOpen ?: return
-        if (
-            current.local != null ||
-                current.connection !== accounts.current.value ||
-                output.value.error != null ||
-                current.book.itemId != request.item ||
-                current.session == null
-        )
-            return
-        val at = current.now(player)
-        freeze(current, at)
-        output.update { it.copy(positionMs = at, playing = false, preparing = "正在检查离线副本") }
-        transition {
-            val row = dao.download(current.connection.id, current.book.itemId)
-            if (active !== current || current.connection !== accounts.current.value)
-                return@transition
-            if (row?.canSubstitute(current.layout.mediaVersionId) == true) {
-                hub.messages.tryEmit("网络计费方式已变化，改用已下载音频")
-                open(
-                    request.copy(at = at, source = "local", version = row.version),
-                    keepClock = true,
-                    playOnOpen = wants,
-                )
-            } else fail(METERED_STREAM_NOTICE)
+    private fun applyPreferences(prefs: Preferences) {
+        if (prefs.continueDuringInterruptions != preferences.continueDuringInterruptions) {
+            // Let other apps hold audio focus without overriding a pause or a headset disconnect.
+            player.setAudioAttributes(player.audioAttributes, !prefs.continueDuringInterruptions)
         }
+        preferences = prefs
+        renderers.effect = prefs.soundEffect
+        if (player.skipSilenceEnabled != prefs.skipSilence)
+            player.skipSilenceEnabled = prefs.skipSilence
     }
 
     fun playById(owner: String, id: String, at: Long? = null, collection: String? = null) {
@@ -364,11 +327,7 @@ constructor(
                 .also { it.start() }
     }
 
-    private fun open(
-        request: OpenRequest,
-        keepClock: Boolean = false,
-        playOnOpen: Boolean? = null,
-    ) {
+    private fun open(request: OpenRequest, keepClock: Boolean = false) {
         val connection = accounts.current.value ?: return
         val savedTimer =
             output.value.takeIf {
@@ -377,12 +336,7 @@ constructor(
             }
         val sameTitle = keepClock && savedTimer?.itemId == request.item
         lastOpen = request
-        val resume =
-            playOnOpen
-                ?: (!sameTitle ||
-                    savedTimer?.error != null ||
-                    wants ||
-                    savedTimer?.finished == true)
+        val resume = !sameTitle || savedTimer?.error != null || wants || savedTimer?.finished == true
         wants = resume
         rewindOnResume = false
         pausedSince = if (resume) 0 else SystemClock.elapsedRealtime()
@@ -407,8 +361,7 @@ constructor(
             if (previous != null) retire(previous, requireNotNull(stoppingAt))
             currentCoroutineContext().ensureActive()
             check(accounts.current.value === connection) { "账号已切换" }
-            preferences = settings.forUser(connection.id).first()
-            applyAudioPreferences()
+            applyPreferences(settings.forUser(connection.id).first())
             player.volume = 1f
             val order = preferences.activeOrder?.takeIf { it.bookId == request.item }
             if (request.collection == null && order != null) {
@@ -420,9 +373,7 @@ constructor(
                 it.status == DownloadRow.READY &&
                     (request.source == "local" ||
                         (request.source == "auto" &&
-                            (preferences.preferLocal ||
-                                connectivity.network.value == null ||
-                                meteredBlocked) &&
+                            (preferences.preferLocal || connectivity.network.value == null) &&
                             it.valid() &&
                             (request.version == null || it.version == request.version)))
             }
@@ -510,7 +461,6 @@ constructor(
         request: OpenRequest,
         haveCopy: Boolean = false,
     ) {
-        check(!meteredBlocked) { METERED_STREAM_NOTICE }
         val endpoint = connection.media
         val item =
             if (haveCopy)
@@ -553,7 +503,6 @@ constructor(
                 capabilities = playbackMode.capabilities(),
                 preference = if (playbackMode == PlaybackMode.DIRECT) "direct_only" else "auto",
             )
-        check(!meteredBlocked) { METERED_STREAM_NOTICE }
         val receipt = sessions.create(connection, command)
         val session = receipt.session
         val book = item.copy(mediaVersionId = session.mediaVersionId, timeline = receipt.timeline)
@@ -696,7 +645,6 @@ constructor(
         force: Boolean = false,
         queued: Boolean = false,
     ): PlaybackWindow {
-        check(!meteredBlocked) { METERED_STREAM_NOTICE }
         val previous = requireNotNull(item.description)
         val session = requireNotNull(item.session)
         val point = item.layout.position(at)
@@ -788,7 +736,6 @@ constructor(
             media.setUri(Uri.fromFile(file)).setMimeType(local.entry(track.trackId).contentType)
             factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context))
         } else {
-            check(!meteredBlocked) { METERED_STREAM_NOTICE }
             val endpoint = item.connection.media
             val resource = requireNotNull(window.resource)
             val mime =
@@ -827,7 +774,6 @@ constructor(
         val source = mediaSource(item, window, at)
         currentCoroutineContext().ensureActive()
         if (item !== active || item.connection !== accounts.current.value) return
-        if (item.local == null) check(!meteredBlocked) { METERED_STREAM_NOTICE }
         acceptWindow(item, window)
         item.metadataIndex = item.layout.chapterIndex(at)
         item.lastSection = item.metadataIndex
@@ -855,8 +801,7 @@ constructor(
         if (item.limit >= item.layout.durationMs || !wants || !item.loaded) return false
         if (output.value.sleepAtMs?.let { it <= item.limit } == true) return false
         if (output.value.loop?.let { it.end <= item.limit } == true) return false
-        if (item.connection !== accounts.current.value || item.local == null && meteredBlocked)
-            return false
+        if (item.connection !== accounts.current.value) return false
         val skip = preferences.skip[item.book.itemId]
         if (
             skip != null &&

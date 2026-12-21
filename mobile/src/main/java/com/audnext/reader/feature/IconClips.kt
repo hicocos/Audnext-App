@@ -34,7 +34,6 @@ internal fun iconClip(icon: Int): IconClip? =
         R.drawable.ic_cloud_sync -> IconClip(R.drawable.motion_cloud_sync, 1050)
         R.drawable.ic_cloud_upload -> IconClip(R.drawable.motion_cloud_upload, 760)
         R.drawable.ic_code -> IconClip(R.drawable.motion_code, 660)
-        R.drawable.ic_data_saver_on -> IconClip(R.drawable.motion_gauge, 1060)
         R.drawable.ic_delete -> IconClip(R.drawable.motion_trash, 760)
         R.drawable.ic_description -> IconClip(R.drawable.motion_file_text, 720)
         R.drawable.ic_devices -> IconClip(R.drawable.motion_monitor_smartphone, 760)

@@ -217,6 +217,7 @@ fun PreferenceScreen(startSection: Int = 0) {
     val back = listOf(0, 3, 5, 10, 15, 30)
     var speed by remember { mutableStateOf(false) }
     var chooseSource by remember { mutableStateOf(false) }
+    var confirmInterruptions by rememberSaveable(r.id) { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     var section by rememberSaveable { mutableIntStateOf(startSection) }
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -303,6 +304,10 @@ fun PreferenceScreen(startSection: Int = 0) {
                             SwitchRow("自动连播", pref.automaticNext) { value ->
                                 r.preferences { it.copy(automaticNext = value) }
                             }
+                            SwitchRow("被其他应用中断后继续播放", pref.continueDuringInterruptions) { value ->
+                                if (value) confirmInterruptions = true
+                                else r.preferences { it.copy(continueDuringInterruptions = false) }
+                            }
                             SwitchRow("封面手势", pref.useCoverGestures) { value ->
                                 r.preferences { it.copy(useCoverGestures = value) }
                             }
@@ -356,26 +361,16 @@ fun PreferenceScreen(startSection: Int = 0) {
                         Paper {
                             val metered by r.vm.connectivity.metered.collectAsStateWithLifecycle()
                             Hint(
-                                when {
-                                    !r.online -> "当前未联网"
-                                    metered -> "当前使用计费网络"
-                                    else -> "当前使用非计费网络"
-                                },
+                                if (r.online) networkStatus(metered) else "当前未联网",
                                 Modifier.padding(9.dp),
                                 color = colors.primary,
                             )
-                            SwitchRow(
-                                "仅在非计费网络在线播放",
-                                pref.unmeteredStreams,
-                            ) { value ->
-                                r.preferences { it.copy(unmeteredStreams = value) }
-                            }
                             if (r.showDownloads)
                                 SwitchRow("优先播放离线文件", pref.preferLocal) { value ->
                                     r.preferences { it.copy(preferLocal = value) }
                                 }
                             if (r.mayDownload)
-                                SwitchRow("仅使用非计费网络下载", pref.wifiOnly) { value ->
+                                SwitchRow("仅在 Wi-Fi 下下载", pref.wifiOnly) { value ->
                                     r.vm.launch {
                                         r.vm.downloads.applyNetworkPreference(r.id, value)
                                     }
@@ -418,6 +413,15 @@ fun PreferenceScreen(startSection: Int = 0) {
                     r.vm.settings.set(r.id) { it.copy(appearance = saved) }
                 }
             }
+        }
+    if (confirmInterruptions)
+        Confirm(
+            "注意",
+            "开启后，其他应用播放音视频或通话时，Audnext 不会自动暂停。你可以在通知栏手动暂停。通话时系统仍可能静音。",
+            "确认开启",
+            { confirmInterruptions = false },
+        ) {
+            r.preferences { it.copy(continueDuringInterruptions = true) }
         }
     if (chooseSource)
         Sheet("在线播放方式", { chooseSource = false }) {

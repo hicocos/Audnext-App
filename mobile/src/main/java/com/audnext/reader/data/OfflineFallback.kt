@@ -17,7 +17,5 @@ internal fun Throwable.transportUnavailable(): Boolean {
     return causes.any { it is UnknownHostException || it is SocketException || it is InterruptedIOException }
 }
 
-internal const val METERED_STREAM_NOTICE = "计费网络下已暂停在线播放。请连接非计费网络或调整流量设置。"
-
 internal fun DownloadRow.canSubstitute(versionId: String?, now: Long = System.currentTimeMillis()) =
     valid(now) && version.isNotBlank() && (versionId == null || versionId == version)

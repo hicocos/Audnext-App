@@ -125,37 +125,21 @@ fun PlayerScreen() {
                 if (book == null || layout == null) {
                     val error = state.error
                     if (error != null) {
-                        StatusPanel(
-                            if (error == METERED_STREAM_NOTICE) "已开启流量保护" else "暂时无法播放",
-                            error,
-                            if (error == METERED_STREAM_NOTICE) R.drawable.ic_data_saver_on
-                            else R.drawable.ic_headset_off,
-                            "重试",
-                        ) {
+                        StatusPanel("暂时无法播放", error, R.drawable.ic_headset_off, "重试") {
                             r.controls.toggle()
                         }
-                        if (error == METERED_STREAM_NOTICE)
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                TextButton({ r.go("preferences/network") }) { Text("流量设置") }
-                                if (r.availableDownloads.isNotEmpty())
-                                    TextButton({ r.go("downloads") }) { Text("可离线收听") }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            TextButton({
+                                r.go(state.itemId?.let { "connection/$it" } ?: "connection")
+                            }) {
+                                Text("检查连接")
                             }
-                        else
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                TextButton({
-                                    r.go(state.itemId?.let { "connection/$it" } ?: "connection")
-                                }) {
-                                    Text("检查连接")
-                                }
-                                TextButton({ r.go("sync") }) { Text("进度同步") }
-                                TextButton({ r.controls.source("hls") }) { Text("改用转码") }
-                            }
+                            TextButton({ r.go("sync") }) { Text("进度同步") }
+                            TextButton({ r.controls.source("hls") }) { Text("改用转码") }
+                        }
                     } else if (state.itemId == null && state.preparing == null) {
                         var waiting by remember { mutableStateOf(true) }
                         LaunchedEffect(Unit) {
@@ -631,9 +615,7 @@ private fun PlaybackControls(
         Hint(it, color = colors.error)
         FlowRow(horizontalArrangement = Arrangement.Center) {
             if (r.local(book.itemId) != null) TextButton({ r.go("downloads") }) { Text("管理下载") }
-            if (it == METERED_STREAM_NOTICE)
-                TextButton({ r.go("preferences/network") }) { Text("流量设置") }
-            else TextButton({ r.sheet = "source" }) { Text("切换播放方式") }
+            TextButton({ r.sheet = "source" }) { Text("切换播放方式") }
             TextButton({ r.go("connection/${book.itemId}") }) { Text("检查连接") }
             TextButton({ r.go("report/player/${book.itemId}") }) { Text("反馈问题") }
         }

@@ -206,6 +206,9 @@ fun HistoryScreen() {
     }
 }
 
+private fun downloadNetworkLabel(wifiOnly: Boolean) =
+    if (wifiOnly) "仅在 Wi-Fi 下下载" else "允许使用移动流量下载"
+
 @Composable
 fun DownloadsScreen(header: Boolean = true) {
     val r = reader
@@ -260,7 +263,7 @@ fun DownloadsScreen(header: Boolean = true) {
     Column(Modifier.fillMaxSize()) {
         if (header)
             Header("离线下载") {
-                Action(R.drawable.ic_settings, "下载设置") { r.go("preferences") }
+                Action(R.drawable.ic_settings, "下载设置") { r.go("preferences/network") }
             }
         LazyColumn(
             state = sectionList("shelf"),
@@ -291,7 +294,7 @@ fun DownloadsScreen(header: Boolean = true) {
                     }
                     val available = remaining.value?.let { " · 可用 ${sizeText(it)}" }.orEmpty()
                     Hint(
-                        "${if (r.prefs.wifiOnly) "仅使用非计费网络" else "允许移动网络"}$available",
+                        "${downloadNetworkLabel(r.prefs.wifiOnly)}$available",
                         Modifier.padding(top = 8.dp),
                         color = colors.onSecondaryContainer,
                     )
@@ -361,7 +364,7 @@ fun DownloadsScreen(header: Boolean = true) {
                         DownloadRow.QUEUED ->
                             when {
                                 network == null -> "等待联网"
-                                r.prefs.wifiOnly -> "等待非计费网络或下载名额"
+                                r.prefs.wifiOnly -> "等待 Wi-Fi 或下载名额"
                                 else -> "等待下载"
                             }
                         DownloadRow.RUNNING -> "正在下载 · ${row.done}/${row.count} 轨"
@@ -532,9 +535,7 @@ internal fun DownloadSelection(list: BookList, close: () -> Unit) {
                     Text(if (all) "取消全选" else "全选")
                 }
             }
-            Hint(
-                if (r.prefs.wifiOnly) "仅使用非计费网络。下载前会逐本检查授权和可用空间。" else "当前允许移动网络下载。下载前会逐本检查授权和可用空间。"
-            )
+            Hint("${downloadNetworkLabel(r.prefs.wifiOnly)}。下载前会逐本检查授权和可用空间。")
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 items(possible, key = { it.itemId }) { entry ->
                     val book = remember(entry) { entry.book() }
