@@ -41,18 +41,7 @@ fun ShelfScreen() {
         stateHolder.SaveableStateProvider(page) {
             when (page) {
                 0 -> InProgress()
-                1 -> {
-                    val books =
-                        pages(
-                            "favorites",
-                            refresh = listOf(r.changes.favorites, r.foregroundGeneration),
-                            identity = Book::itemId,
-                        ) { cursor ->
-                            val result = r.api.favorites(cursor)
-                            Page(result.items.map { it.item }, result.nextCursor)
-                        }
-                    BookResults(books, empty = "还没有收藏，点书籍详情页的爱心即可添加")
-                }
+                1 -> Favorites()
                 2 -> Collections()
                 3 -> DownloadsScreen(header = false)
             }

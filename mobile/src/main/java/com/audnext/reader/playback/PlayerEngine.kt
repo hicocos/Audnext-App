@@ -43,6 +43,7 @@ private data class OpenRequest(
     val version: String? = null,
     val mode: PlaybackMode? = null,
     val chapter: Boolean = false,
+    val favorites: FavoriteOrder? = null,
 )
 
 private class ActiveBook(
@@ -53,6 +54,7 @@ private class ActiveBook(
     var session: Session?,
     var description: Playback?,
     var position: Long,
+    var favorite: FavoriteAudio? = null,
 ) {
 
     val layout = requireNotNull(book.timeline)
@@ -76,8 +78,10 @@ private class ActiveBook(
     var renewAt = 0L
     var renewing = false
 
-    fun now(player: Player) =
-        if (loaded) (origin + player.currentPosition).coerceIn(origin, limit) else position
+    fun now(player: Player): Long {
+        val at = if (loaded) (origin + player.currentPosition).coerceIn(origin, limit) else position
+        return favorite?.clamp(at) ?: at
+    }
 }
 
 /**
@@ -104,6 +108,7 @@ constructor(
     private val output = hub.mutable
     private var active: ActiveBook? = null
     private var lastOpen: OpenRequest? = null
+    private var pendingFavorites: Pair<String?, String?>? = null
     private var change: Job? = null
     private var wants = false
     private var preferences = Preferences()
@@ -190,7 +195,11 @@ constructor(
     fun playById(owner: String, id: String, at: Long? = null, collection: String? = null) {
         if (accounts.current.value?.id != owner) return
         val book = active
-        if (book?.book?.itemId == id && book.connection === accounts.current.value) {
+        if (
+            book?.book?.itemId == id &&
+                book.favorite == null &&
+                book.connection === accounts.current.value
+        ) {
             if (collection != null) {
                 lastOpen = lastOpen?.copy(collection = collection)
                 output.update { it.copy(collectionId = collection) }
@@ -217,6 +226,8 @@ constructor(
 
     fun command(args: Bundle) {
         when (args.getString("action")) {
+            "favorites" -> startFavorites(args.getString("album"), args.getString("track"))
+            "selectFavorite" -> selectFavorite(args.getInt("index", -1))
             "open" -> {
                 val item = args.getString("item") ?: return
                 val at = args.getLong("at", -1L).takeIf { it >= 0 }
@@ -232,6 +243,7 @@ constructor(
                 val current = active
                 if (
                     current?.book?.itemId == item &&
+                        current.favorite == null &&
                         request.source == "auto" &&
                         current.connection === accounts.current.value &&
                         output.value.error == null &&
@@ -241,23 +253,32 @@ constructor(
                     lastOpen = request.copy(collection = request.collection ?: lastOpen?.collection)
                     output.update { it.copy(collectionId = lastOpen?.collection) }
                     rememberOrder(current)
-                    if (at != null) seek(if (request.chapter) autoIntro(current, at) else at, true) else play()
+                    if (at != null) seek(if (request.chapter) autoIntro(current, at) else at, true)
+                    else play()
                 } else open(request)
             }
             "queue" -> {
-                if (active?.book?.itemId == args.getString("item") && active != null) {
+                if (
+                    active?.book?.itemId == args.getString("item") &&
+                        active != null &&
+                        active?.favorite == null
+                ) {
                     lastOpen = lastOpen?.copy(collection = PLAY_QUEUE)
                     output.update { it.copy(collectionId = PLAY_QUEUE) }
                     active?.let(::rememberOrder)
                 }
             }
             "refreshPaused" -> refreshPaused()
-            "resume" ->
-                if (!wants && output.value.itemId == args.getString("item")) play()
+            "resume" -> if (!wants && output.value.itemId == args.getString("item")) play()
             "toggle" -> if (wants) pause() else play()
             "jump" -> jump(args.getInt("seconds"))
             "chapter" -> chapter(args.getBoolean("next"))
-            "seek" -> seek(args.getLong("at"), args.getBoolean("play"))
+            "seek" -> {
+                val at = args.getLong("at")
+                if (output.value.favorites?.current?.contains(at) == false)
+                    hub.messages.tryEmit("收藏连播时只能跳转到当前音频内的位置")
+                else seek(at, args.getBoolean("play"))
+            }
             "loop" ->
                 if (output.value.itemId == args.getString("item")) {
                     repeatSegment(
@@ -307,8 +328,7 @@ constructor(
                     keepClock = true,
                 )
             }
-            "timer" ->
-                timer(args.getInt("minutes"), args.getInt("chapters"))
+            "timer" -> timer(args.getInt("minutes"), args.getInt("chapters"))
             "speed" -> setSpeed(args.getFloat("value"))
         }
     }
@@ -331,16 +351,166 @@ constructor(
                 .also { it.start() }
     }
 
+    private fun startFavorites(albumId: String?, trackId: String?) {
+        val connection = accounts.current.value ?: return
+        pendingFavorites = albumId to trackId
+        lastOpen = null
+        wants = true
+        transition {
+            val old = active
+            output.value =
+                PlayState(owner = connection.id, preparing = "正在读取收藏音频", playRequested = true)
+            if (old != null) retire(old, old.now(player))
+            currentCoroutineContext().ensureActive()
+            val order =
+                loadFavoriteOrder(albumId, trackId) { cursor ->
+                    connection.reader.trackFavorites(cursor, albumId, limit = 100)
+                }
+            switchFavorite(connection, order, 1, exact = trackId != null)
+        }
+    }
+
+    private fun selectFavorite(index: Int) {
+        val order = output.value.favorites ?: return
+        if (index !in order.entries.indices) {
+            hub.messages.tryEmit("已经是最后一条收藏音频")
+            return
+        }
+        val connection = accounts.current.value ?: return
+        if (connection.id != output.value.owner) return
+        wants = true
+        transition {
+            active?.let { freeze(it) }
+            switchFavorite(
+                connection,
+                order.copy(index = index),
+                if (index < order.index) -1 else 1,
+            )
+        }
+    }
+
+    // The list is a snapshot, but membership and media version are checked again
+    // before every selection. The currently playing file can finish after removal.
+    private suspend fun switchFavorite(
+        connection: Connection,
+        order: FavoriteOrder,
+        direction: Int,
+        exact: Boolean = false,
+    ) {
+        output.update { it.copy(preparing = "正在切换收藏音频", playing = false, playRequested = wants) }
+        val selected =
+            order.resolveFavorite(direction, exact) { itemId ->
+                if (connection !== accounts.current.value) throw CancellationException()
+                try {
+                    connection.reader.favoriteTracks(itemId)
+                } catch (failure: ApiFailure) {
+                    if (failure.status !in listOf(403, 404, 410)) throw failure
+                    null
+                }
+            }
+        if (connection !== accounts.current.value) return
+        if (selected == null) {
+            if (exact) error("这条音频已移除或暂不可播放")
+            if (output.value.favorites == null) error("没有可播放的收藏音频")
+            finishFavorites()
+            return
+        }
+        val index = selected.index
+        val audio = selected.current
+        val request =
+            OpenRequest(
+                audio.itemId,
+                audio.track.offsetMs,
+                version = audio.version,
+                chapter = true,
+                favorites = selected,
+            )
+        val item = active
+        val stop = output.value.favoriteSleepStop?.takeIf { index <= it }
+        if (
+            item != null &&
+                item.connection === connection &&
+                item.book.itemId == audio.itemId &&
+                audio.matches(item.layout) &&
+                (item.session != null || item.local != null)
+        ) {
+            // An in-album jump stays in the same progress branch.
+            lastOpen = request
+            item.favorite = audio
+            val destination = autoIntro(item, audio.track.offsetMs)
+            item.position = destination
+            item.journal.seek(destination)
+            output.update {
+                it.copy(
+                    favorites = selected,
+                    favoriteSleepStop = stop,
+                    sleepAtMs = audio.endMs.takeIf { stop == index },
+                    sleepChapterLabel = it.sleepChapterLabel.takeIf { stop != null },
+                    loop = null,
+                    positionMs = destination,
+                    finished = false,
+                )
+            }
+            load(item, destination)
+        } else open(request, keepClock = true)
+    }
+
+    private suspend fun finishFavorites() {
+        wants = false
+        active?.let { retire(it, it.now(player)) }
+        currentCoroutineContext().ensureActive()
+        output.update {
+            it.copy(
+                finished = true,
+                playing = false,
+                playRequested = false,
+                preparing = null,
+                sleepAtMs = null,
+                sleepUntil = null,
+                sleepChapterLabel = null,
+                sleepStart = null,
+                sleepRemaining = null,
+                favoriteSleepStop = null,
+                loop = null,
+            )
+        }
+    }
+
+    private fun endFavorite(item: ActiveBook, at: Long) {
+        val order = output.value.favorites ?: return
+        val audio = order.current
+        // Never synchronize an unstarred track's zero as the end of this one.
+        freeze(item, audio.clamp(at))
+        val last = audio.endMs - 1
+        if (item.position != last) item.journal.seek(last)
+        item.position = last
+        output.update { it.copy(positionMs = last, playing = false) }
+        if (timerReached(item, audio.endMs)) {
+            item.pausedAtBoundary = true
+            return
+        }
+        transition {
+            if (order.index == order.entries.lastIndex) finishFavorites()
+            else switchFavorite(item.connection, order.copy(index = order.index + 1), 1)
+        }
+    }
+
     private fun open(request: OpenRequest, keepClock: Boolean = false) {
         val connection = accounts.current.value ?: return
+        pendingFavorites = null
         val savedTimer =
             output.value.takeIf {
                 it.owner == connection.id &&
                     (keepClock || (it.sleepUntil ?: 0L) > SystemClock.elapsedRealtime())
             }
         val sameTitle = keepClock && savedTimer?.itemId == request.item
+        val favorites = request.favorites
+        val sleepStop =
+            savedTimer?.favoriteSleepStop?.takeIf { favorites != null && favorites.index <= it }
         lastOpen = request
-        val resume = !sameTitle || savedTimer?.error != null || wants || savedTimer?.finished == true
+        val resume =
+            if (favorites != null) wants
+            else !sameTitle || savedTimer?.error != null || wants || savedTimer?.finished == true
         wants = resume
         rewindOnResume = false
         pausedSince = if (resume) 0 else SystemClock.elapsedRealtime()
@@ -352,30 +522,45 @@ constructor(
                     owner = connection.id,
                     openingId = request.item,
                     collectionId = request.collection,
+                    favorites = favorites,
+                    favoriteSleepStop = sleepStop,
                     playRequested = wants,
                     preparing = "正在打开音频",
                     speed = preferences.speed,
                     sleepUntil = savedTimer?.sleepUntil,
-                    sleepChapterLabel = savedTimer?.sleepChapterLabel?.takeIf { sameTitle },
+                    sleepChapterLabel =
+                        savedTimer?.sleepChapterLabel?.takeIf {
+                            if (favorites == null) sameTitle else sleepStop != null
+                        },
                     finishTimerChapter = preferences.finishTimerChapter,
                     sleepStart = savedTimer?.sleepStart,
-                    sleepAtMs = savedTimer?.sleepAtMs?.takeIf { sameTitle },
+                    sleepAtMs =
+                        if (favorites == null) savedTimer?.sleepAtMs?.takeIf { sameTitle }
+                        else favorites.current.endMs.takeIf { sleepStop == favorites.index },
                     loop = savedTimer?.loop?.takeIf { sameTitle },
                 )
             // Read rules in parallel with releasing the prior session. A missing
             // endpoint or slow network must not prevent local playback.
             coroutineScope {
-                if (connectivity.network.value != null) launch {
-                    withTimeoutOrNull(1500L) { attempt { skips.refresh(connection, request.item) } }
-                }
-                if (previous != null) retire(previous, requireNotNull(stoppingAt))
+                if (connectivity.network.value != null)
+                    launch {
+                        withTimeoutOrNull(1500L) {
+                            attempt { skips.refresh(connection, request.item) }
+                        }
+                    }
+                if (previous != null)
+                    retire(
+                        previous,
+                        requireNotNull(stoppingAt),
+                        switchingFavorite = favorites != null && previous.favorite != null,
+                    )
             }
             currentCoroutineContext().ensureActive()
             check(accounts.current.value === connection) { "账号已切换" }
             applyPreferences(settings.forUser(connection.id).first())
             player.volume = 1f
             val order = preferences.activeOrder?.takeIf { it.bookId == request.item }
-            if (request.collection == null && order != null) {
+            if (request.collection == null && request.favorites == null && order != null) {
                 lastOpen = request.copy(collection = order.collectionId)
                 output.update { it.copy(collectionId = order.collectionId) }
             }
@@ -434,6 +619,7 @@ constructor(
             "离线副本与所选音频版本不同，请重新选择章节"
         }
         val layout = copy.manifest.timeline
+        check(request.favorites?.current?.matches(layout) != false) { "收藏的音频版本已变化" }
         val branch = copy.row.branch?.let { dao.branch(connection.id, it) }
         val syncBranch = branch?.takeIf { it.canContinue() }?.branch
         val last =
@@ -448,9 +634,20 @@ constructor(
         val proposed =
             request.at ?: (bookmark.bookMs - preferences.rewindSeconds * 1000L).coerceAtLeast(0)
         val recorder = ProgressRecorder(connection, copy.book, syncBranch, start, queue, sync, hub)
-        val book = ActiveBook(connection, copy.book, recorder, copy, null, null, proposed)
+        val book =
+            ActiveBook(
+                connection,
+                copy.book,
+                recorder,
+                copy,
+                null,
+                null,
+                proposed,
+                request.favorites?.current,
+            )
         active = book
-        val destination = if (request.at == null || request.chapter) autoIntro(book, proposed) else proposed
+        val destination =
+            if (request.at == null || request.chapter) autoIntro(book, proposed) else proposed
         val position = layout.position(destination)
         if (start != position) recorder.seek(position.bookMs)
         book.licenseObserver = scope.launch {
@@ -483,7 +680,8 @@ constructor(
             else item.statusText.ifBlank { "当前账号没有这本书的播放权限" }
         }
         val layout = item.timeline ?: error("此书没有可用音轨")
-        output.update { it.copy(book = item, preparing = "正在恢复进度") }
+        check(request.favorites?.current?.matches(layout) != false) { "收藏的音频版本已变化" }
+        output.update { it.copy(book = item, positionMs = request.at ?: 0L, preparing = "正在恢复进度") }
         if (
             request.version != null &&
                 request.version != layout.mediaVersionId &&
@@ -528,14 +726,24 @@ constructor(
                 hub,
             )
         val current =
-            ActiveBook(connection, book, journal, null, session, receipt, receipt.position.bookMs)
+            ActiveBook(
+                connection,
+                book,
+                journal,
+                null,
+                session,
+                receipt,
+                receipt.position.bookMs,
+                request.favorites?.current,
+            )
         active = current
         initialize(current, mode(receipt), true)
         val start =
             if (request.at == null)
                 (receipt.position.bookMs - preferences.rewindSeconds * 1000L).coerceAtLeast(0)
             else receipt.position.bookMs
-        val destination = if (request.at == null || request.chapter) autoIntro(current, start) else start
+        val destination =
+            if (request.at == null || request.chapter) autoIntro(current, start) else start
         if (destination != receipt.position.bookMs) journal.seek(destination)
         load(current, destination)
     }
@@ -548,6 +756,7 @@ constructor(
         }
 
     private fun rememberOrder(item: ActiveBook) {
+        if (item.favorite != null) return
         val order = lastOpen?.collection?.let { ActiveOrder(item.book.itemId, it) }
         if (preferences.activeOrder == order) return
         scope.launch {
@@ -624,13 +833,14 @@ constructor(
     private fun autoIntro(item: ActiveBook, position: Long): Long {
         if (output.value.loop?.covers(position) == true) return position
         val skip = preferences.skip[item.book.itemId] ?: return position
-        val chapter = item.layout.chapter(position)
+        val chapter = item.favorite?.chapter ?: item.layout.chapter(position)
         if (position != chapter.startMs) return position
         return introTarget(chapter, skip.introSeconds, skip.outroSeconds, position)
     }
 
     private fun metadata(item: ActiveBook, ms: Long): MediaMetadata {
-        val chapter = item.layout.chapter(ms).title.ifBlank { item.book.title }
+        val chapter =
+            item.favorite?.title ?: item.layout.chapter(ms).title.ifBlank { item.book.title }
         val credits =
             listOf(item.book.authorLine, item.book.narratorLine)
                 .filter { it.isNotBlank() }
@@ -771,6 +981,9 @@ constructor(
     }
 
     private suspend fun load(item: ActiveBook, at: Long, force: Boolean = false) {
+        check(item.favorite?.let { it.matches(item.layout) && it.contains(at) } != false) {
+            "收藏的音频已变化，请重新打开收藏列表"
+        }
         if (at == item.layout.durationMs) {
             finishBook(item, allowNext = false, markCompleted = false)
             return
@@ -810,6 +1023,8 @@ constructor(
 
     private fun canQueueNext(item: ActiveBook): Boolean {
         if (item.limit >= item.layout.durationMs || !wants || !item.loaded) return false
+        // A transcode may have several windows within the same favorite.
+        if (item.favorite?.canPrefetch(item.limit) == false) return false
         if (output.value.sleepAtMs?.let { it <= item.limit } == true) return false
         if (output.value.loop?.let { it.end <= item.limit } == true) return false
         if (item.connection !== accounts.current.value) return false
@@ -917,12 +1132,15 @@ constructor(
             item.journal.cut(at, "pause")
             item.loaded = false
         }
+        // Clearing the timeline also removes Media3's foreground notification.
+        // During a favorite switch, stop the decoder but keep the old item until
+        // setMediaSource replaces it. Android can block a background restart.
         player.pause()
         player.stop()
-        player.clearMediaItems()
+        if (item.favorite == null) player.clearMediaItems()
     }
 
-    private suspend fun retire(item: ActiveBook, ms: Long) =
+    private suspend fun retire(item: ActiveBook, ms: Long, switchingFavorite: Boolean = false) =
         withContext(NonCancellable) {
             active = null
             item.licenseObserver?.cancel()
@@ -931,16 +1149,29 @@ constructor(
             item.loaded = false
             player.pause()
             player.stop()
-            player.clearMediaItems()
+            if (!switchingFavorite) player.clearMediaItems()
             item.journal.close(ms)
             item.journal.drain()
             item.session?.let { sessions.close(item.connection, it) }
         }
 
     fun play() {
+        pendingFavorites?.let {
+            if (change?.isActive != true) startFavorites(it.first, it.second) else wants = true
+            return
+        }
         val item = active
+        val order = output.value.favorites
+        if (order != null && (output.value.finished || item?.pausedAtBoundary == true)) {
+            selectFavorite(
+                if (output.value.finished || order.index == order.entries.lastIndex) 0
+                else order.index + 1
+            )
+            return
+        }
         if (output.value.error != null || output.value.finished) {
             val request = lastOpen ?: return
+            wants = true
             val start = if (output.value.finished) 0L else item?.now(player) ?: request.at
             open(request.copy(at = start, chapter = output.value.finished))
             return
@@ -995,10 +1226,13 @@ constructor(
     }
 
     fun stop() {
+        pendingFavorites = null
         wants = false
         lastOpen = null
         transition {
             active?.let { retire(it, it.now(player)) }
+            // A cancelled switch can have retired its book before the next one opens.
+            if (player.mediaItemCount > 0) player.clearMediaItems()
             output.value = PlayState()
         }
     }
@@ -1025,11 +1259,15 @@ constructor(
 
     private fun repeatSegment(loop: ListeningLoop) {
         val item = active ?: return
+        if (item.favorite?.let { !it.contains(loop.start) || loop.end > it.endMs } == true) {
+            hub.messages.tryEmit("收藏连播时只能复读当前音频中的片段")
+            return
+        }
         if (!item.loaded || !loop.validFor(item.layout.durationMs)) {
             hub.messages.tryEmit("请选择至少两秒的有效片段")
             return
         }
-        if (output.value.sleepAtMs != null) timer(0, 0)
+        if (output.value.sleepAtMs != null || output.value.favoriteSleepStop != null) timer(0, 0)
         cancelNext(item)
         output.update { it.copy(loop = loop) }
         seek(loop.start, startPlaying = true)
@@ -1052,13 +1290,13 @@ constructor(
             val saved = output.value
             val layout = saved.timeline ?: return
             if (change?.isActive == true || saved.finished) return
-            val to = ms.coerceIn(0L, layout.durationMs)
+            val to = saved.favorites?.current?.clamp(ms) ?: ms.coerceIn(0L, layout.durationMs)
             val request = lastOpen?.copy(at = to, chapter = false) ?: return
             lastOpen = request
             if (startPlaying) open(request) else output.update { it.copy(positionMs = to) }
             return
         }
-        val to = ms.coerceIn(0, item.layout.durationMs)
+        val to = item.favorite?.clamp(ms) ?: ms.coerceIn(0, item.layout.durationMs)
         if (output.value.error != null || output.value.finished) {
             lastOpen?.let { open(it.copy(at = to, chapter = false)) }
             return
@@ -1095,6 +1333,10 @@ constructor(
     }
 
     fun chapter(next: Boolean) {
+        output.value.favorites?.let {
+            selectFavorite(if (next) it.index + 1 else (it.index - 1).coerceAtLeast(0))
+            return
+        }
         val item = active
         val layout = output.value.timeline ?: return
         val at = item?.now(player) ?: output.value.positionMs
@@ -1142,6 +1384,15 @@ constructor(
             val extended =
                 minOf(now + 360L * 60_000L, clockEnd + minutes.coerceAtMost(30) * 60_000L)
             output.update { it.copy(sleepUntil = extended, sleepRemaining = null) }
+        } else if (state.favorites != null && state.favoriteSleepStop != null) {
+            val next = (state.favoriteSleepStop + 1).coerceAtMost(state.favorites.entries.lastIndex)
+            output.update {
+                it.copy(
+                    favoriteSleepStop = next,
+                    sleepAtMs =
+                        state.favorites.current.endMs.takeIf { next == state.favorites.index },
+                )
+            }
         } else if (chapterEnd != null && chapterEnd < layout.durationMs) {
             val next =
                 layout.sections.firstOrNull { it.endMs > chapterEnd }?.endMs ?: layout.durationMs
@@ -1161,6 +1412,8 @@ constructor(
         val timeline = item?.layout ?: output.value.timeline ?: return
         val at = item?.now(player) ?: output.value.positionMs
         if (player.volume != 1f) player.volume = 1f
+        val order = output.value.favorites
+        val stop = order?.takeIf { chapters > 0 }?.stopAfter(chapters)
         if (chapters > 0 && item != null && timeline.endAfter(at, chapters) <= item.limit)
             cancelNext(item)
         val label =
@@ -1189,7 +1442,10 @@ constructor(
                             }
                     },
                 loop = state.loop.takeUnless { chapters > 0 },
-                sleepAtMs = chapters.takeIf { it > 0 }?.let { timeline.endAfter(at, it) },
+                favoriteSleepStop = stop,
+                sleepAtMs =
+                    if (order == null) chapters.takeIf { it > 0 }?.let { timeline.endAfter(at, it) }
+                    else order.current.endMs.takeIf { stop == order.index },
                 sleepRemaining = null,
                 sleepUntil =
                     minutes.takeIf { it > 0 }?.let { SystemClock.elapsedRealtime() + it * 60_000L },
@@ -1215,9 +1471,15 @@ constructor(
     private fun timerReached(item: ActiveBook, at: Long): Boolean {
         val snapshot = output.value
         val clockEnded = snapshot.sleepUntil?.let { SystemClock.elapsedRealtime() >= it } == true
-        val onBoundary = at > 0L && item.layout.chapter(at - 1L).endMs == at
+        val onBoundary =
+            item.favorite?.let { it.endMs == at }
+                ?: (at > 0L && item.layout.chapter(at - 1L).endMs == at)
         if (
-            clockEnded && wants && snapshot.finishTimerChapter && !onBoundary && at < item.layout.durationMs
+            clockEnded &&
+                wants &&
+                snapshot.finishTimerChapter &&
+                !onBoundary &&
+                at < item.layout.durationMs
         ) {
             timer(0, 1, preserveStart = true)
             return false
@@ -1227,8 +1489,7 @@ constructor(
             rememberBedtime(snapshot, limit ?: at)
             pause()
             timer(0, 0)
-            if (limit != null && at > limit && limit < item.layout.durationMs)
-                seek(limit)
+            if (limit != null && at > limit && limit < item.layout.durationMs) seek(limit)
             hub.messages.tryEmit("定时结束，已暂停")
             return true
         }
@@ -1337,7 +1598,8 @@ constructor(
                 currentCoroutineContext().ensureActive()
                 if (lastOpen !== request) return@transition
                 // No stale start override: read confirmed progress from other devices on resume.
-                val resume = request.copy(at = null)
+                val resume =
+                    request.copy(at = at.takeIf { request.favorites != null }, chapter = false)
                 lastOpen = resume
                 output.update { it.copy(preparing = null, positionMs = at) }
                 // A play tap can arrive while the old session is being closed.
@@ -1373,9 +1635,9 @@ constructor(
             if (repeatReached(at)) return
             if ((item.limit - at) <= (35_000L * output.value.speed).toLong()) prepareNext(item, at)
             val rule = preferences.skip[item.book.itemId]?.takeIf { output.value.loop == null }
-            if (rule != null && index >= 0 && item.limit > at) {
-                val chapter = item.layout.sections[index]
-                if (index != item.lastSection) {
+            if (rule != null && (item.favorite != null || index >= 0) && item.limit > at) {
+                val chapter = item.favorite?.chapter ?: item.layout.sections[index]
+                if (index != item.lastSection && item.favorite == null) {
                     item.lastSection = index
                     val to = introTarget(chapter, rule.introSeconds, rule.outroSeconds, at)
                     if (to > at) {
@@ -1390,6 +1652,10 @@ constructor(
                         previous < chapter.endMs - rule.outroSeconds * 1000L &&
                         chapter.endMs - at <= rule.outroSeconds * 1000L
                 ) {
+                    if (item.favorite != null) {
+                        endFavorite(item, at)
+                        return
+                    }
                     val timedOut = timerReached(item, chapter.endMs)
                     if (timedOut || chapter.endMs == item.layout.durationMs) {
                         // Close the actual listen interval before the skipped tail.
@@ -1488,6 +1754,10 @@ constructor(
     private fun ended(item: ActiveBook) {
         if (!item.loaded || !wants) return
         val at = item.limit
+        if (item.favorite?.let { at >= it.endMs } == true) {
+            if (!repeatReached(at)) endFavorite(item, at)
+            return
+        }
         cancelNext(item)
         item.journal.cut(at, "pause")
         item.position = at

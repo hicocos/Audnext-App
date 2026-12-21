@@ -23,6 +23,7 @@ data class Site(
     val registrationEmailRequired: Boolean = false,
     val telegramBot: String? = null,
     val geetest: CaptchaRules? = null,
+    val trackFavorites: Boolean = false,
 )
 
 @Serializable
@@ -196,6 +197,27 @@ data class Entry(
 }
 
 @Serializable data class ShelfEntry(val item: Book, val addedAt: String)
+
+@Serializable
+data class FavoriteTracks(val mediaVersionId: String? = null, val trackIds: Set<String>)
+
+@Serializable
+data class TrackFavoriteAlbum(val item: Book, val trackCount: Int, val lastAddedAt: String)
+
+@Serializable
+data class TrackFavorite(
+    val item: Book,
+    val track: Track,
+    val playable: Boolean,
+    val mediaVersionId: String,
+    val addedAt: String,
+) {
+    val title: String
+        get() = track.label?.takeIf { it.isNotBlank() } ?: "第 ${track.ordinal} 集"
+
+    val current: Boolean
+        get() = mediaVersionId == item.mediaVersionId
+}
 
 @Serializable
 data class BookList(

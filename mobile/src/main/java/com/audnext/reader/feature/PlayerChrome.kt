@@ -97,13 +97,6 @@ internal fun GlassPlayerHeader(state: PlayState) {
             }
         }
         if (book != null) {
-            val favorite = r.isFavorite(book)
-            val mark =
-                animateFloatAsState(
-                    if (favorite) 1f else 0f,
-                    if (motion) spring(.5f, 500f) else snap(),
-                    label = "favorite",
-                )
             Row(
                 Modifier.align(Alignment.CenterEnd).height(small).liquid(reactive = true),
                 verticalAlignment = Alignment.CenterVertically,
@@ -111,19 +104,83 @@ internal fun GlassPlayerHeader(state: PlayState) {
                 IconButton({ r.sheet = "queue" }, Modifier.size(if (tight) 38.dp else 44.dp)) {
                     ReaderIcon(R.drawable.ic_playlist_play, "播放队列")
                 }
-                IconButton({ r.favorite(book) }, Modifier.size(if (tight) 38.dp else 44.dp)) {
-                    ReaderIcon(
-                        if (favorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite,
-                        if (favorite) "取消收藏" else "收藏",
-                        Modifier.graphicsLayer {
-                            val pulse = 4f * mark.value * (1f - mark.value)
-                            scaleX = 1f + .23f * pulse
-                            scaleY = scaleX
-                        },
-                        tint = if (favorite) colors.primary else colors.onSurface,
-                    )
-                }
+                PlayerTrackHeart(state, Modifier.size(if (tight) 38.dp else 44.dp))
             }
+        }
+    }
+}
+
+@Composable
+internal fun PlayerTrackHeart(state: PlayState, modifier: Modifier) {
+    val r = reader
+    val book = state.book ?: return
+    val layout = state.timeline ?: return
+    if (!r.site.trackFavorites || state.itemId != book.itemId || layout.tracks.isEmpty()) return
+
+    val edits = r.changes.tracks
+    val favorites =
+        fetch(
+            r.connection,
+            book.itemId,
+            layout.mediaVersionId,
+            refresh = listOf(r.foregroundGeneration, r.online),
+        ) {
+            val before = edits.revision
+            r.api.favoriteTracks(book.itemId).also { edits.reconcile(layout, it, before) }
+        }
+    val snapshot = favorites.value
+    val track = layout.tracks[layout.trackIndex(state.positionMs)]
+    val current = snapshot?.mediaVersionId == layout.mediaVersionId
+    val liked = current && edits.value(track.trackId, track.trackId in snapshot.trackIds)
+    val motion = glass.motion
+    val label =
+        when {
+            favorites.busy && snapshot == null -> "正在读取音频收藏"
+            snapshot == null -> "重新读取音频收藏"
+            !current -> "音频版本已更新"
+            liked -> "取消收藏音频"
+            else -> "收藏音频"
+        }
+    IconButton(
+        onClick = {
+            when {
+                !r.online -> r.notice("联网后可以收藏音频")
+                snapshot == null -> {
+                    favorites.error?.let(r::notice)
+                    favorites.reload()
+                }
+                !current -> r.notice("音频版本已更新，请从专辑页重新播放")
+                else -> r.favoriteTrack(book.itemId, track.trackId, liked)
+            }
+        },
+        modifier = modifier,
+        enabled = !favorites.busy || snapshot != null,
+    ) {
+        key(track.trackId) {
+            val mark =
+                animateFloatAsState(
+                    if (liked) 1f else 0f,
+                    if (motion) spring(.5f, 500f) else snap(),
+                    label = "favorite",
+                )
+            ReaderIcon(
+                when {
+                    snapshot == null && !favorites.busy -> R.drawable.ic_refresh
+                    liked -> R.drawable.ic_favorite_filled
+                    else -> R.drawable.ic_favorite
+                },
+                label,
+                Modifier.graphicsLayer {
+                    val pulse = 4f * mark.value * (1f - mark.value)
+                    scaleX = 1f + .23f * pulse
+                    scaleY = scaleX
+                },
+                tint = when {
+                    !current -> muted
+                    liked -> colors.primary
+                    else -> colors.onSurface
+                },
+            )
         }
     }
 }

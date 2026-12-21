@@ -190,7 +190,7 @@ internal fun AlbumHeart(liked: Boolean, click: () -> Unit) {
     IconButton(click) {
         ReaderIcon(
             if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite,
-            if (liked) "取消收藏" else "加入收藏",
+            if (liked) "取消收藏专辑" else "收藏专辑",
             Modifier.graphicsLayer {
                 scaleX = pulse.value
                 scaleY = pulse.value

@@ -408,6 +408,9 @@ private fun Connected(
                             composable("browse/{kind}") { DiscoveryIndex(it.arg("kind")) }
                             composable("find") { FindScreen() }
                             composable("shelf") { ShelfScreen() }
+                            composable("favorite-tracks/{id}") {
+                                Column(Modifier.fillMaxSize()) { FavoriteTrackList(it.arg("id")) }
+                            }
                             composable("me") { ProfileScreen() }
                             composable("book/{id}") {
                                 DetailScreen(

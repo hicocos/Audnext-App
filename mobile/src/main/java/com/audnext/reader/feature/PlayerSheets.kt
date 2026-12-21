@@ -32,6 +32,11 @@ fun PlayerSheets() {
     val state by r.controls.state.collectAsStateWithLifecycle()
     if (state.owner != r.id) return
     val book = state.book ?: return
+    val favorites = state.favorites
+    if (favorites != null && (r.sheet == "queue" || r.sheet == "chapters")) {
+        Sheet("收藏连播", close) { FavoriteQueue(favorites, close) }
+        return
+    }
     when (r.sheet) {
         "more" -> MoreActions(state, book, close)
         "queue" -> QueueSheet(state, close)
@@ -68,6 +73,38 @@ fun PlayerSheets() {
                     }
                 }
             }
+    }
+}
+
+@Composable
+private fun FavoriteQueue(order: FavoriteOrder, close: () -> Unit) {
+    val r = reader
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Hint("第 ${order.index + 1} 条 · 共 ${order.entries.size} 条", Modifier.weight(1f))
+        TextButton({
+            close()
+            r.controls.stop()
+            if (!r.playerBeside) r.back()
+        }) {
+            Text("结束连播")
+        }
+    }
+    val list = rememberLazyListState()
+    LaunchedEffect(order.index) { list.scrollToItem((order.index - 1).coerceAtLeast(0)) }
+    LazyColumn(state = list, modifier = Modifier.fillMaxWidth()) {
+        itemsIndexed(order.entries, key = { _, audio -> audio.track.trackId }) { index, audio ->
+            RowItem(
+                if (order.index == index) R.drawable.ic_favorite_filled
+                else R.drawable.ic_play_arrow,
+                audio.title,
+                audio.album,
+                value = clock(audio.track.durationMs),
+                colored = order.index == index,
+            ) {
+                r.controls.selectFavorite(index)
+                close()
+            }
+        }
     }
 }
 
@@ -167,8 +204,7 @@ private fun TimerOptions(state: PlayState) {
             Paper(color = colors.primaryContainer) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        state.remainingSeconds?.let { "剩余 ${clock(it * 1000)}" }
-                            ?: sleepLabel,
+                        state.remainingSeconds?.let { "剩余 ${clock(it * 1000)}" } ?: sleepLabel,
                         Modifier.weight(1f),
                         fontWeight = FontWeight.Bold,
                         color = colors.onPrimaryContainer,
@@ -198,6 +234,9 @@ private fun TimerOptions(state: PlayState) {
                             }
                         }
                     }
+                } else if (state.favoriteSleepStop != null && state.favorites != null) {
+                    if (state.favoriteSleepStop < state.favorites.entries.lastIndex)
+                        TextButton({ r.controls.extendTimer(0) }) { Text("再听一条") }
                 } else if (state.sleepAtMs != null) {
                     val end = state.sleepAtMs
                     Hint("将在全书 ${clock(end)} 处暂停", color = colors.onPrimaryContainer)
@@ -226,8 +265,15 @@ private fun TimerOptions(state: PlayState) {
             }
         SleepFadeOptions()
         NightPlayerSwitch()
-        Section("按章节")
-        Hint(if (state.loop == null) "含当前章" else "按章节定时将结束片段复听。")
+        val favorites = state.favorites != null
+        Section(if (favorites) "按收藏音频" else "按章节")
+        Hint(
+            when {
+                state.loop != null -> "按集定时将结束片段复听。"
+                favorites -> "含当前音频"
+                else -> "含当前章"
+            }
+        )
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf(1, 2, 3, 5).forEach { chapters ->
                 FilledTonalButton(
@@ -238,18 +284,33 @@ private fun TimerOptions(state: PlayState) {
                     Modifier.weight(1f),
                     contentPadding = PaddingValues(6.dp),
                 ) {
-                    Text(if (chapters == 1) "本章" else "$chapters 章")
+                    Text(
+                        if (favorites) {
+                            if (chapters == 1) "本条" else "$chapters 条"
+                        } else if (chapters == 1) "本章" else "$chapters 章"
+                    )
                 }
             }
         }
-        RowItem(R.drawable.ic_format_list_numbered, "自定义章节数", value = "1 至 99 章") {
+        RowItem(
+            R.drawable.ic_format_list_numbered,
+            if (favorites) "自定义音频条数" else "自定义章节数",
+            value = if (favorites) "1 至 99 条" else "1 至 99 章",
+        ) {
             customChapters = true
         }
         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = colors.outlineVariant)
         RememberBedtimeSwitch()
     }
     if (customChapters)
-        TextPrompt("按章节定时", "从当前章节算起", "3", 2, true, { customChapters = false }) {
+        TextPrompt(
+            if (state.favorites != null) "按收藏音频定时" else "按章节定时",
+            if (state.favorites != null) "从当前音频算起" else "从当前章节算起",
+            "3",
+            2,
+            true,
+            { customChapters = false },
+        ) {
             r.controls.timer(chapters = (it.toIntOrNull() ?: 1).coerceIn(1, 99))
             r.sheet = null
         }
@@ -289,8 +350,9 @@ private fun SkipOptions(book: Book, position: Long) {
     var hint by remember(book.itemId) { mutableStateOf<String?>(null) }
     LaunchedEffect(book.itemId, r.online) {
         hint = null
-        if (r.online) attempt { r.vm.skips.refresh(r.connection, book.itemId) }
-            .onFailure { hint = "暂时无法读取站点设置，正在使用本机设置。" }
+        if (r.online)
+            attempt { r.vm.skips.refresh(r.connection, book.itemId) }
+                .onFailure { hint = "暂时无法读取站点设置，正在使用本机设置。" }
     }
     LaunchedEffect(options, edited) {
         if (!edited) {
@@ -303,10 +365,13 @@ private fun SkipOptions(book: Book, position: Long) {
     val chapter = book.timeline?.chapter(anchor)
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Hint("仅此专辑 · " + book.title, maxLines = 2)
-        Hint(hint ?: when {
-            !r.online || options.pendingKey != null -> "联网后同步本机修改。"
-            else -> "片头片尾设置随账号同步。"
-        })
+        Hint(
+            hint
+                ?: when {
+                    !r.online || options.pendingKey != null -> "联网后同步本机修改。"
+                    else -> "片头片尾设置随账号同步。"
+                }
+        )
         val elapsed = chapter?.let { ((anchor - it.startMs) / 1000L).toInt() }
         val remaining = chapter?.let { ((it.endMs - anchor + 999) / 1000L).toInt() }
         if (chapter != null)
@@ -315,8 +380,18 @@ private fun SkipOptions(book: Book, position: Long) {
                 Modifier.padding(top = 8.dp),
                 color = colors.primary,
             )
-        SkipControl("片头", intro, elapsed) { if (!saving) { intro = it; edited = true } }
-        SkipControl("片尾", outro, remaining) { if (!saving) { outro = it; edited = true } }
+        SkipControl("片头", intro, elapsed) {
+            if (!saving) {
+                intro = it
+                edited = true
+            }
+        }
+        SkipControl("片尾", outro, remaining) {
+            if (!saving) {
+                outro = it
+                edited = true
+            }
+        }
         if (chapter != null && (intro + outro) * 1000L >= chapter.endMs - chapter.startMs)
             Hint("当前章较短，将完整播放。", color = colors.tertiary)
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -337,20 +412,25 @@ private fun SkipOptions(book: Book, position: Long) {
                     saving = true
                     r.vm.launch {
                         try {
-                            val result = r.vm.skips.save(r.connection, book.itemId, change, r.online)
+                            val result =
+                                r.vm.skips.save(r.connection, book.itemId, change, r.online)
                             if (result == SkipResult.PENDING) r.vm.sync.schedule(r.id)
                             if (r.vm.accounts.current.value !== r.connection) return@launch
-                            val message = when (result) {
-                                SkipResult.SAVED -> "本专辑的跳过设置已同步"
-                                SkipResult.PENDING -> "已保存到本机，联网后同步"
-                                SkipResult.LOCAL -> "已保存到本机，本站暂不支持同步"
-                                SkipResult.CONFLICT -> "其他设备已修改设置，已读取最新值，请重新确认"
-                            }
+                            val message =
+                                when (result) {
+                                    SkipResult.SAVED -> "本专辑的跳过设置已同步"
+                                    SkipResult.PENDING -> "已保存到本机，联网后同步"
+                                    SkipResult.LOCAL -> "已保存到本机，本站暂不支持同步"
+                                    SkipResult.CONFLICT -> "其他设备已修改设置，已读取最新值，请重新确认"
+                                }
                             if (result == SkipResult.CONFLICT) {
                                 edited = false
                                 hint = message
                             } else {
-                                if (r.sheet == "skip" && r.controls.state.value.itemId == book.itemId)
+                                if (
+                                    r.sheet == "skip" &&
+                                        r.controls.state.value.itemId == book.itemId
+                                )
                                     r.sheet = null
                                 r.notice(message)
                             }

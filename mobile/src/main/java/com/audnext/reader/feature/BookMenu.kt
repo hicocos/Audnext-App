@@ -76,7 +76,7 @@ internal fun BookMenu(selection: BookShortcuts) {
                 val liked = r.isFavorite(book)
                 RowItem(
                     if (liked) R.drawable.ic_favorite_filled else R.drawable.ic_favorite,
-                    if (liked) "取消收藏" else "加入收藏",
+                    if (liked) "取消收藏专辑" else "收藏专辑",
                 ) {
                     dismiss()
                     r.favorite(book)

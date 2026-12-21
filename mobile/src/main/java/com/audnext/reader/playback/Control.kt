@@ -10,6 +10,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.audnext.reader.data.explain
 import com.audnext.reader.domain.Book
+import com.audnext.reader.domain.FavoriteOrder
 import com.audnext.reader.domain.Timeline
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -29,6 +30,8 @@ data class PlayState(
     val coverBytes: ByteArray? = null,
     val openingId: String? = null,
     val collectionId: String? = null,
+    val favorites: FavoriteOrder? = null,
+    val favoriteSleepStop: Int? = null,
     val positionMs: Long = 0,
     val playing: Boolean = false,
     val playRequested: Boolean = false,
@@ -53,14 +56,16 @@ data class PlayState(
         get() = openingId ?: book?.itemId
 
     val chapterTitle: String
-        get() = timeline?.chapter(positionMs)?.title.orEmpty()
+        get() = favorites?.current?.title ?: timeline?.chapter(positionMs)?.title.orEmpty()
 
     val sleepLabel: String?
-        get() = when {
-            sleepUntil != null -> if (finishTimerChapter) "到时播完本章" else "定时"
-            sleepAtMs != null -> sleepChapterLabel
-            else -> null
-        }
+        get() =
+            when {
+                sleepUntil != null -> if (finishTimerChapter) "到时播完本章" else "定时"
+                favoriteSleepStop != null -> "播完第 ${favoriteSleepStop + 1} 条收藏后暂停"
+                sleepAtMs != null -> sleepChapterLabel
+                else -> null
+            }
 
     val remainingSeconds: Long?
         get() = sleepUntil?.let {
@@ -145,6 +150,12 @@ constructor(
             "chapter" to chapter,
         )
     }
+
+    // The service fetches the order. Thousands of entries never enter a Binder transaction.
+    fun playFavorites(albumId: String?, trackId: String?) =
+        send("favorites", "album" to albumId, "track" to trackId)
+
+    fun selectFavorite(index: Int) = send("selectFavorite", "index" to index)
 
     fun followQueue(item: String) = send("queue", "item" to item)
 

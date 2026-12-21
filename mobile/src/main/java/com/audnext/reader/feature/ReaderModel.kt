@@ -319,6 +319,18 @@ class Reader(
         }
     }
 
+    fun favoriteTrack(itemId: String, trackId: String, saved: Boolean) {
+        if (vm.accounts.current.value !== connection || !site.trackFavorites) return
+        vm.launch {
+            changes.tracks.toggle(trackId, saved) { to ->
+                if (to) api.favoriteTrack(itemId, trackId)
+                else api.unfavoriteTrack(itemId, trackId)
+                if (vm.accounts.current.value === connection)
+                    notice(if (to) "已收藏音频" else "已取消音频收藏")
+            }
+        }
+    }
+
     fun download(book: Book) {
         if (local(book.itemId) != null) {
             go("downloads")
@@ -353,12 +365,12 @@ internal class ReaderChanges {
     var lists by mutableIntStateOf(0)
         private set
 
-    var favorites by mutableIntStateOf(0)
-        private set
+    private val albums = FavoriteEdits()
+    val tracks = FavoriteEdits()
+    val favorites
+        get() = albums.revision
 
     private val listVersions = mutableStateMapOf<String, Int>()
-    private val overrides = mutableStateMapOf<String, Boolean>()
-    private val pending = mutableSetOf<String>()
 
     fun listVersion(id: String) = listVersions[id] ?: 0
 
@@ -367,22 +379,46 @@ internal class ReaderChanges {
         lists++
     }
 
-    fun favorite(book: Book): Boolean = overrides[book.itemId] ?: book.isFavorite
+    fun favorite(book: Book): Boolean = albums.value(book.itemId, book.isFavorite)
 
-    fun reconcile(book: Book, beforeRead: Int) {
-        if (beforeRead == favorites && book.itemId !in pending && book.itemId in overrides)
-            overrides[book.itemId] = book.isFavorite
+    fun reconcile(book: Book, beforeRead: Int) =
+        albums.reconcile(book.itemId, book.isFavorite, beforeRead)
+
+    suspend fun toggle(book: Book, save: suspend (Boolean) -> Unit) =
+        albums.toggle(book.itemId, book.isFavorite, save)
+}
+
+/** A separate instance and refresh signal for albums and tracks within each login. */
+@Stable
+internal class FavoriteEdits {
+    var revision by mutableIntStateOf(0)
+        private set
+
+    private val overrides = mutableStateMapOf<String, Boolean>()
+    private val pending = mutableSetOf<String>()
+
+    fun value(id: String, saved: Boolean): Boolean = overrides[id] ?: saved
+
+    fun reconcile(id: String, saved: Boolean, beforeRead: Int) {
+        if (beforeRead == revision && id !in pending && id in overrides) overrides[id] = saved
     }
 
-    suspend fun toggle(book: Book, save: suspend (Boolean) -> Unit) {
-        val id = book.itemId
+    fun reconcile(timeline: Timeline, snapshot: FavoriteTracks, beforeRead: Int) {
+        if (overrides.isEmpty() || snapshot.mediaVersionId != timeline.mediaVersionId) return
+        for (track in timeline.tracks) {
+            if (track.trackId in overrides)
+                reconcile(track.trackId, track.trackId in snapshot.trackIds, beforeRead)
+        }
+    }
+
+    suspend fun toggle(id: String, saved: Boolean, save: suspend (Boolean) -> Unit) {
         if (!pending.add(id)) return
         val previous = overrides[id]
-        val next = !favorite(book)
+        val next = !value(id, saved)
         overrides[id] = next
         try {
             save(next)
-            favorites++
+            revision++
         } catch (failure: Throwable) {
             if (previous == null) overrides.remove(id) else overrides[id] = previous
             throw failure

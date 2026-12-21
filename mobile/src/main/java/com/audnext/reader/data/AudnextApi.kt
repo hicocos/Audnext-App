@@ -270,6 +270,28 @@ interface ReaderApi {
 
     @DELETE("me/shelf/{id}") suspend fun unfavorite(@Path("id") id: String)
 
+    @GET("me/track-favorites/albums")
+    suspend fun trackFavoriteAlbums(
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int = 36,
+    ): Page<TrackFavoriteAlbum>
+
+    @GET("me/track-favorites")
+    suspend fun trackFavorites(
+        @Query("cursor") cursor: String? = null,
+        @Query("item_id") itemId: String? = null,
+        @Query("limit") limit: Int = 36,
+    ): Page<TrackFavorite>
+
+    @GET("me/track-favorites/{item}")
+    suspend fun favoriteTracks(@Path("item") item: String): FavoriteTracks
+
+    @PUT("me/track-favorites/{item}/{track}")
+    suspend fun favoriteTrack(@Path("item") item: String, @Path("track") track: String)
+
+    @DELETE("me/track-favorites/{item}/{track}")
+    suspend fun unfavoriteTrack(@Path("item") item: String, @Path("track") track: String)
+
     @GET("me/collections")
     suspend fun collections(
         @Query("collection_id") id: String? = null,

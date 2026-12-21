@@ -111,15 +111,7 @@ fun PlayerScreen() {
                             Action(R.drawable.ic_playlist_play, "播放队列") {
                                 r.sheet = "queue"
                             }
-                            val liked = r.isFavorite(book)
-                            Action(
-                                if (liked) R.drawable.ic_favorite_filled
-                                else R.drawable.ic_favorite,
-                                if (liked) "取消收藏" else "收藏",
-                                colors.primary,
-                            ) {
-                                r.favorite(book)
-                            }
+                            PlayerTrackHeart(state, Modifier.size(48.dp))
                         } else Spacer(Modifier.width(48.dp))
                     }
                 if (book == null || layout == null) {
@@ -494,7 +486,8 @@ private fun PlaybackControls(
         controls.jump(seconds)
         if (state.error == null && !state.finished) receipt?.report(seconds)
     }
-    val chapter = layout.chapter(state.positionMs)
+    val order = state.favorites
+    val chapter = order?.current?.chapter ?: layout.chapter(state.positionMs)
     val duration = chapter.endMs - chapter.startMs
     val at = state.positionMs - chapter.startMs
     val marks by
@@ -541,12 +534,16 @@ private fun PlaybackControls(
         )
     }
     Spacer(Modifier.height(if (short) 1.dp else 7.dp))
-    val preview = drag?.let { layout.seekInChapter(state.positionMs, it) } ?: state.positionMs
+    fun seekTime(value: Float): Long =
+        order?.current?.clamp(chapter.startMs + (duration * value.toDouble()).toLong())
+            ?: layout.seekInChapter(state.positionMs, value)
+    val preview = drag?.let(::seekTime) ?: state.positionMs
     val percentage = listeningPercent(preview, layout.durationMs)
     val remaining = ((layout.durationMs - preview) / state.speed.toDouble()).toLong()
     val index = layout.chapterIndex(state.positionMs)
     val chapterLabel =
         when {
+            order != null -> "收藏连播 · ${order.index + 1} / ${order.entries.size}"
             layout.sections.size == 1 -> null
             index < 0 -> "全 ${layout.sections.size} 章"
             compact -> "${index+1}/${layout.sections.size} 章"
@@ -562,8 +559,10 @@ private fun PlaybackControls(
         else null
     val largeType = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
     val summary =
-        listOfNotNull(chapterLabel, if (largeType) percentage else "已听 $percentage")
-            .joinToString(if (compact || largeType) " · " else "  ·  ")
+        if (order != null) requireNotNull(chapterLabel)
+        else
+            listOfNotNull(chapterLabel, if (largeType) percentage else "已听 $percentage")
+                .joinToString(if (compact || largeType) " · " else "  ·  ")
     if (glass.enabled) {
         GlassSeekReadout(
             summary,
@@ -579,8 +578,8 @@ private fun PlaybackControls(
         Hint(
             if (nearestMark != null)
                 "书签 ${clock(nearestMark.bookMs)}  ·  ${nearestMark.note.orEmpty().replace('\n',' ')}"
-            else if (drag != null) "定位到 ${clock(preview)}  ·  全书 $percentage"
-            else summary,
+            else if (drag != null && order != null) "定位到 ${clock(preview - chapter.startMs)}"
+            else if (drag != null) "定位到 ${clock(preview)}  ·  全书 $percentage" else summary,
             Modifier.clip(CircleShape)
                 .clickable(onClickLabel = "切换播放来源") {
                     r.sheet = "source"
@@ -598,7 +597,12 @@ private fun PlaybackControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            ReaderIcon(R.drawable.ic_repeat_filled, null, Modifier.size(17.dp), tint = colors.primary)
+            ReaderIcon(
+                R.drawable.ic_repeat_filled,
+                null,
+                Modifier.size(17.dp),
+                tint = colors.primary,
+            )
             Hint(
                 "${clock(loop.start)} – ${clock(loop.end)}  ·  $turns",
                 Modifier.weight(1f, fill = false).clickable { r.sheet = "repeat" }.padding(6.dp),
@@ -623,20 +627,20 @@ private fun PlaybackControls(
     }
     if (!glass.enabled || r.playerBeside && LocalPlayerMotion.current?.visible != true)
         state.preparing?.let { Hint(it, color = colors.primary) }
-    if (state.finished) Hint("已播放完毕", color = colors.primary)
+    if (state.finished) Hint(if (order != null) "收藏音频已播完" else "已播放完毕", color = colors.primary)
     Spacer(Modifier.height(if (short) 0.dp else if (compact) 6.dp else 15.dp))
     val seekTrack = rememberGlassSource()
     Slider(
         progress,
         { drag = it },
         Modifier.fillMaxWidth().semantics {
-            contentDescription = "本章播放进度"
+            contentDescription = if (order != null) "本条音频播放进度" else "本章播放进度"
             stateDescription =
                 "${clock(preview - chapter.startMs)}，共 ${clock(duration)}" +
                     if (chapterMarks.isEmpty()) "" else "，有 ${chapterMarks.size} 枚书签"
         },
         onValueChangeFinished = {
-            drag?.let { controls.seek(layout.seekInChapter(state.positionMs, it)) }
+            drag?.let { controls.seek(seekTime(it)) }
             drag = null
         },
         thumb = {
@@ -661,7 +665,9 @@ private fun PlaybackControls(
                     androidx.compose.ui.platform.LocalDensity.current.fontScale
         val info: @Composable () -> Unit = {
             val summary =
-                if (r.prefs.showTimeLeft) "全书剩余 ${clock(remaining)}"
+                if (order != null)
+                    "本集剩余 ${clock(((chapter.endMs - preview) / state.speed).toLong())}"
+                else if (r.prefs.showTimeLeft) "全书剩余 ${clock(remaining)}"
                 else "全书 ${clock(layout.durationMs)}"
             Hint(summary, Modifier.padding(6.dp), maxLines = 1)
         }
@@ -686,7 +692,11 @@ private fun PlaybackControls(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TransportAction({ controls.chapter(false) }, "上一章", -2) {
+            TransportAction(
+                { controls.chapter(false) },
+                if (order != null) "上一条收藏音频" else "上一章",
+                -2,
+            ) {
                 ReaderIcon(R.drawable.ic_skip_previous, null, Modifier.size(26.dp), input = it)
             }
             SkipButton(jump, false) { skip(-jump) }
@@ -707,7 +717,11 @@ private fun PlaybackControls(
                 )
             }
             SkipButton(jump, true) { skip(jump) }
-            TransportAction({ controls.chapter(true) }, "下一章", 2) {
+            TransportAction(
+                { controls.chapter(true) },
+                if (order != null) "下一条收藏音频" else "下一章",
+                2,
+            ) {
                 ReaderIcon(R.drawable.ic_skip_next, null, Modifier.size(26.dp), input = it)
             }
         }
