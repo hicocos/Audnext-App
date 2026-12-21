@@ -105,7 +105,6 @@ internal fun iconClip(icon: Int): IconClip? =
         R.drawable.ic_photo_camera -> IconClip(R.drawable.motion_camera, 940)
         R.drawable.ic_play_arrow -> IconClip(R.drawable.motion_play, 840)
         R.drawable.ic_playlist_add -> IconClip(R.drawable.motion_list_plus, 820, mirror = true)
-        R.drawable.ic_playlist_play -> IconClip(R.drawable.motion_playlist, 1000, mirror = true)
         R.drawable.ic_priority_high -> IconClip(R.drawable.motion_circle_alert, 520)
         R.drawable.ic_qr_code_2 -> IconClip(R.drawable.motion_qr_code, 970)
         R.drawable.ic_qr_code_scanner -> IconClip(R.drawable.motion_scan_qr, 1240)

@@ -13,6 +13,7 @@ import androidx.media3.session.MediaSession.ControllerInfo
 import androidx.media3.session.SessionError
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.Book
+import com.audnext.reader.domain.Entry
 import com.audnext.reader.domain.clock
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -69,18 +70,20 @@ internal open class CarCatalog(
         book: Book,
         position: Long? = book.card?.progressMs,
         list: String? = null,
+        row: Entry? = null,
     ): MediaItem {
         val summary =
             listOfNotNull(
+                    row?.title?.takeIf { row.track != null },
                     book.authorLine.takeIf(String::isNotBlank),
                     position?.takeIf { it > 0 }?.let { "听至 ${clock(it)}" },
                 )
                 .joinToString(" · ")
         return MediaItem.Builder()
-            .setMediaId("${c.id}|" + if (list == null) book.itemId else "$list/${book.itemId}")
+            .setMediaId("${c.id}|" + if (list == null) book.itemId else "$list/${row?.listKey ?: book.itemId}")
             .setMediaMetadata(
                 MediaMetadata.Builder()
-                    .setTitle(book.title)
+                    .setTitle(row?.listTitle ?: book.title)
                     .setSubtitle(summary)
                     .setArtist(book.authorLine)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK)
@@ -140,8 +143,8 @@ internal open class CarCatalog(
                         .load(c, id)
                         .content
                         .items
-                        .filter { it.preview?.hasAudio != false }
-                        .map { entry(c, it.book(), list = id) }
+                        .filter(Entry::playable)
+                        .map { entry(c, it.book(), list = id, row = it) }
                 } else emptyList()
             }
         }
@@ -179,14 +182,14 @@ internal open class CarCatalog(
 
     private suspend fun resolve(c: Connection, mediaId: String): MediaItem {
         val raw = scoped(c, mediaId)
-        val id = UUID.fromString(raw.substringAfterLast('/')).toString()
-        val list =
-            if ('/' in raw) UUID.fromString(raw.substringBeforeLast('/')).toString() else null
-        if (list != null) require(lists.load(c, list).content.items.any { it.itemId == id })
+        val list = if ('/' in raw) UUID.fromString(raw.substringBefore('/')).toString() else null
+        val key = raw.substringAfter('/')
+        val row = list?.let { lists.load(c, it).content.items.single { item -> item.listKey == key && item.playable } }
+        val id = row?.itemId ?: UUID.fromString(key).toString()
         val local = dao.download(c.id, id)?.takeIf { it.valid() }?.book()
         val book = local ?: c.reader.book(id)
         require(book.canListen)
-        return entry(c, book, list = list)
+        return entry(c, book, list = list, row = row)
     }
 
     private fun <T : Any> result(

@@ -292,11 +292,12 @@ interface ReaderApi {
     @DELETE("me/track-favorites/{item}/{track}")
     suspend fun unfavoriteTrack(@Path("item") item: String, @Path("track") track: String)
 
-    @GET("me/collections")
+    @GET("me/collections?named_only=true&include_tracks=true")
     suspend fun collections(
         @Query("collection_id") id: String? = null,
         @Query("summary") summary: Boolean? = null,
         @Query("contains_item") contains: String? = null,
+        @Query("contains_track") containsTrack: String? = null,
         @Query("preview") preview: Boolean? = null,
     ): Page<BookList>
 
@@ -308,7 +309,11 @@ interface ReaderApi {
     ): JsonObject
 
     @DELETE("me/collections/{id}")
-    suspend fun deleteList(@Path("id") id: String, @Query("expected_revision") revision: Long)
+    suspend fun deleteList(
+        @Path("id") id: String,
+        @Query("expected_revision") revision: Long,
+        @Query("include_tracks") includeTracks: Boolean? = null,
+    )
 
     @GET("items/{id}/bookmarks")
     suspend fun bookmarks(

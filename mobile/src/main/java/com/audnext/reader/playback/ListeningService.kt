@@ -235,9 +235,9 @@ private class BookControls(private val engine: PlayerEngine) : ForwardingPlayer(
             if (target.isNotBlank())
                 engine.playById(
                     next.first.substringBefore('|'),
-                    target.substringAfterLast('/'),
+                    target.substringAfter('/'),
                     next.second,
-                    target.substringBeforeLast('/', "").ifBlank { null },
+                    target.substringBefore('/', "").ifBlank { null },
                 )
         }
     }

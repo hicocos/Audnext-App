@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.audnext.reader.core.json
 import com.audnext.reader.domain.SoundEffect
+import com.audnext.reader.domain.isBookListId
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
@@ -91,6 +92,15 @@ data class Preferences(
         else copy(speed = value)
 }
 
+// Discard stale shortcuts and playback context on upgrade without resetting
+// any other preferences. The next settings write persists the cleaned values.
+internal fun Preferences.withoutLegacyQueue(): Preferences {
+    val actions = homeActions?.filterNot { it == "queue" }
+    val order = activeOrder?.takeIf { isBookListId(it.collectionId) }
+    return if (actions == homeActions && order == activeOrder) this
+    else copy(homeActions = actions, activeOrder = order)
+}
+
 @Singleton
 class Settings @Inject constructor(@ApplicationContext context: Context) {
     private val store = context.settingsStore
@@ -120,7 +130,7 @@ class Settings @Inject constructor(@ApplicationContext context: Context) {
 
     private fun parse(value: String?) =
         value?.let {
-            runCatching { json.decodeFromString<Preferences>(it) }.getOrNull()
+            runCatching { json.decodeFromString<Preferences>(it).withoutLegacyQueue() }.getOrNull()
         } ?: Preferences()
 
     fun forUser(owner: String): Flow<Preferences> {

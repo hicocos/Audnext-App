@@ -451,7 +451,7 @@ internal fun DownloadSelection(list: BookList, close: () -> Unit) {
             val allowed = mutableListOf<Entry>()
             for (group in
                 list.items
-                    .filter { it.preview?.hasAudio != false && it.itemId !in existing }
+                    .filter { it.track == null && it.preview?.hasAudio != false && it.itemId !in existing }
                     .chunked(3)) {
                 coroutineScope {
                     group

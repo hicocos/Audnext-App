@@ -35,13 +35,12 @@ fun PlayerSheets() {
     if (state.owner != r.id) return
     val book = state.book ?: return
     val favorites = state.favorites
-    if (favorites != null && (r.sheet == "queue" || r.sheet == "chapters")) {
-        Sheet("收藏连播", close) { FavoriteQueue(favorites, close) }
+    if (favorites != null && r.sheet == "chapters") {
+        Sheet(favorites.list?.name ?: "收藏连播", close) { FavoriteDirectory(favorites, close) }
         return
     }
     when (r.sheet) {
         "more" -> MoreActions(state, book, close)
-        "queue" -> QueueSheet(state, close)
         "chapters" -> Sheet("目录", close) { ChapterDirectory(book, state.positionMs, true) }
         "marks" -> Sheet("书签", close) { Marks(book, state.positionMs, true) }
         "speed" ->
@@ -79,7 +78,7 @@ fun PlayerSheets() {
 }
 
 @Composable
-private fun FavoriteQueue(order: FavoriteOrder, close: () -> Unit) {
+private fun FavoriteDirectory(order: FavoriteOrder, close: () -> Unit) {
     val r = reader
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Hint("第 ${order.index + 1} 条 · 共 ${order.entries.size} 条", Modifier.weight(1f))
@@ -96,7 +95,7 @@ private fun FavoriteQueue(order: FavoriteOrder, close: () -> Unit) {
     LazyColumn(state = list, modifier = Modifier.fillMaxWidth().readingEdges(list)) {
         itemsIndexed(order.entries, key = { _, audio -> audio.track.trackId }) { index, audio ->
             RowItem(
-                if (order.index == index) R.drawable.ic_favorite_filled
+                if (order.index == index && order.list == null) R.drawable.ic_favorite_filled
                 else R.drawable.ic_play_arrow,
                 audio.title,
                 audio.album,
@@ -279,7 +278,7 @@ private fun TimerOptions(state: PlayState) {
         SleepFadeOptions()
         NightPlayerSwitch()
         val favorites = state.favorites != null
-        Section(if (favorites) "按收藏音频" else "按章节")
+        Section(if (state.favorites?.list != null) "按书单选集" else if (favorites) "按收藏音频" else "按章节")
         Hint(
             when {
                 state.loop != null -> "按集定时将结束片段复听。"
@@ -317,7 +316,7 @@ private fun TimerOptions(state: PlayState) {
     }
     if (customChapters)
         TextPrompt(
-            if (state.favorites != null) "按收藏音频定时" else "按章节定时",
+            if (state.favorites?.list != null) "按书单选集定时" else if (state.favorites != null) "按收藏音频定时" else "按章节定时",
             if (state.favorites != null) "从当前音频算起" else "从当前章节算起",
             "3",
             2,

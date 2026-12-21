@@ -29,7 +29,6 @@ data class PlayState(
     val book: Book? = null,
     val coverBytes: ByteArray? = null,
     val openingId: String? = null,
-    val collectionId: String? = null,
     val favorites: FavoriteOrder? = null,
     val favoriteSleepStop: Int? = null,
     val positionMs: Long = 0,
@@ -155,9 +154,9 @@ constructor(
     fun playFavorites(albumId: String?, trackId: String?) =
         send("favorites", "album" to albumId, "track" to trackId)
 
-    fun selectFavorite(index: Int) = send("selectFavorite", "index" to index)
+    fun playListTrack(id: String, key: String) = send("listTrack", "collection" to id, "key" to key)
 
-    fun followQueue(item: String) = send("queue", "item" to item)
+    fun selectFavorite(index: Int) = send("selectFavorite", "index" to index)
 
     fun refreshPaused() {
         val current = state.value

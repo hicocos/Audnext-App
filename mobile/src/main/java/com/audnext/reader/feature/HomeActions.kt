@@ -33,7 +33,6 @@ private val homeChoices =
         HomeAction("marks", "书签", R.drawable.ic_bookmarks),
         HomeAction("history", "历史", R.drawable.ic_history),
         HomeAction("journal", "足迹", R.drawable.ic_calendar_month),
-        HomeAction("queue", "队列", R.drawable.ic_playlist_play),
         HomeAction("downloads", "下载", R.drawable.ic_download),
         HomeAction("inProgress", "在听", R.drawable.ic_headphones),
         HomeAction("stats", "统计", R.drawable.ic_insights),
@@ -64,7 +63,6 @@ private fun Reader.openLink(key: String) {
                 }
             tab("shelf")
         }
-        "queue" -> go("list/$PLAY_QUEUE")
         else -> go(key)
     }
 }

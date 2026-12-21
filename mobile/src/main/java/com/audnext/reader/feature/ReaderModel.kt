@@ -223,7 +223,7 @@ class Reader(
     var currentTitleId by mutableStateOf<String?>(null)
     var playingId by mutableStateOf<String?>(null)
     var sheet by panel
-    var addToList by mutableStateOf<Book?>(null)
+    internal var addToList by mutableStateOf<ListTarget?>(null)
     var shortcuts by mutableStateOf<BookShortcuts?>(null)
     var account by mutableStateOf<Account?>(null)
     var site by mutableStateOf(connection.profile.site)

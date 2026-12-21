@@ -24,6 +24,7 @@ data class Site(
     val telegramBot: String? = null,
     val geetest: CaptchaRules? = null,
     val trackFavorites: Boolean = false,
+    val collectionTracks: Boolean = false,
 )
 
 @Serializable
@@ -175,6 +176,7 @@ data class Preview(
     val durationMs: Long? = null,
     val coverUrl: String? = null,
     val hasAudio: Boolean = true,
+    val playable: Boolean = true,
 )
 
 @Serializable
@@ -184,7 +186,19 @@ data class Entry(
     val preview: Preview? = null,
     val position: Position? = null,
     val revision: Long = 0,
+    val track: Track? = null,
+    val sourceTrackId: String? = null,
+    val mediaVersionId: String? = null,
+    val trackCurrent: Boolean = true,
 ) {
+    val listKey: String get() = (sourceTrackId ?: track?.trackId)?.let { "$itemId/$it" } ?: itemId
+    val currentKey: String get() = track?.let { "$itemId/${it.trackId}" } ?: listKey
+    val playable: Boolean
+        get() = trackCurrent && preview?.playable != false && preview?.hasAudio != false &&
+            (sourceTrackId == null || track != null) &&
+            (track == null || mediaVersionId != null && track.durationMs > 0)
+    val listTitle: String get() = track?.displayTitle ?: title
+
     fun book() =
         Book(
             itemId,
@@ -219,6 +233,9 @@ data class TrackFavorite(
         get() = mediaVersionId == item.mediaVersionId
 }
 
+// Old servers may include a reserved, unnamed entry even with named_only=true.
+internal fun isBookListId(id: String) = id.isNotBlank() && id != "00000000-0000-0000-0000-000000000000"
+
 @Serializable
 data class BookList(
     val collectionId: String,
@@ -227,17 +244,40 @@ data class BookList(
     val items: List<Entry> = emptyList(),
     val itemCount: Int? = null,
     val containsItem: Boolean? = null,
+    val trackCount: Int? = null,
 ) {
+    val isNamed: Boolean
+        get() = isBookListId(collectionId) && !name.isNullOrBlank()
+
     val label: String
-        get() = name ?: "播放队列"
+        get() = requireNotNull(name)
+
+    val sizeLabel: String
+        get() {
+            val tracks = trackCount ?: items.count { it.track != null }
+            val books = (itemCount ?: items.size) - tracks
+            return when {
+                tracks == 0 -> "$books 本"
+                books == 0 -> "$tracks 集"
+                else -> "$books 本 · $tracks 集"
+            }
+        }
 }
+
+@Serializable
+data class ListMember(val itemId: String, val trackId: String? = null)
+
+internal fun listMember(key: String) =
+    ListMember(key.substringBefore('/'), key.substringAfter('/', "").ifEmpty { null })
 
 @Serializable
 data class ListUpdate(
     val expectedRevision: Long,
-    val itemIds: List<String>,
-    val name: String? = null,
+    val itemIds: List<String>?,
+    val name: String,
     val baseItemIds: List<String>? = null,
+    val entries: List<ListMember>? = null,
+    val baseEntries: List<ListMember>? = null,
 )
 
 @Serializable

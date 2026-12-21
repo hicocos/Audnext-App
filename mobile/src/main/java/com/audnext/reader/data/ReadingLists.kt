@@ -8,7 +8,11 @@ import com.audnext.reader.domain.BookList
 import com.audnext.reader.domain.Entry
 import com.audnext.reader.domain.ListUpdate
 import com.audnext.reader.domain.Person
-import com.audnext.reader.domain.Preview
+import com.audnext.reader.domain.inAlbumOrder
+import com.audnext.reader.domain.isBookListId
+import com.audnext.reader.domain.listMember
+import com.audnext.reader.domain.missing
+import com.audnext.reader.domain.offlineListEntry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -25,13 +29,28 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 
-const val PLAY_QUEUE = "00000000-0000-0000-0000-000000000000"
+@Serializable
+private data class LocalOrder(
+    val name: String?,
+    val revision: Long,
+    val ids: List<String>,
+    val resolved: Map<String, String> = emptyMap(),
+)
 
-@Serializable private data class LocalOrder(val name: String?, val revision: Long, val ids: List<String>)
+private fun BookList.localOrder(ids: List<String>, title: String?, revision: Long): LocalOrder {
+    val current = ids.toHashSet()
+    val resolved =
+        items
+            .filter { it.listKey in current && it.currentKey != it.listKey && it.trackCurrent }
+            .associate { it.listKey to it.currentKey }
+    return LocalOrder(title, revision, ids, resolved)
+}
 
 data class ListResult<T>(val content: T, val offline: Boolean = false)
 
-/** Persist only an order of identifiers. Offline views are rebuilt from currently licensed books. */
+/**
+ * Persist only an order of identifiers. Offline views are rebuilt from currently licensed books.
+ */
 @Singleton
 class ReadingLists
 @Inject
@@ -44,7 +63,8 @@ constructor(
 
     private fun directory(c: Connection) = File(context.noBackupFilesDir, "orders/${c.id}")
 
-    private fun file(c: Connection, id: String) = AtomicFile(File(directory(c), "${UUID.fromString(id)}.json"))
+    private fun file(c: Connection, id: String) =
+        AtomicFile(File(directory(c), "${UUID.fromString(id)}.json"))
 
     private fun read(c: Connection, id: String): LocalOrder? = runCatching {
         json.decodeFromString<LocalOrder>(String(file(c, id).readFully()))
@@ -74,7 +94,8 @@ constructor(
 
     private suspend fun cached(c: Connection, id: String? = null): List<BookList> =
         withContext(Dispatchers.IO) {
-            val downloaded = dao.downloads(c.id).first().filter { it.valid() }.associateBy { it.bookId }
+            val downloaded =
+                dao.downloads(c.id).first().filter { it.valid() }.associateBy { it.bookId }
             io.withLock {
                 val files =
                     if (id != null) listOf(id)
@@ -86,17 +107,26 @@ constructor(
                             .map { it.nameWithoutExtension }
                 files
                     .mapNotNull { key ->
+                        if (!isBookListId(key)) return@mapNotNull null
                         val order = read(c, key) ?: return@mapNotNull null
+                        if (order.name.isNullOrBlank()) return@mapNotNull null
                         val entries =
-                            order.ids.mapNotNull { item ->
-                                downloaded[item]?.book()?.let { book ->
-                                    Entry(item, book.title, Preview(book.durationMs, book.cover?.url))
-                                }
+                            order.ids.mapNotNull member@{ item ->
+                                val member = listMember(item)
+                                val book = downloaded[member.itemId]?.book() ?: return@member null
+                                offlineListEntry(book, item, order.resolved[item] ?: item)
                             }
                         if (entries.isEmpty()) null
-                        else BookList(key, order.revision, order.name, entries, entries.size)
+                        else
+                            BookList(
+                                key,
+                                order.revision,
+                                order.name,
+                                entries.inAlbumOrder(),
+                                entries.size,
+                            )
                     }
-                    .sortedWith(compareBy({ it.name != null }, { it.name }))
+                    .sortedBy { it.name }
             }
         }
 
@@ -111,7 +141,9 @@ constructor(
     }
 
     suspend fun overview(c: Connection): ListResult<List<BookList>> {
-        val summaries = request { c.reader.collections(summary = true).items } ?: return ListResult(cached(c), true)
+        val summaries =
+            request { c.reader.collections(summary = true).items.filter(BookList::isNamed) }
+                ?: return ListResult(cached(c), true)
         val valid = summaries.map { it.collectionId }.toSet()
         withContext(Dispatchers.IO) {
             io.withLock {
@@ -126,9 +158,14 @@ constructor(
     }
 
     suspend fun load(c: Connection, id: String): ListResult<BookList> {
+        require(isBookListId(id)) { "这份书单已失效" }
         val list =
             try {
-                request { c.reader.collections(id = id, preview = true).items.single() }
+                request {
+                    c.reader.collections(id = id, preview = true).items.singleOrNull {
+                        it.collectionId == id && it.isNamed
+                    } ?: error("这份书单已失效")
+                }
             } catch (error: ApiFailure) {
                 if (error.status in setOf(403, 404)) forget(c, id)
                 throw error
@@ -137,15 +174,57 @@ constructor(
             val copy = cached(c, id).singleOrNull() ?: error("当前书单没有可离线收听的书，请联网后重试")
             return ListResult(copy, true)
         }
-        attempt { write(c, id, LocalOrder(list.name, list.revision, list.items.map { it.itemId })) }
+        attempt {
+            write(c, id, list.localOrder(list.items.map(Entry::listKey), list.name, list.revision))
+        }
         return ListResult(list)
     }
 
-    suspend fun save(c: Connection, source: BookList, ids: List<String>, name: String? = source.name) {
+    suspend fun save(
+        c: Connection,
+        source: BookList,
+        ids: List<String>,
+        name: String = source.label,
+    ) {
         val request = source.update(ids, name)
         val saved = c.reader.saveList(source.collectionId, request)
-        val revision = (saved["revision"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull()
-        if (revision != null) attempt { write(c, source.collectionId, LocalOrder(name, revision, ids)) }
+        val revision =
+            (saved["revision"] as? kotlinx.serialization.json.JsonPrimitive)
+                ?.content
+                ?.toLongOrNull()
+        checkNotNull(revision) { "未收到书单修订号，请刷新后重试" }
+        attempt { write(c, source.collectionId, source.localOrder(ids, name, revision)) }
+    }
+
+    suspend fun append(c: Connection, source: BookList, selected: List<String>): Int {
+        val list =
+            if (source.revision == 0L) source
+            else {
+                val latest = load(c, source.collectionId)
+                check(!latest.offline) { "连接站点后才能保存，当前选择仍会保留" }
+                latest.content
+            }
+        val wanted = list.missing(selected)
+        val ids = list.items.map(Entry::listKey).toMutableList()
+        var revision = list.revision
+        var added = 0
+        for (chunk in wanted.chunked(384)) {
+            val body = list.copy(revision = revision, items = emptyList()).update(chunk)
+            try {
+                val response = c.reader.saveList(list.collectionId, body)
+                revision =
+                    (response["revision"] as? kotlinx.serialization.json.JsonPrimitive)
+                        ?.content
+                        ?.toLongOrNull() ?: error("未收到书单修订号，请刷新后重试")
+            } catch (e: Exception) {
+                if (added == 0 || e is kotlinx.coroutines.CancellationException) throw e
+                error("已加入 $added 项，请刷新书单后继续添加")
+            }
+            ids.addAll(chunk)
+            added += chunk.size
+            attempt { write(c, list.collectionId, list.localOrder(ids, list.name, revision)) }
+        }
+        return added
     }
 
     /** Never skip a missing volume or guess when multiple editions match. */
@@ -158,31 +237,19 @@ constructor(
                 .filter { it.valid() && it.bookId != current.itemId }
                 .map { it.book() }
                 .filter { it.libraryId == current.libraryId }
-                .singleOrNull { candidate -> candidate.series.any { it.id == series.id && it.volume == volume + 1 } }
+                .singleOrNull { candidate ->
+                    candidate.series.any { it.id == series.id && it.volume == volume + 1 }
+                }
                 ?.itemId
         }
-
-    suspend fun enqueue(c: Connection, target: String, after: String?) {
-        val source = c.reader.collections(id = PLAY_QUEUE).items.single()
-        val ids = source.items.map { it.itemId }
-        val order = queueOrder(ids, target, after)
-        if (ids != order) save(c, source, order)
-        else attempt { write(c, PLAY_QUEUE, LocalOrder(null, source.revision, ids)) }
-    }
 }
 
-internal fun queueOrder(ids: List<String>, target: String, after: String?): List<String> {
-    if (target == after) return ids
-    if (after == null) return if (target in ids) ids else ids + target
-    val result = ids.filterNot { it == target }.toMutableList()
-    if (after !in result) result.add(0, after)
-    result.add(result.indexOf(after) + 1, target)
-    return result
-}
-
-/** Only send the visible section we edited. Entries outside this device's scope stay on the server. */
-internal fun BookList.update(ids: List<String>, newName: String? = name): ListUpdate {
-    val prior = items.map { it.itemId }
+/**
+ * Only send the visible section we edited. Entries outside this device's scope stay on the server.
+ */
+internal fun BookList.update(ids: List<String>, newName: String = label): ListUpdate {
+    require(isNamed && newName.isNotBlank()) { "书单名称无效" }
+    val prior = items.map(Entry::listKey)
     var start = 0
     while (start < minOf(prior.size, ids.size) && prior[start] == ids[start]) start++
     var oldEnd = prior.size
@@ -193,5 +260,15 @@ internal fun BookList.update(ids: List<String>, newName: String? = name): ListUp
             newEnd--
         }
     }
-    return ListUpdate(revision, ids.subList(start, newEnd), newName, prior.subList(start, oldEnd))
+    val changed = ids.subList(start, newEnd)
+    val base = prior.subList(start, oldEnd)
+    return if (trackCount != null || prior.any { '/' in it } || changed.any { '/' in it })
+        ListUpdate(
+            revision,
+            null,
+            newName,
+            entries = changed.map(::listMember),
+            baseEntries = base.map(::listMember),
+        )
+    else ListUpdate(revision, changed, newName, base)
 }

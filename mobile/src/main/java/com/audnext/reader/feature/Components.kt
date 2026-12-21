@@ -389,6 +389,7 @@ fun BookRow(
     play: (() -> Unit)? = null,
     onOpen: (() -> Unit)? = null,
     recentRevision: Long? = null,
+    title: String = book.title,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val r = reader
@@ -411,7 +412,7 @@ fun BookRow(
             BookArt(book, Modifier.width(58.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    book.title,
+                    title,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

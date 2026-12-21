@@ -107,12 +107,7 @@ fun PlayerScreen() {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (book != null) {
-                            Action(R.drawable.ic_playlist_play, "播放队列") {
-                                r.sheet = "queue"
-                            }
-                            PlayerTrackHeart(state, Modifier.size(48.dp))
-                        } else Spacer(Modifier.width(48.dp))
+                        Box(Modifier.size(48.dp)) { PlayerTrackHeart(state, Modifier.fillMaxSize()) }
                     }
                 if (book == null || layout == null) {
                     val error = state.error
@@ -543,6 +538,7 @@ private fun PlaybackControls(
     val index = layout.chapterIndex(state.positionMs)
     val chapterLabel =
         when {
+            order?.list != null -> "书单选集 · ${order.index + 1} / ${order.entries.size}"
             order != null -> "收藏连播 · ${order.index + 1} / ${order.entries.size}"
             layout.sections.size == 1 -> null
             index < 0 -> "全 ${layout.sections.size} 章"
@@ -627,7 +623,7 @@ private fun PlaybackControls(
     }
     if (!glass.enabled || r.playerBeside && LocalPlayerMotion.current?.visible != true)
         state.preparing?.let { Hint(it, color = colors.primary) }
-    if (state.finished) Hint(if (order != null) "收藏音频已播完" else "已播放完毕", color = colors.primary)
+    if (state.finished) Hint(if (order?.list != null) "本集已播完" else if (order != null) "收藏音频已播完" else "已播放完毕", color = colors.primary)
     Spacer(Modifier.height(if (short) 0.dp else if (compact) 6.dp else 15.dp))
     val seekTrack = rememberGlassSource()
     Slider(
@@ -694,7 +690,7 @@ private fun PlaybackControls(
         ) {
             TransportAction(
                 { controls.chapter(false) },
-                if (order != null) "上一条收藏音频" else "上一章",
+                if (order?.list != null) "上一条书单音频" else if (order != null) "上一条收藏音频" else "上一章",
                 -2,
             ) {
                 ReaderIcon(R.drawable.ic_skip_previous, null, Modifier.size(26.dp), input = it)
@@ -719,7 +715,7 @@ private fun PlaybackControls(
             SkipButton(jump, true) { skip(jump) }
             TransportAction(
                 { controls.chapter(true) },
-                if (order != null) "下一条收藏音频" else "下一章",
+                if (order?.list != null) "下一条书单音频" else if (order != null) "下一条收藏音频" else "下一章",
                 2,
             ) {
                 ReaderIcon(R.drawable.ic_skip_next, null, Modifier.size(26.dp), input = it)

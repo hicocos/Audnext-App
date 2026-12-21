@@ -14,13 +14,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
-import com.audnext.reader.playback.PlayState
 import kotlinx.coroutines.*
 
 internal suspend fun Reader.changeList(
     source: BookList,
     ids: List<String>,
-    name: String? = source.name,
+    name: String = source.label,
 ) {
     vm.lists.save(connection, source, ids, name)
     changes.listChanged(source.collectionId)
@@ -51,20 +50,19 @@ fun Collections() {
                     if (result.offline) Hint("仅显示之前打开过的书单及其中可离线播放的书。")
                     lists.forEach { list ->
                         RowItem(
-                            if (list.name == null) R.drawable.ic_queue_music
-                            else R.drawable.ic_library_music,
+                            R.drawable.ic_library_music,
                             list.label,
-                            value = "${list.itemCount ?: list.items.size} 本",
+                            value = list.sizeLabel,
                         ) {
                             r.go("list/${list.collectionId}")
                         }
                     }
                     if (lists.isEmpty() && result.offline) {
                         StatusPanel("本机暂无离线书单")
-                    } else if (!result.offline && lists.none { it.name != null }) {
+                    } else if (lists.isEmpty()) {
                         StatusPanel(
                             "把想听的书放在一起",
-                            "新建书单后，可以一次选中多本书。",
+                            "新建书单后，可以添加整本专辑或单集。",
                             R.drawable.ic_library_music,
                             "新建书单",
                         ) {
@@ -89,32 +87,96 @@ fun Collections() {
         }
 }
 
+internal suspend fun Reader.appendToList(list: BookList, wanted: List<String>): Int {
+    check(vm.accounts.current.value === connection) { "账号已切换" }
+    return try {
+        vm.lists.append(connection, list, wanted)
+    } finally {
+        changes.listChanged(list.collectionId)
+    }
+}
+
+internal data class ListTarget(val book: Book, val current: Track? = null)
+
+internal fun com.audnext.reader.playback.PlayState.listTarget(ownerId: String): ListTarget? {
+    val album = book ?: return null
+    val layout = timeline ?: return null
+    if (owner != ownerId || itemId != album.itemId || layout.tracks.isEmpty()) return null
+    val current = favorites?.current?.track ?: layout.tracks[layout.trackIndex(positionMs)]
+    return ListTarget(album, current)
+}
+
 @Composable
-fun AddToList(book: Book) {
+internal fun AddToList(target: ListTarget) {
+    val book = target.book
+    val current = target.current
     val r = reader
     val data =
-        fetch(book.itemId) {
-            r.api.collections(summary = true, contains = book.itemId).items
+        fetch(book.itemId, current?.trackId) {
+            r.api
+                .collections(
+                    summary = true,
+                    contains = book.itemId,
+                    containsTrack = current?.trackId,
+                )
+                .items
+                .filter(BookList::isNamed)
         }
     var creating by remember { mutableStateOf(false) }
+    val canPick = current == null && r.site.collectionTracks && book.card?.hasAudio != false
+    var picking by remember(book.itemId) { mutableStateOf(canPick) }
+    var confirmed by remember(book.itemId) { mutableStateOf(false) }
+    var tracks by remember(book.itemId, current) { mutableStateOf(listOfNotNull(current)) }
+    fun add(list: BookList) {
+        val wanted =
+            if (tracks.isEmpty()) listOf(book.itemId)
+            else tracks.map { "${book.itemId}/${it.trackId}" }
+        r.addToList = null
+        r.vm.launch {
+            val count = r.appendToList(list, wanted)
+            r.notice(
+                when {
+                    count == 0 -> "所选内容已在书单中"
+                    tracks.isNotEmpty() -> "已向「${list.label}」添加 $count 集"
+                    else -> "已加入「${list.label}」"
+                }
+            )
+        }
+    }
+    if (picking) {
+        EpisodePicker(
+            book,
+            initial = tracks,
+            close = {
+                if (confirmed) picking = false else r.addToList = null
+            },
+        ) {
+            tracks = it
+            confirmed = true
+            picking = false
+        }
+        return
+    }
     Sheet("加入书单", { r.addToList = null }) {
+        if (current != null) {
+            Text(current.displayTitle, maxLines = 2)
+            Hint(book.title, maxLines = 1)
+        }
+        if (canPick) {
+            Hint(book.title, maxLines = 2)
+            RowItem(R.drawable.ic_edit, episodeSelection(tracks), value = "修改选集") { picking = true }
+        }
         RowItem(R.drawable.ic_add, "新建书单并加入") { creating = true }
         data.Content { lists ->
             LazyColumn {
-                items(lists) { list ->
+                items(lists, key = BookList::collectionId) { list ->
+                    val present = (current != null || tracks.isEmpty()) && list.containsItem == true
                     RowItem(
                         R.drawable.ic_queue_music,
                         list.label,
-                        value = if (list.containsItem == true) "已添加" else "添加",
+                        value = if (present) "已添加" else list.sizeLabel,
                     ) {
-                        r.addToList = null
-                        if (list.containsItem != true)
-                            r.vm.launch("已加入${list.label}") {
-                                val source =
-                                    r.api.collections(id = list.collectionId).items.single()
-                                val ids = source.items.map { it.itemId }
-                                if (book.itemId !in ids) r.changeList(source, ids + book.itemId)
-                            }
+                        if (present) r.notice("所选内容已在书单中") else add(list)
                     }
                 }
             }
@@ -122,16 +184,30 @@ fun AddToList(book: Book) {
     }
     if (creating)
         TextPrompt("新建书单", "书单名称", close = { creating = false }) { title ->
-            r.addToList = null
-            r.vm.launch("已加入$title") {
-                r.changeList(BookList(newId(), 0, title), listOf(book.itemId))
-            }
+            add(BookList(newId(), 0, title))
         }
+}
+
+private fun Reader.playEntry(list: BookList, entry: Entry) {
+    if (!entry.playable) return notice("这项内容暂不可播放")
+    if (entry.track == null) play(entry.itemId, collection = list.collectionId)
+    else {
+        if (vm.accounts.current.value !== connection) return
+        controls.playListTrack(list.collectionId, entry.listKey)
+        if (!playerBeside) go("player")
+    }
 }
 
 @Composable
 fun ListScreen(id: String) {
     val r = reader
+    if (!isBookListId(id)) {
+        LaunchedEffect(id) {
+            r.shelfPage = 2
+            r.tab("shelf")
+        }
+        return
+    }
     val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
     val data =
         fetch(id, refresh = listOf(r.changes.listVersion(id), network), slot = "collection") {
@@ -149,7 +225,9 @@ fun ListScreen(id: String) {
     val candidate =
         value
             ?.items
-            ?.firstOrNull { it.preview?.hasAudio != false && r.local(it.itemId) == null }
+            ?.firstOrNull {
+                it.track == null && it.preview?.hasAudio != false && r.local(it.itemId) == null
+            }
             ?.itemId
     LaunchedEffect(
         candidate,
@@ -165,7 +243,10 @@ fun ListScreen(id: String) {
         !offline &&
             r.mayDownload &&
             value?.items?.any {
-                it.itemId in r.grants && r.local(it.itemId) == null && it.preview?.hasAudio != false
+                it.track == null &&
+                    it.itemId in r.grants &&
+                    r.local(it.itemId) == null &&
+                    it.preview?.hasAudio != false
             } == true
     Column {
         Header(value?.label ?: "书单") {
@@ -174,42 +255,43 @@ fun ListScreen(id: String) {
             }
             if (!offline && value != null) {
                 Action(R.drawable.ic_add, "批量添加书籍") { picker.start(value) }
-                if (value.name != null)
-                    Box {
-                        Action(R.drawable.ic_more_vert, "管理书单") { menu = true }
-                        DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("重命名") },
-                                onClick = {
-                                    menu = false
-                                    dialog = "rename"
-                                },
-                                leadingIcon = { ReaderIcon(R.drawable.ic_edit, null) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("删除书单", color = colors.error) },
-                                onClick = {
-                                    menu = false
-                                    dialog = "delete"
-                                },
-                                leadingIcon = {
-                                    ReaderIcon(R.drawable.ic_delete, null, tint = colors.error)
-                                },
-                            )
-                        }
+                Box {
+                    Action(R.drawable.ic_more_vert, "管理书单") { menu = true }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("重命名") },
+                            onClick = {
+                                menu = false
+                                dialog = "rename"
+                            },
+                            leadingIcon = { ReaderIcon(R.drawable.ic_edit, null) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("删除书单", color = colors.error) },
+                            onClick = {
+                                menu = false
+                                dialog = "delete"
+                            },
+                            leadingIcon = {
+                                ReaderIcon(R.drawable.ic_delete, null, tint = colors.error)
+                            },
+                        )
                     }
+                }
             }
         }
         data.Content { result ->
+            val state by r.controls.state.collectAsStateWithLifecycle()
             val list = result.content
-            val ids = list.items.map { it.itemId }
+            val ids = list.items.map(Entry::listKey)
+            val first = list.items.firstOrNull(Entry::playable)
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = indent),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ReaderButton(
-                    { ids.firstOrNull()?.let { r.play(it, collection = id) } },
-                    enabled = ids.isNotEmpty(),
+                    { first?.let { r.playEntry(list, it) } },
+                    enabled = first != null,
                 ) {
                     ReaderIcon(R.drawable.ic_play_arrow, null)
                     Text("按顺序播放")
@@ -226,19 +308,65 @@ fun ListScreen(id: String) {
                     item {
                         if (offline) StatusPanel("书单里没有可离线播放的书")
                         else
-                            StatusPanel("书单里还没有书", "可批量添加。", action = "添加书籍") {
+                            StatusPanel(
+                                "书单里还没有内容",
+                                if (r.site.collectionTracks) "先选择专辑，再选单集或整本。" else "可批量添加。",
+                                action = "添加书籍",
+                            ) {
                                 picker.start(list)
                             }
                     }
-                items(list.items, key = { it.itemId }) { entry ->
+                items(list.items, key = Entry::listKey) { entry ->
                     val book = remember(entry) { entry.book() }
-                    BookRow(book, play = { r.play(entry.itemId, collection = id) })
+                    val detail =
+                        when {
+                            !entry.trackCurrent -> "音频已更换，请重新选集"
+                            !entry.playable -> "暂不可播放"
+                            entry.track != null ->
+                                listOfNotNull(
+                                        entry.title,
+                                        "第 ${entry.track.ordinal} 集"
+                                            .takeUnless {
+                                                entry.listTitle.replace(" ", "") ==
+                                                    "第${entry.track.ordinal}集"
+                                            },
+                                        clock(entry.track.durationMs),
+                                    )
+                                    .joinToString(" · ")
+                            else -> null
+                        }
+                    BookRow(
+                        book,
+                        detail,
+                        title = entry.listTitle,
+                        onOpen =
+                            if (entry.track != null && entry.playable)
+                                ({ r.playEntry(list, entry) })
+                            else null,
+                    ) {
+                        val playing =
+                            state.owner == r.id &&
+                                state.itemId == entry.itemId &&
+                                state.playRequested &&
+                                (if (entry.track == null) state.favorites == null
+                                else
+                                    state.favorites?.current?.track?.trackId == entry.track.trackId)
+                        FilledTonalIconButton(
+                            { if (playing) r.controls.toggle() else r.playEntry(list, entry) },
+                            enabled = entry.playable,
+                        ) {
+                            ReaderIcon(
+                                if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+                                if (playing) "暂停${entry.listTitle}" else "收听${entry.listTitle}",
+                            )
+                        }
+                    }
                 }
             }
         }
     }
     if (value != null && dialog.isNotEmpty()) {
-        val ids = value.items.map { it.itemId }
+        val ids = value.items.map(Entry::listKey)
         when (dialog) {
             "downloads" -> if (canBatch) DownloadSelection(value) { dialog = "" }
             "rename" ->
@@ -248,82 +376,16 @@ fun ListScreen(id: String) {
             "delete" ->
                 Confirm("删除书单", "书籍、收听记录和本机文件都会保留。", "删除", { dialog = "" }) {
                     r.vm.launch {
-                        r.api.deleteList(id, value.revision)
+                        r.api.deleteList(
+                            id,
+                            value.revision,
+                            true.takeIf { r.site.collectionTracks },
+                        )
                         r.vm.lists.forget(r.connection, id)
                         r.back()
                         r.changes.listChanged(id)
                     }
                 }
-        }
-    }
-}
-
-@Composable
-internal fun QueueSheet(state: PlayState, close: () -> Unit) {
-    val r = reader
-    val id = state.collectionId ?: PLAY_QUEUE
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
-    val data =
-        fetch(id, refresh = listOf(r.changes.listVersion(id), network), slot = "queue") {
-            r.vm.lists.load(r.connection, id)
-        }
-    Sheet(data.value?.content?.label ?: "播放队列", close) {
-        data.Content { snapshot ->
-            val list = snapshot.content
-            val at = list.items.indexOfFirst { it.itemId == state.itemId }
-            val following = state.collectionId == id && at >= 0
-            if (snapshot.offline) Hint("仅显示本机已下载且许可有效的书。")
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Hint(
-                    when {
-                        list.items.isEmpty() -> "长按其他书封即可安排下一本。"
-                        !following -> "点播放按钮从所选书目开始收听。"
-                        !r.prefs.automaticNext -> "已关闭自动连播"
-                        at == list.items.lastIndex -> "当前为最后一本"
-                        else -> "第 ${at + 1} 本 · 后面还有 ${list.items.lastIndex - at} 本"
-                    },
-                    Modifier.weight(1f),
-                )
-                TextButton({ r.go("list/$id") }) { Text("管理书单") }
-            }
-            if (list.items.isNotEmpty()) {
-                val position = rememberLazyListState()
-                LaunchedEffect(state.itemId, list.collectionId) {
-                    if (at > 0) position.scrollToItem(at - 1)
-                }
-                LazyColumn(state = position, modifier = Modifier.fillMaxWidth()) {
-                    itemsIndexed(list.items, key = { _, entry -> entry.itemId }) { index, entry ->
-                        val book = remember(entry) { entry.book() }
-                        val label =
-                            when {
-                                index == at -> "当前收听"
-                                following && index == at + 1 -> "下一本"
-                                else -> "第 ${index + 1} 本"
-                            }
-                        BookRow(
-                            book,
-                            label,
-                            trailing = {
-                                val pause = index == at && state.playRequested
-                                FilledTonalIconButton(
-                                    {
-                                        close()
-                                        if (index == at && following) r.controls.toggle()
-                                        else r.play(entry.itemId, collection = id)
-                                    },
-                                    enabled = book.canListen,
-                                ) {
-                                    ReaderIcon(
-                                        if (pause && following) R.drawable.ic_pause
-                                        else R.drawable.ic_play_arrow,
-                                        if (pause && following) "暂停" else "播放${entry.title}",
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
-            }
         }
     }
 }

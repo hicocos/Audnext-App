@@ -1,26 +1,56 @@
 package com.audnext.reader
 
-import com.audnext.reader.data.queueOrder
+import com.audnext.reader.core.json
+import com.audnext.reader.data.ActiveOrder
+import com.audnext.reader.data.Preferences
 import com.audnext.reader.data.update
+import com.audnext.reader.data.withoutLegacyQueue
 import com.audnext.reader.domain.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ReaderFlowTest {
+    private val legacyId = "00000000-0000-0000-0000-000000000000"
+    private val listId = "7db05af8-4887-4835-9334-2d09816725f1"
+
     @Test
-    fun nextBookMovesOnlyTheSelectedTitle() {
-        val prior = listOf("A", "B", "C", "D")
-        assertEquals(listOf("B", "C", "A", "D"), queueOrder(prior, "A", "C"))
-        assertEquals(listOf("E", "D", "A", "B", "C"), queueOrder(prior, "D", "E"))
-        assertEquals(prior, queueOrder(prior, "C", null))
+    fun oldServerResponsesOnlyExposeNamedLists() {
+        val response =
+            json.decodeFromString<Page<BookList>>(
+                """{"items":[{"collection_id":"$legacyId","revision":2,"name":null,"items":[]},
+                   {"collection_id":"$listId","revision":1,"name":"待听","items":[]}]}"""
+            )
+        val lists = response.items.filter(BookList::isNamed)
+        assertEquals(listOf("待听"), lists.map { it.label })
+        assertEquals(false, lists.single().copy(collectionId = legacyId).isNamed)
+        assertEquals(false, lists.single().copy(name = " ").isNamed)
+        assertThrows(IllegalArgumentException::class.java) {
+            response.items.first().update(listOf("book"), "待听")
+        }
+    }
+
+    @Test
+    fun upgradeDropsOldPlaybackContextAndPreservesBookListsAndOtherPreferences() {
+        val old =
+            Preferences(
+                homeActions = listOf("favorites", "queue", "lists"),
+                activeOrder = ActiveOrder("book", legacyId),
+                speed = 1.75f,
+            )
+        val clean = old.withoutLegacyQueue()
+        assertEquals(old.copy(homeActions = listOf("favorites", "lists"), activeOrder = null), clean)
+        val named = clean.copy(activeOrder = ActiveOrder("book", listId))
+        assertEquals(named, named.withoutLegacyQueue())
+        assertEquals(Preferences(), Preferences().withoutLegacyQueue())
     }
 
     @Test
     fun appendSendsAnEmptyBaseAndOnlyNewMembers() {
-        val source = BookList("queue", 14, null, listOf(Entry("A", "A"), Entry("B", "B")))
+        val source = BookList(listId, 14, "待听", listOf(Entry("A", "A"), Entry("B", "B")))
         val change = source.update(listOf("A", "B", "C"))
-        assertEquals(ListUpdate(14, listOf("C"), null, emptyList()), change)
-        assertEquals(ListUpdate(14, emptyList(), null, listOf("A")), source.update(listOf("B")))
+        assertEquals(ListUpdate(14, listOf("C"), "待听", emptyList()), change)
+        assertEquals(ListUpdate(14, emptyList(), "待听", listOf("A")), source.update(listOf("B")))
     }
 
     @Test

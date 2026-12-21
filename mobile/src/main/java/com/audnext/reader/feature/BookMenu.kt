@@ -5,9 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
-import com.audnext.reader.data.PLAY_QUEUE
 import com.audnext.reader.domain.Book
 
 data class BookShortcuts(val book: Book, val recentRevision: Long? = null)
@@ -16,14 +14,6 @@ data class BookShortcuts(val book: Book, val recentRevision: Long? = null)
 internal fun BookMenu(selection: BookShortcuts) {
     val r = reader
     val original = selection.book
-    val state by r.controls.state.collectAsStateWithLifecycle()
-    val after =
-        state.book?.itemId?.takeIf {
-            it != original.itemId &&
-                state.owner == r.id &&
-                !state.finished &&
-                (state.collectionId == null || state.collectionId == PLAY_QUEUE)
-        }
     val detail =
         fetch(original.itemId) {
             if (
@@ -54,20 +44,6 @@ internal fun BookMenu(selection: BookShortcuts) {
                     if (playing) r.controls.toggle() else r.play(book.itemId)
                 }
             }
-            if (book.canListen && state.itemId != book.itemId) {
-                RowItem(
-                    R.drawable.ic_skip_next,
-                    if (after == null) "加入播放队列" else "下一本播放",
-                    if (after != null && !r.prefs.automaticNext) "已关闭自动连播，可从队列手动播放" else null,
-                ) {
-                    dismiss()
-                    r.vm.launch(if (after == null) "已加入播放队列" else "已排到下一本") {
-                        r.vm.lists.enqueue(r.connection, book.itemId, after)
-                        if (after != null) r.controls.followQueue(after)
-                        r.changes.listChanged(PLAY_QUEUE)
-                    }
-                }
-            }
             RowItem(R.drawable.ic_auto_stories, "书籍详情") {
                 dismiss()
                 r.book(book.itemId)
@@ -84,7 +60,7 @@ internal fun BookMenu(selection: BookShortcuts) {
             }
             RowItem(R.drawable.ic_playlist_add, "加入书单") {
                 dismiss()
-                r.addToList = book
+                r.addToList = ListTarget(book)
             }
             RowItem(R.drawable.ic_history, "收听明细") {
                 dismiss()

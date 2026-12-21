@@ -126,7 +126,6 @@ private fun WidePlayer() {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Action(R.drawable.ic_playlist_play, "播放队列") { r.sheet = "queue" }
                 Action(R.drawable.ic_open_in_full, "展开播放器") { r.go("player") }
             }
             val sizeModifier =

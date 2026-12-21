@@ -5,8 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,6 +25,11 @@ import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
 
+internal data class ListChoice(val book: Book, val tracks: List<Track> = emptyList()) {
+    val keys =
+        if (tracks.isEmpty()) listOf(book.itemId) else tracks.map { "${book.itemId}/${it.trackId}" }
+}
+
 /**
  * A picker belongs to a single collection screen. Books and the query survive rotation; no
  * oversized lists of titles or IDs are saved in the activity's instance-state bundle.
@@ -37,10 +40,9 @@ internal class ListPicker : ViewModel() {
     var page by mutableIntStateOf(0)
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
-    val selected = mutableStateListOf<Book>()
-    val order by derivedStateOf {
-        selected.mapIndexed { index, book -> book.itemId to index + 1 }.toMap()
-    }
+    val selected = mutableStateListOf<ListChoice>()
+    val choices by derivedStateOf { selected.associateBy { it.book.itemId } }
+    val count by derivedStateOf { selected.sumOf { it.keys.size } }
 
     fun start(value: BookList) {
         selected.clear()
@@ -57,10 +59,11 @@ internal class ListPicker : ViewModel() {
         error = null
     }
 
-    fun choose(book: Book) {
+    fun choose(book: Book, tracks: List<Track>) {
         if (busy) return
-        val index = order[book.itemId]
-        if (index == null) selected.add(book) else selected.removeAt(index - 1)
+        val row = ListChoice(book, tracks)
+        val index = selected.indexOfFirst { it.book.itemId == book.itemId }
+        if (index < 0) selected.add(row) else selected[index] = row
     }
 
     fun append(r: Reader) {
@@ -68,25 +71,15 @@ internal class ListPicker : ViewModel() {
         if (busy || selected.isEmpty()) return
         busy = true
         error = null
-        val wanted = selected.map { it.itemId }
+        val wanted = selected.flatMap { it.keys }
         viewModelScope.launch {
-            val result = attempt {
-                check(r.vm.accounts.current.value === r.connection) { "账号已切换" }
-                val latest = r.vm.lists.load(r.connection, source.collectionId)
-                check(!latest.offline) { "连接站点后才能保存，当前选择仍会保留" }
-                val list = latest.content
-                val existing = list.items.map { it.itemId }
-                val combined = (existing + wanted).distinct()
-                if (combined != existing) r.changeList(list, combined)
-                else r.changes.listChanged(source.collectionId)
-                combined.size - existing.size
-            }
+            val result = attempt { r.appendToList(source, wanted) }
             busy = false
             result
                 .onSuccess { count ->
                     close()
                     r.notice(
-                        if (count == 0) "所选书籍已在${source.label}中" else "已向${source.label}添加 $count 本"
+                        if (count == 0) "所选内容已在${source.label}中" else "已向${source.label}添加 $count 项"
                     )
                 }
                 .onFailure {
@@ -102,8 +95,9 @@ internal class ListPicker : ViewModel() {
 internal fun PickListBooks(picker: ListPicker) {
     val r = reader
     val source = picker.base ?: return
-    val existing = remember(source) { source.items.mapTo(mutableSetOf()) { it.itemId } }
+    val existing = remember(source) { source.items.mapTo(mutableSetOf()) { it.currentKey } }
     var discard by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<Book?>(null) }
     var q by remember { mutableStateOf(picker.query.trim()) }
     val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
     val tabs = if (r.availableInLibrary.isNotEmpty()) listOf(0, 1, 2, 3) else listOf(0, 1, 3)
@@ -144,7 +138,7 @@ internal fun PickListBooks(picker: ListPicker) {
     val titles =
         when {
             data != null -> data.items
-            page == 3 -> picker.selected.toList()
+            page == 3 -> picker.selected.map { it.book }
             page == 1 -> r.resumeCandidates
             else -> remember(r.availableInLibrary) { r.availableInLibrary.map { it.book() } }
         }
@@ -158,7 +152,27 @@ internal fun PickListBooks(picker: ListPicker) {
                     }
                 }
         }
-    val available = filtered.filterNot { it.itemId in existing || it.itemId in picker.order }
+    val available = filtered.filterNot { it.itemId in existing || it.itemId in picker.choices }
+    val listState = key(page, q) { rememberLazyListState() }
+    picking?.let { book ->
+        val keys =
+            existing
+                .asSequence()
+                .filter { it.startsWith("${book.itemId}/") }
+                .map { it.substringAfter('/') }
+                .toSet()
+        EpisodePicker(
+            book,
+            existing = keys,
+            initial = picker.choices[book.itemId]?.tracks.orEmpty(),
+            wholeAdded = book.itemId in existing,
+            close = { picking = null },
+        ) { tracks ->
+            picker.choose(book, tracks)
+            picking = null
+        }
+        return
+    }
     Dialog(
         onDismissRequest = ::dismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -175,7 +189,7 @@ internal fun PickListBooks(picker: ListPicker) {
                     ) {
                         Action(R.drawable.ic_close, "取消添加", enabled = !picker.busy) { dismiss() }
                         Text(
-                            "添加到${source.label}",
+                            if (page == 3) "核对已选内容" else "选择专辑",
                             Modifier.weight(1f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -189,20 +203,22 @@ internal fun PickListBooks(picker: ListPicker) {
                             ) {
                                 Text("清空选择")
                             }
-                        else
+                        else if (!r.site.collectionTracks)
                             TextButton(
-                                { picker.selected.addAll(available) },
+                                { picker.selected.addAll(available.map { ListChoice(it) }) },
                                 enabled = !picker.busy && available.isNotEmpty(),
                             ) {
                                 Text(if (data?.cursor == null) "全选" else "选择已载入")
                             }
                     }
+                    Hint("添加到「${source.label}」", maxLines = 1)
+                    Spacer(Modifier.height(8.dp))
                     if (page != 3)
-                        SearchBox(picker.query, "搜索书名、作者或演播") { picker.query = it.take(120) }
+                        PickerSearch(picker.query, "搜索书名、作者或演播") { picker.query = it.take(120) }
                     Spacer(Modifier.height(10.dp))
                     ChipLine(
                         tabs.map { index ->
-                            if (index == 3) "已选 ${picker.selected.size}" else keys[index]
+                            if (index == 3) "已选 ${picker.count}" else keys[index]
                         },
                         tabs.indexOf(page),
                     ) {
@@ -210,22 +226,26 @@ internal fun PickListBooks(picker: ListPicker) {
                     }
                     Spacer(Modifier.height(8.dp))
                     key(page, q) {
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                            items(filtered, key = { it.itemId }) { book ->
-                                val index = picker.order[book.itemId]
+                        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
+                            items(filtered, key = Book::itemId) { book ->
+                                val choice = picker.choices[book.itemId]
                                 val present = book.itemId in existing
+                                val canPick =
+                                    r.site.collectionTracks && book.card?.hasAudio != false
                                 Row(
                                     Modifier.fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .toggleable(
-                                            index != null,
-                                            enabled = !present && !picker.busy,
-                                            role = Role.Checkbox,
+                                        .clickable(
+                                            enabled = !picker.busy && (canPick || !present),
+                                            role = Role.Button,
+                                            onClickLabel = if (canPick) "选择单集" else "选择专辑",
                                         ) {
-                                            picker.choose(book)
+                                            if (canPick) picking = book
+                                            else if (choice != null) picker.selected.remove(choice)
+                                            else picker.choose(book, emptyList())
                                         }
                                         .padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(13.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     BookArt(book, Modifier.width(53.dp))
@@ -239,25 +259,29 @@ internal fun PickListBooks(picker: ListPicker) {
                                             overflow = TextOverflow.Ellipsis,
                                             fontWeight = FontWeight.Medium,
                                         )
-                                        Hint(book.subtitle(), maxLines = 1)
-                                    }
-                                    if (present) Hint("已添加")
-                                    else if (index != null) {
-                                        Box(
-                                            Modifier.size(31.dp)
-                                                .background(colors.primary, CircleShape),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                index.toString(),
-                                                color = colors.onPrimary,
-                                                fontSize = 13.sp,
-                                            )
+                                        when {
+                                            choice != null ->
+                                                Hint(
+                                                    episodeSelection(choice.tracks),
+                                                    maxLines = 2,
+                                                    color = colors.primary,
+                                                )
+                                            present -> Hint("已加入整本")
+                                            else -> Hint(book.subtitle(), maxLines = 1)
                                         }
-                                    } else
+                                    }
+                                    if (choice != null)
+                                        Action(
+                                            R.drawable.ic_close,
+                                            "取消选择${book.title}",
+                                            enabled = !picker.busy,
+                                        ) {
+                                            picker.selected.remove(choice)
+                                        }
+                                    else if (canPick)
                                         ReaderIcon(
-                                            R.drawable.ic_radio_button_unchecked,
-                                            null,
+                                            R.drawable.ic_chevron_right,
+                                            "选择单集",
                                             tint = muted,
                                         )
                                 }
@@ -265,26 +289,25 @@ internal fun PickListBooks(picker: ListPicker) {
                             if (data != null) item { data.Tail("未找到可添加的书") }
                             else if (filtered.isEmpty())
                                 item {
-                                    StatusPanel(if (page == 3) "还没有选择书籍" else "没有可添加的书")
+                                    StatusPanel(if (page == 3) "还没有选择内容" else "没有可添加的书")
                                 }
                         }
                     }
                     picker.error?.let { Hint(it, color = colors.error) }
-                    if (picker.error == null)
-                        Hint("按点选顺序追加，原有书目保持不变。", Modifier.padding(top = 7.dp))
+                    if (picker.error == null) Hint("按专辑选择顺序和集数顺序添加。", Modifier.padding(top = 7.dp))
                     ReaderButton(
                         { picker.append(r) },
                         Modifier.fillMaxWidth().padding(vertical = 10.dp).heightIn(min = 49.dp),
                         enabled = !picker.busy && picker.selected.isNotEmpty(),
                     ) {
-                        Text(if (picker.busy) "正在添加" else "添加 ${picker.selected.size} 本书")
+                        Text(if (picker.busy) "正在添加" else "添加 ${picker.count} 项")
                     }
                 }
             }
         }
     }
     if (discard)
-        Confirm("放弃已选书籍", "这次选中的 ${picker.selected.size} 本书还没有添加。", "放弃", { discard = false }) {
+        Confirm("放弃已选内容", "这次选中的 ${picker.count} 项还没有添加。", "放弃", { discard = false }) {
             picker.close()
         }
 }

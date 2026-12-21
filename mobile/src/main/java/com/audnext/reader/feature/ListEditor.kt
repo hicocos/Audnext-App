@@ -29,6 +29,8 @@ import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.BookList
 import com.audnext.reader.domain.Entry
+import com.audnext.reader.domain.albumRange
+import com.audnext.reader.domain.moveAlbum
 import kotlinx.coroutines.launch
 
 /**
@@ -67,15 +69,14 @@ internal class ListEditor : ViewModel() {
 
     fun move(from: Int, to: Int): Boolean {
         if (saving || from !in rows.indices || to !in rows.indices || to == from) return false
-        rows.add(to, rows.removeAt(from))
-        return true
+        return rows.moveAlbum(from, to)
     }
 
     fun save(r: Reader) {
         val initial = source ?: return
         if (!dirty || saving) return
         saving = true
-        val sequence = rows.map { it.itemId }
+        val sequence = rows.map { it.listKey }
         viewModelScope.launch {
             val result = attempt { r.changeList(initial, sequence) }
             saving = false
@@ -129,7 +130,7 @@ internal fun EditOrder(editor: ListEditor) {
             if (
                 target != null &&
                     target.key != id &&
-                    editor.rows.getOrNull(current.index)?.itemId == id
+                    editor.rows.getOrNull(current.index)?.listKey == id
             ) {
                 move(current.index, target.index)
             }
@@ -172,7 +173,11 @@ internal fun EditOrder(editor: ListEditor) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val removed = base.items.size - editor.rows.size
                     Hint(
-                        if (removed > 0) "保存后会从书单移除 $removed 本书" else "拖动左侧手柄，或点右侧菜单调整",
+                        when {
+                            removed > 0 -> "保存后会从书单移除 $removed 项"
+                            base.items.any { it.track != null } -> "同专辑按集序排列，拖动可移动整组选集。"
+                            else -> "拖动左侧手柄，或点右侧菜单调整"
+                        },
                         Modifier.weight(1f).padding(horizontal = 12.dp),
                         maxLines = 2,
                     )
@@ -184,9 +189,9 @@ internal fun EditOrder(editor: ListEditor) {
                 HorizontalDivider()
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list) {
                     if (editor.rows.isEmpty()) item { StatusPanel("书单已清空", "点「还原」可以找回原书单。") }
-                    itemsIndexed(editor.rows, key = { _, entry -> entry.itemId }) { index, entry ->
+                    itemsIndexed(editor.rows, key = { _, entry -> entry.listKey }) { index, entry ->
                         val book = remember(entry) { entry.book() }
-                        val active = dragging == entry.itemId
+                        val active = dragging == entry.listKey
                         var menu by remember { mutableStateOf(false) }
                         fun place(to: Int): Boolean {
                             val moved = editor.move(index, to)
@@ -198,7 +203,7 @@ internal fun EditOrder(editor: ListEditor) {
                                 Modifier.zIndex(1f).graphicsLayer {
                                     val info =
                                         list.layoutInfo.visibleItemsInfo.firstOrNull {
-                                            it.key == entry.itemId
+                                            it.key == entry.listKey
                                         }
                                     if (info != null)
                                         translationY = center - (info.offset + info.size / 2f)
@@ -226,18 +231,18 @@ internal fun EditOrder(editor: ListEditor) {
                                                 },
                                             )
                                     }
-                                    .pointerInput(entry.itemId, editor.saving) {
+                                    .pointerInput(entry.listKey, editor.saving) {
                                         if (!editor.saving)
                                             detectVerticalDragGestures(
                                                 onDragStart = {
                                                     val info =
                                                         list.layoutInfo.visibleItemsInfo
                                                             .firstOrNull {
-                                                                it.key == entry.itemId
+                                                                it.key == entry.listKey
                                                             }
                                                     if (info != null) {
                                                         center = info.offset + info.size / 2f
-                                                        dragging = entry.itemId
+                                                        dragging = entry.listKey
                                                     }
                                                 },
                                                 onDragCancel = { dragging = null },
@@ -253,38 +258,47 @@ internal fun EditOrder(editor: ListEditor) {
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                ReaderIcon(R.drawable.ic_drag_handle, "拖动${book.title}", tint = muted)
+                                ReaderIcon(
+                                    R.drawable.ic_drag_handle,
+                                    "拖动${entry.listTitle}",
+                                    tint = muted,
+                                )
                             }
                             BookArt(book, Modifier.width(50.dp))
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(
-                                    book.title,
+                                    entry.listTitle,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Hint("第 ${index + 1} 本")
+                                Hint(
+                                    if (entry.track == null) "第 ${index + 1} 项"
+                                    else "${entry.title} · 第 ${entry.track.ordinal} 集",
+                                    maxLines = 1,
+                                )
                             }
                             Box {
                                 Action(
                                     R.drawable.ic_more_vert,
-                                    "调整${book.title}",
+                                    "调整${entry.listTitle}",
                                     enabled = !editor.saving,
                                 ) {
                                     menu = true
                                 }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    val group = editor.rows.albumRange(index)
                                     val destinations =
                                         listOf(
                                             "移到最前" to 0,
-                                            "上移" to (index - 1),
-                                            "下移" to (index + 1),
+                                            "上移" to (group.first - 1),
+                                            "下移" to (group.last + 1),
                                             "移到最后" to editor.rows.lastIndex,
                                         )
                                     for ((label, to) in destinations) {
                                         DropdownMenuItem(
                                             text = { Text(label) },
-                                            enabled = to in editor.rows.indices && to != index,
+                                            enabled = to in editor.rows.indices && to !in group,
                                             onClick = {
                                                 menu = false
                                                 place(to)

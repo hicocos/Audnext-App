@@ -22,7 +22,11 @@ import com.audnext.reader.domain.*
 import com.audnext.reader.playback.PlayState
 
 /** Order is shared by the full player and the tablet side panel. */
-internal enum class PlayerTool(val label: String, @param:DrawableRes val icon: Int, val panel: String) {
+internal enum class PlayerTool(
+    val label: String,
+    @param:DrawableRes val icon: Int,
+    val panel: String,
+) {
     CHAPTERS("目录", R.drawable.ic_list, "chapters"),
     SPEED("倍速", R.drawable.ic_speed, "speed"),
     TIMER("定时", R.drawable.ic_timer, "timer"),
@@ -33,12 +37,13 @@ internal enum class PlayerTool(val label: String, @param:DrawableRes val icon: I
 
 // Very narrow multi-window panes wrap in reading order without losing buttons or shrinking targets.
 internal fun playerToolRows(widthDp: Int): List<List<PlayerTool>> {
-    val columns = when {
-        widthDp >= 6 * 48 -> 6
-        widthDp >= 3 * 48 -> 3
-        widthDp >= 2 * 48 -> 2
-        else -> 1
-    }
+    val columns =
+        when {
+            widthDp >= 6 * 48 -> 6
+            widthDp >= 3 * 48 -> 3
+            widthDp >= 2 * 48 -> 2
+            else -> 1
+        }
     return PlayerTool.entries.chunked(columns)
 }
 
@@ -72,7 +77,9 @@ internal fun PlayerTools(state: PlayState) {
             rows.forEach { tools ->
                 Row(Modifier.fillMaxWidth()) {
                     tools.forEach { tool ->
-                        ToolButton(tool.icon, tool.label, active(tool), value(tool)) { r.sheet = tool.panel }
+                        ToolButton(tool.icon, tool.label, active(tool), value(tool)) {
+                            r.sheet = tool.panel
+                        }
                     }
                 }
             }
@@ -90,23 +97,27 @@ private fun RowScope.ToolButton(
 ) {
     val input = remember { MutableInteractionSource() }
     Box(
-        Modifier.weight(1f)
-            .height(48.dp)
-            .toolContact(active, input, click)
-            .semantics {
-                contentDescription = label
-                if (value != null) stateDescription = value
-            },
+        Modifier.weight(1f).height(48.dp).toolContact(active, input, click).semantics {
+            contentDescription = label
+            if (value != null) stateDescription = value
+        },
         contentAlignment = Alignment.Center,
     ) {
-        val symbol = when {
-            !active -> icon
-            icon == R.drawable.ic_speed -> R.drawable.ic_speed_filled
-            icon == R.drawable.ic_timer -> R.drawable.ic_timer_filled
-            icon == R.drawable.ic_equalizer -> R.drawable.ic_equalizer_filled
-            else -> icon
-        }
-        ReaderIcon(symbol, null, Modifier.size(26.dp), if (active) colors.primary else colors.onSurface, input)
+        val symbol =
+            when {
+                !active -> icon
+                icon == R.drawable.ic_speed -> R.drawable.ic_speed_filled
+                icon == R.drawable.ic_timer -> R.drawable.ic_timer_filled
+                icon == R.drawable.ic_equalizer -> R.drawable.ic_equalizer_filled
+                else -> icon
+            }
+        ReaderIcon(
+            symbol,
+            null,
+            Modifier.size(26.dp),
+            if (active) colors.primary else colors.onSurface,
+            input,
+        )
         if (active)
             Box(
                 Modifier.align(Alignment.BottomCenter)
@@ -132,16 +143,26 @@ internal fun MoreActions(state: PlayState, book: Book, close: () -> Unit) {
                     if (state.loop != null) R.drawable.ic_repeat_filled else R.drawable.ic_repeat,
                     "片段复听",
                     value = if (state.loop != null) "已开启" else null,
-                ) { r.sheet = "repeat" }
+                ) {
+                    r.sheet = "repeat"
+                }
             RowItem(R.drawable.ic_skip_next, "跳过片头片尾") { r.sheet = "skip" }
             RowItem(R.drawable.ic_subtitles, "字幕跟读") { r.go("captions") }
             RowItem(R.drawable.ic_graphic_eq, "切换播放来源", value = state.source) {
                 r.sheet = "source"
             }
             HorizontalDivider(color = colors.outlineVariant)
-            RowItem(R.drawable.ic_playlist_add, "加入书单") {
-                close()
-                r.addToList = book
+            if (r.site.collectionTracks && state.timeline?.tracks?.isNotEmpty() == true) {
+                RowItem(R.drawable.ic_playlist_add, "加入书单", "仅加入当前单集") {
+                    // Freeze the target on tap even if playback advances while
+                    // the reader is choosing the destination list.
+                    val current = r.controls.state.value
+                    val target = current.listTarget(r.id)
+                    if (target != null) {
+                        close()
+                        r.addToList = target
+                    } else r.notice("当前音频不可用，请重试")
+                }
             }
             if (r.local(book.itemId) != null) {
                 RowItem(R.drawable.ic_offline_pin, "管理本机副本") { r.go("downloads") }

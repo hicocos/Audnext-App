@@ -96,7 +96,7 @@ fun DetailScreen(id: String, topInset: Dp) {
                 val liked = r.isFavorite(book)
                 AlbumHeart(liked) { r.favorite(book) }
                 Action(R.drawable.ic_playlist_add, "加入书单", Color.White) {
-                    r.addToList = book
+                    r.addToList = ListTarget(book)
                 }
                 Box {
                     Action(R.drawable.ic_more_horiz, "更多书籍操作", Color.White) { more = true }

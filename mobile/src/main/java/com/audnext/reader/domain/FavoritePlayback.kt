@@ -29,7 +29,11 @@ data class FavoriteAudio(
     }
 }
 
-data class FavoriteOrder(val entries: List<FavoriteAudio>, val index: Int) {
+data class FavoriteOrder(
+    val entries: List<FavoriteAudio>,
+    val index: Int,
+    val list: ListRun? = null,
+) {
     val current: FavoriteAudio
         get() = entries[index]
 

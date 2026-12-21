@@ -15,8 +15,8 @@ android {
         applicationId = "com.audnext.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.gradleProperty("audnextVersionCode").orNull?.toInt() ?: 20
-        versionName = providers.gradleProperty("audnextVersionName").orNull ?: "0.0.10"
+        versionCode = providers.gradleProperty("audnextVersionCode").orNull?.toInt() ?: 22
+        versionName = providers.gradleProperty("audnextVersionName").orNull ?: "0.0.11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -61,7 +61,7 @@ internal fun GlassPlayerHeader(state: PlayState) {
         }
         Column(
             Modifier.fillMaxWidth()
-                .padding(horizontal = if (book == null) small else if (tight) 78.dp else 92.dp)
+                .padding(horizontal = small)
                 .clip(CircleShape)
                 .clickable(enabled = book != null, onClickLabel = "查看书籍详情") {
                     book?.let { r.book(it.itemId) }
@@ -96,17 +96,7 @@ internal fun GlassPlayerHeader(state: PlayState) {
                 )
             }
         }
-        if (book != null) {
-            Row(
-                Modifier.align(Alignment.CenterEnd).height(small).liquid(reactive = true),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton({ r.sheet = "queue" }, Modifier.size(if (tight) 38.dp else 44.dp)) {
-                    ReaderIcon(R.drawable.ic_playlist_play, "播放队列")
-                }
-                PlayerTrackHeart(state, Modifier.size(if (tight) 38.dp else 44.dp))
-            }
-        }
+        PlayerTrackHeart(state, Modifier.align(Alignment.CenterEnd).size(small).liquid(reactive = true))
     }
 }
 
