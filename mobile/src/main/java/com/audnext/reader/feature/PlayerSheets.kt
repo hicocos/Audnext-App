@@ -41,7 +41,10 @@ fun PlayerSheets() {
     }
     when (r.sheet) {
         "more" -> MoreActions(state, book, close)
-        "chapters" -> Sheet("目录", close) { ChapterDirectory(book, state.positionMs, true) }
+        "chapters" ->
+            Sheet("目录", close) {
+                ChapterDirectory(book, book.chapterPosition(r.id, state), inPlayer = true)
+            }
         "marks" -> Sheet("书签", close) { Marks(book, state.positionMs, true) }
         "speed" ->
             Sheet("播放倍速", close) { SpeedOptions(state.speed, book.itemId, r.controls::speed) }

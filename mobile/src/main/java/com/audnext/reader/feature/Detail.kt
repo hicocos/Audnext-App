@@ -19,13 +19,24 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
+
+// Some desc.txt files contain literal PowerShell line breaks. Keep inline code
+// such as `name` and `n` intact, and restore paragraphs after HTML conversion.
+private val singleBreak = Regex("`n(?![a-zA-Z0-9_`])")
+
+internal fun albumDescription(source: String): String {
+    val text =
+        if (source.contains(Regex("<[a-zA-Z!/][^>]*>")))
+            Html.fromHtml(source, Html.FROM_HTML_MODE_COMPACT).toString()
+        else source
+    return text.replace("`r`n", "\n").replace("`n`n", "\n\n").replace(singleBreak, "\n").trim()
+}
 
 @Composable
 fun DetailScreen(id: String, topInset: Dp) {
@@ -69,18 +80,18 @@ fun DetailScreen(id: String, topInset: Dp) {
     val saved by
         remember(r.id, id) { r.vm.dao.watchBook(r.id, id) }.collectAsStateWithLifecycle(null)
     val cached = remember(saved) { saved?.position() }
-    val position =
+    val resume =
         when {
-            live.owner == r.id && live.book?.itemId == id -> live.positionMs
             saved?.unconfirmed == true &&
                 cached != null &&
-                cached.mediaVersionId == book?.mediaVersionId -> cached.bookMs
+                cached.mediaVersionId == book?.mediaVersionId -> cached
             progress.value?.position?.mediaVersionId == book?.mediaVersionId ->
-                progress.value?.position?.bookMs ?: 0L
-            (network == null || progress.busy || progress.error != null) &&
-                cached?.mediaVersionId == book?.mediaVersionId -> cached?.bookMs ?: 0L
-            else -> 0L
+                progress.value?.position
+            network == null || progress.busy || progress.error != null -> cached
+            else -> null
         }
+    val chapterPosition = book?.chapterPosition(r.id, live, resume)
+    val position = chapterPosition?.ms ?: 0L
     // Extend only the album into the status area. Changing the scaffold padding
     // here would also displace the outgoing home page during navigation.
     Box(
@@ -211,7 +222,14 @@ fun DetailScreen(id: String, topInset: Dp) {
                     TabBody(tab, 3, { tab = it }) {
                         sections.SaveableStateProvider("$id/$tab") {
                             when (tab) {
-                                0 -> ChapterDirectory(current, position, false, header, directory)
+                                0 ->
+                                    ChapterDirectory(
+                                        current,
+                                        chapterPosition,
+                                        false,
+                                        header,
+                                        directory,
+                                    )
                                 1 -> Marks(current, position, false, header, bookmarks)
                                 else -> Related(current, header, related)
                             }
@@ -296,14 +314,7 @@ private fun BookSummary(
     val loaded = local?.status == DownloadRow.READY
     val playing = r.playingId == book.itemId
     val denied = book.permissions?.play != true || book.playbackProblem != null || layout == null
-    val summary =
-        remember(book.description) {
-            book.description?.let {
-                if (it.contains(Regex("<[a-zA-Z!/][^>]*>")))
-                    Html.fromHtml(it, Html.FROM_HTML_MODE_COMPACT).toString().trim()
-                else it.trim()
-            }
-        }
+    val summary = remember(book.description) { book.description?.let(::albumDescription) }
     AlbumPlayback(book, at, completed, playing || loaded || (book.canListen && !denied), r::download)
     if (!book.canListen || denied && !loaded) {
         Hint(book.statusText.ifBlank { "此书暂无可用的音轨" }, Modifier.padding(top = 8.dp), colors.error)

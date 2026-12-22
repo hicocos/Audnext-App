@@ -191,7 +191,7 @@ private fun WidePlayer() {
             if (splitDirectory) {
                 HorizontalDivider(color = colors.outlineVariant)
                 Box(Modifier.weight(1f)) {
-                    ChapterDirectory(book, state.positionMs, inPlayer = true)
+                    ChapterDirectory(book, book.chapterPosition(r.id, state), inPlayer = true)
                 }
             }
         }

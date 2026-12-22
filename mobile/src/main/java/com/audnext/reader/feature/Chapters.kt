@@ -23,20 +23,44 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
+import com.audnext.reader.playback.PlayState
 import com.audnext.reader.sync.BookmarkStore.Choice
 import kotlinx.coroutines.*
 
+internal data class ChapterPosition(val ms: Long, val playing: Boolean = false)
+
+// A saved position can locate a chapter. Only the matching live player can mark it playing.
+internal fun Book.chapterPosition(
+    owner: String,
+    state: PlayState,
+    resume: Position? = null,
+): ChapterPosition? {
+    val version = timeline?.mediaVersionId ?: mediaVersionId ?: return null
+    if (
+        state.owner == owner &&
+            state.book?.itemId == itemId &&
+            state.timeline?.mediaVersionId == version &&
+            state.openingId == null
+    ) {
+        return ChapterPosition(
+            state.positionMs,
+            state.playing && !state.finished && state.error == null && state.preparing == null,
+        )
+    }
+    return resume?.takeIf { it.mediaVersionId == version }?.let { ChapterPosition(it.bookMs) }
+}
+
 @Composable
-fun ChapterDirectory(
+internal fun ChapterDirectory(
     book: Book,
-    position: Long,
+    position: ChapterPosition?,
     inPlayer: Boolean,
     header: @Composable () -> Unit = {},
     list: LazyListState = rememberLazyListState(),
 ) {
     val r = reader
     val layout = book.timeline
-    val current = layout?.chapterIndex(position) ?: -1
+    val current = position?.let { layout?.chapterIndex(it.ms) } ?: -1
     val scope = rememberCoroutineScope()
     var query by rememberSaveable(book.itemId) { mutableStateOf("") }
     var reverse by rememberSaveable(book.itemId) { mutableStateOf(false) }
@@ -200,7 +224,7 @@ fun ChapterDirectory(
             if (layout != null)
                 items(indices, key = { "chapter-$it" }) { index ->
                     val chapter = layout.sections[index]
-                    val selected = current == index
+                    val selected = current == index && position?.playing == true
                     val tint = if (selected) colors.primary else colors.onSurface
                     Row(
                         Modifier.fillMaxWidth()
@@ -225,7 +249,12 @@ fun ChapterDirectory(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (selected)
-                            ReaderIcon(R.drawable.ic_graphic_eq, "当前章节", Modifier.width(36.dp), tint)
+                            ReaderIcon(
+                                R.drawable.ic_graphic_eq,
+                                "正在播放",
+                                Modifier.width(36.dp),
+                                tint,
+                            )
                         else Hint("${index + 1}", Modifier.widthIn(min = 36.dp), maxLines = 1)
                         Text(
                             chapter.title.ifBlank { "第 ${index + 1} 章" },
@@ -248,9 +277,9 @@ fun ChapterDirectory(
                             color = if (selected) tint else muted,
                         )
                     }
-                    if (selected && position > chapter.startMs) {
+                    if (current == index && position != null && position.ms > chapter.startMs) {
                         ProgressLine(
-                            position - chapter.startMs,
+                            position.ms - chapter.startMs,
                             chapter.endMs - chapter.startMs,
                             Modifier.height(2.dp),
                         )
