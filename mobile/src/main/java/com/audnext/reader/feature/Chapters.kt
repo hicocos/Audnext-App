@@ -248,14 +248,16 @@ internal fun ChapterDirectory(
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (selected)
+                        if (selected) {
                             ReaderIcon(
                                 R.drawable.ic_graphic_eq,
                                 "正在播放",
                                 Modifier.width(36.dp),
                                 tint,
                             )
-                        else Hint("${index + 1}", Modifier.widthIn(min = 36.dp), maxLines = 1)
+                        } else {
+                            Hint("${index + 1}", Modifier.widthIn(min = 36.dp), maxLines = 1)
+                        }
                         Text(
                             chapter.title.ifBlank { "第 ${index + 1} 章" },
                             Modifier.weight(1f).padding(horizontal = 5.dp),
