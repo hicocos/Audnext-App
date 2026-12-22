@@ -134,8 +134,11 @@ fun DiscoverScreen() {
         }
     val today = remember(r.foregroundGeneration, refresh) { LocalDate.now().toEpochDay().toInt() }
     val seed = today xor r.id.hashCode() xor library.hashCode()
-    val (candidates, suggested) =
-        remember(source.items, seed) { discoverSelection(source.items, seed) }
+    val selection = remember(source.items, seed) { discoverSelection(source.items, seed) }
+    val suggested = selection.suggested
+    // The lazy column can retain the previous pager callbacks for a frame. Read
+    // the count, keys and cards from the same state as pages arrive or disappear.
+    val candidates by rememberUpdatedState(selection.carousel)
     val carousel = key(library, offline, today) { rememberPagerState { candidates.size } }
     val scope = rememberCoroutineScope()
     val index = carousel.currentPage.coerceIn(0, candidates.lastIndex.coerceAtLeast(0))
@@ -218,9 +221,10 @@ fun DiscoverScreen() {
                             HorizontalPager(
                                 carousel,
                                 pageSpacing = 8.dp,
-                                key = { candidates[it].itemId },
+                                key = { candidates.getOrNull(it)?.itemId ?: it },
                                 modifier = Modifier.fillMaxWidth().panelHeight(),
                             ) { page ->
+                                val book = candidates.getOrNull(page) ?: return@HorizontalPager
                                 val card =
                                     if (motion && multiple)
                                         Modifier.graphicsLayer {
@@ -232,7 +236,7 @@ fun DiscoverScreen() {
                                             alpha = 1f - .24f * proximity
                                         }
                                     else Modifier
-                                Spotlight(candidates[page], multiple, offline, card) {
+                                Spotlight(book, multiple, offline, card) {
                                     scope.launch {
                                         val count = carousel.pageCount
                                         if (count <= 1) return@launch
