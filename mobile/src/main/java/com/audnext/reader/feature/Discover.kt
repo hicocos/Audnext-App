@@ -138,8 +138,8 @@ fun DiscoverScreen() {
     val suggested = selection.suggested
     // The lazy column can retain the previous pager callbacks for a frame. Read
     // the count, keys and cards from the same state as pages arrive or disappear.
-    val candidates by rememberUpdatedState(selection.carousel)
-    val carousel = key(library, offline, today) { rememberPagerState { candidates.size } }
+    val candidates by key(source, today) { rememberUpdatedState(selection.carousel) }
+    val carousel = key(source, today) { rememberPagerState { candidates.size } }
     val scope = rememberCoroutineScope()
     val index = carousel.currentPage.coerceIn(0, candidates.lastIndex.coerceAtLeast(0))
     val featured = candidates.getOrNull(index) ?: candidates.firstOrNull()
@@ -228,6 +228,9 @@ fun DiscoverScreen() {
                                 val card =
                                     if (motion && multiple)
                                         Modifier.graphicsLayer {
+                                            // A refresh can remove a page before its last draw.
+                                            if (page !in 0 until carousel.pageCount)
+                                                return@graphicsLayer
                                             val proximity =
                                                 abs(carousel.getOffsetDistanceInPages(page))
                                                     .coerceAtMost(1f)
