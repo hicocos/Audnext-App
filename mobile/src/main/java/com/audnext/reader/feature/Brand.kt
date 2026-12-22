@@ -152,9 +152,7 @@ fun Logo(size: Dp = 35.dp, word: Boolean = true) {
         Image(
             painterResource(R.drawable.brand),
             if (word) null else "Audnext",
-            Modifier.size(size)
-                .background(Color(0xFF00685C), RoundedCornerShape(30))
-                .padding(size * .09f),
+            Modifier.size(size),
         )
         if (word)
             Text(

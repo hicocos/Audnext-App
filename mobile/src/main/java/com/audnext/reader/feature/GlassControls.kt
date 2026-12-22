@@ -12,9 +12,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
@@ -125,21 +123,22 @@ internal fun SiteField(
 
 @Composable
 internal fun GlassMark(size: Dp) {
-    val night = glass.dark
     val movement = glass.motion
     val arrival = remember { Animatable(if (movement) 0f else 1f) }
     LaunchedEffect(movement) {
         if (movement) arrival.animateTo(1f, tween(750, easing = FastOutSlowInEasing))
         else arrival.snapTo(1f)
     }
-    Box(
+    Image(
+        painterResource(R.drawable.brand),
+        null,
         Modifier.size(size)
             .graphicsLayer {
                 scaleX = .93f + .07f * arrival.value
                 scaleY = scaleX
                 translationY = (1f - arrival.value) * 8.dp.toPx()
             }
-            .liquid(GlassKind.Orb, radius = size * .315f, reactive = true)
+            .liquid(GlassKind.Orb, radius = size * .26f, reactive = true)
             .drawWithContent {
                 drawContent()
                 val t = arrival.value
@@ -154,29 +153,6 @@ internal fun GlassMark(size: Dp) {
                     )
                 }
             }
-            .padding(size * .071f)
-            .clip(RoundedCornerShape(size * .255f))
-            .background(
-                Brush.linearGradient(
-                    if (night) listOf(Color(0xFF37CCC1), Color(0xFF007667), Color(0xFF034553))
-                    else listOf(Color(0xFF37BFB1), Color(0xFF008775), Color(0xFF005061))
-                )
-            )
-            .border(
-                1.dp,
-                Brush.linearGradient(listOf(Color.White.copy(.6f), Color.White.copy(.1f))),
-                RoundedCornerShape(size * .255f),
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(.17f), Color.Transparent, Color(0x21003535))
-                    )
-                )
-        )
-        Image(painterResource(R.drawable.brand), null, Modifier.fillMaxSize(.79f))
-    }
+            .padding(size * .06f),
+    )
 }
