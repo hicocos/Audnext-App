@@ -240,14 +240,16 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(if (liquid) 14.dp else 28.dp))
+            val showWordmark = liquid && rules == null
             Text(
                 rules?.name ?: if (liquid) "Audnext" else "连接 Audnext 站点",
                 modifier = Modifier.fillMaxWidth(),
+                color = if (showWordmark) wordmarkColor else Color.Unspecified,
                 textAlign = if (liquid) TextAlign.Center else TextAlign.Start,
-                letterSpacing = if (liquid && rules == null) (-1.35).sp else 0.sp,
-                fontSize = if (liquid && rules == null) 37.sp else 30.sp,
-                lineHeight = if (liquid && rules == null) 45.sp else 39.sp,
-                fontWeight = FontWeight.Bold,
+                letterSpacing = if (showWordmark) (-1.35).sp else 0.sp,
+                fontSize = if (showWordmark) 37.sp else 30.sp,
+                lineHeight = if (showWordmark) 45.sp else 39.sp,
+                fontWeight = if (showWordmark) FontWeight.SemiBold else FontWeight.Bold,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -203,8 +203,9 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
                     Text(
                         "Audnext",
                         Modifier.padding(top = 10.dp),
+                        color = wordmarkColor,
                         fontSize = 27.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-.7).sp,
                     )
                     Hint(

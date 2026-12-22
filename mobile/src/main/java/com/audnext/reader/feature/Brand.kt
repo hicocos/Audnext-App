@@ -91,6 +91,8 @@ val colors: ColorScheme
     @Composable get() = MaterialTheme.colorScheme
 val muted: Color
     @Composable get() = colors.onSurfaceVariant
+internal val wordmarkColor: Color
+    @Composable get() = lerp(colors.primary, muted, .25f)
 val indent = 19.dp
 val round = RoundedCornerShape(20.dp)
 
@@ -147,7 +149,7 @@ fun ReaderTheme(
 fun Logo(size: Dp = 35.dp, word: Boolean = true) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Image(
             painterResource(R.drawable.brand),
@@ -157,9 +159,11 @@ fun Logo(size: Dp = 35.dp, word: Boolean = true) {
         if (word)
             Text(
                 "Audnext",
+                color = wordmarkColor,
                 fontSize = 23.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-.7).sp,
+                maxLines = 1,
             )
     }
 }

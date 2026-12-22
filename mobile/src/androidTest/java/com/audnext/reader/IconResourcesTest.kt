@@ -1,7 +1,9 @@
 package com.audnext.reader
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.RemoteViews
@@ -13,6 +15,17 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class IconResourcesTest {
+    @Test
+    fun inAppLogoHasTransparentSpaceAroundTheCloud() {
+        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+        val logo = BitmapFactory.decodeResource(resources, R.drawable.brand)
+        val x = logo.width / 2
+        // A rounded white tile also has transparent corners. Check above and below the cloud.
+        assertEquals(0, Color.alpha(logo.getPixel(x, logo.height / 20)))
+        assertEquals(0, Color.alpha(logo.getPixel(x, logo.height * 19 / 20)))
+        assertEquals(255, Color.alpha(logo.getPixel(x, logo.height / 2)))
+    }
+
     @Test
     fun launcherInflatesAndTintsTheWidgetWithoutAppCompat() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
