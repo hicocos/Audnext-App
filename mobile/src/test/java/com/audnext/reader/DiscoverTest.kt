@@ -1,0 +1,37 @@
+package com.audnext.reader
+
+import com.audnext.reader.domain.Book
+import com.audnext.reader.feature.discoverSelection
+import org.junit.Assert.*
+import org.junit.Test
+
+class DiscoverTest {
+    private val books = List(60) { Book("id-$it", "Book $it") }
+
+    @Test
+    fun advancingThroughTheCarouselLeavesTheStripOutOfTheRotation() {
+        val selection = discoverSelection(books.take(30), seed = 42)
+        assertEquals(12, selection.suggested.size)
+        assertTrue(selection.carousel.none { it in selection.suggested })
+        assertEquals(books.take(30).toSet(), (selection.carousel + selection.suggested).toSet())
+    }
+
+    @Test
+    fun loadingMoreBooksKeepsTheStripAndExistingCardsInOrder() {
+        val first = discoverSelection(books.take(30), seed = 42)
+        val next = discoverSelection(books.take(30) + books.drop(29), seed = 42)
+        assertEquals(first.suggested, next.suggested)
+        assertEquals(first.carousel, next.carousel.take(first.carousel.size))
+        assertEquals(books.size, next.carousel.size + next.suggested.size)
+    }
+
+    @Test
+    fun smallLibrariesKeepTheFirstCardSeparateAndAllowSwitchingWhenPossible() {
+        for (size in 0..5) {
+            val selection = discoverSelection(books.take(size), seed = 42)
+            assertEquals(size > 1, selection.carousel.size > 1)
+            assertEquals((size - 1).coerceIn(0, 3), selection.suggested.size)
+            assertFalse(selection.suggested.contains(selection.carousel.firstOrNull()))
+        }
+    }
+}

@@ -45,6 +45,25 @@ import kotlinx.coroutines.withContext
 
 private val browseLabels = mapOf("authors" to "作者", "narrators" to "演播者", "series" to "系列")
 
+internal data class DiscoverSelection(val carousel: List<Book>, val suggested: List<Book>)
+
+internal fun discoverSelection(items: List<Book>, seed: Int): DiscoverSelection {
+    val shuffled =
+        items
+            .distinctBy { it.itemId }
+            .chunked(30)
+            .flatMapIndexed { i, page -> page.shuffled(Random(seed + i)) }
+
+    // Keep the first pick and a stable strip from the first page. Small libraries
+    // can reuse books so the reader can still switch cards above a full row.
+    val stripSize = (shuffled.size / 2).coerceIn(3, 12)
+    val suggested = shuffled.take(1 + stripSize).drop(1)
+    val carousel =
+        if (shuffled.size <= 1 + stripSize) shuffled
+        else shuffled.take(1) + shuffled.drop(1 + stripSize)
+    return DiscoverSelection(carousel, suggested)
+}
+
 /**
  * A browsable selection from the reader's authorized catalog. No query or listening data is sent to
  * another service. The daily shuffle stays stable when more pages arrive.
@@ -115,13 +134,8 @@ fun DiscoverScreen() {
         }
     val today = remember(r.foregroundGeneration, refresh) { LocalDate.now().toEpochDay().toInt() }
     val seed = today xor r.id.hashCode() xor library.hashCode()
-    val candidates =
-        remember(source.items, seed) {
-            source.items
-                .distinctBy { it.itemId }
-                .chunked(30)
-                .flatMapIndexed { i, items -> items.shuffled(Random(seed + i)) }
-        }
+    val (candidates, suggested) =
+        remember(source.items, seed) { discoverSelection(source.items, seed) }
     val carousel = key(library, offline, today) { rememberPagerState { candidates.size } }
     val scope = rememberCoroutineScope()
     val index = carousel.currentPage.coerceIn(0, candidates.lastIndex.coerceAtLeast(0))
@@ -129,16 +143,11 @@ fun DiscoverScreen() {
     LaunchedEffect(featured, library) {
         if (r.nav.currentDestination?.route == "discover") r.suggestedTitle = featured
     }
-    val suggested =
-        remember(candidates, index) {
-            if (candidates.isEmpty()) emptyList()
-            else (candidates.drop(index + 1) + candidates.take(index)).take(12)
-        }
     val more =
-        remember(other.items, candidates, seed, books.busy) {
+        remember(other.items, source.items, seed, books.busy) {
             if (books.busy && !books.initialized && candidates.isEmpty())
                 return@remember emptyList<Book>()
-            val used = candidates.map { it.itemId }.toSet()
+            val used = source.items.map { it.itemId }.toSet()
             other.items
                 .filterNot { it.itemId in used }
                 .distinctBy { it.itemId }
@@ -292,7 +301,7 @@ fun DiscoverScreen() {
                             if (offline) r.go("downloads")
                             else r.go(if (source === books) "browse/unheard" else "browse/catalog")
                         }
-                        key(featured?.itemId) { BookStrip(suggested) }
+                        key(source, today) { BookStrip(suggested) }
                     }
                 if (!offline && more.isNotEmpty()) {
                     item {
