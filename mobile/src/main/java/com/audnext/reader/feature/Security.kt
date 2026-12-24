@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
@@ -278,9 +281,47 @@ fun EmailScreen() {
         }
 }
 
+// Refresh only the visible destination. No background service, system
+// notification permission or persistent copy of the message body is needed.
+@Composable
+internal fun RefreshInbox() {
+    val r = reader
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, r, r.site.siteMessages) {
+        if (r.site.siteMessages) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (isActive) {
+                    delay(90_000)
+                    if (r.online) r.changes.notices++
+                }
+            }
+        }
+    }
+}
+
+private data class NoticeContent(
+    val title: String?,
+    val body: String,
+    val createdAt: String,
+    val reply: String? = null,
+)
+
+private suspend fun ReaderApi.loadNotice(item: Notice): NoticeContent =
+    if (item.isMessage) {
+        val message = siteMessage(item.notificationId)
+        require(message.messageId == item.notificationId)
+        NoticeContent(message.title, message.body, message.createdAt)
+    } else {
+        val feedback = message(requireNotNull(item.feedbackId))
+        require(feedback.feedbackId == item.feedbackId)
+        NoticeContent(null, feedback.message, feedback.createdAt, feedback.reply)
+    }
+
 @Composable
 fun NotificationsScreen() {
     val r = reader
+    RefreshInbox()
+    val includeMessages = true.takeIf { r.site.siteMessages }
     var onlyUnread by rememberSaveable { mutableStateOf(false) }
     var opened by remember { mutableStateOf<Notice?>(null) }
     var removing by remember { mutableStateOf<Notice?>(null) }
@@ -288,11 +329,16 @@ fun NotificationsScreen() {
         pages(
             "notices",
             onlyUnread,
-            refresh = r.changes.notices,
+            includeMessages,
+            refresh = listOf(r.changes.notices, r.foregroundGeneration),
             identity = Notice::notificationId,
         ) { cursor ->
             val messages =
-                r.api.moreNotifications(after = cursor, unread = true.takeIf { onlyUnread })
+                r.api.moreNotifications(
+                    after = cursor,
+                    unread = true.takeIf { onlyUnread },
+                    includeMessages = includeMessages,
+                )
             Page(messages, if (messages.size == 50) messages.last().notificationId else null)
         }
     Column {
@@ -309,7 +355,7 @@ fun NotificationsScreen() {
             if (latest != null && data.items.any { it.readAt == null })
                 TextButton({
                     r.vm.launch("已标记为已读") {
-                        r.api.readThrough(latest.notificationId)
+                        r.api.readThrough(latest.notificationId, includeMessages)
                         r.changes.notices++
                     }
                 }) {
@@ -318,52 +364,74 @@ fun NotificationsScreen() {
         }
         LazyColumn(contentPadding = PaddingValues(horizontal = indent, vertical = 8.dp)) {
             items(data.items, key = { it.notificationId }) { item ->
-                val title =
-                    when (item.status) {
-                        "resolved" -> "反馈已解决"
-                        "working" -> "管理员正在处理你的反馈"
-                        else -> "反馈有新进展"
-                    }
                 RowItem(
                     if (item.readAt == null) R.drawable.ic_mark_email_unread
                     else R.drawable.ic_drafts,
-                    title,
-                    instant(item.createdAt),
+                    item.label,
+                    if (item.isMessage) "站点管理员 · " + instant(item.createdAt)
+                    else instant(item.createdAt),
                     if (item.readAt == null) "未读" else "",
                 ) {
                     opened = item
                 }
             }
-            item { data.Tail(if (onlyUnread) "没有未读消息" else "暂无消息", "管理员回复反馈后会在这里提醒你。") }
+            item {
+                data.Tail(
+                    if (onlyUnread) "没有未读消息" else "暂无消息",
+                    if (includeMessages == true) "站内消息和反馈回复会显示在这里。"
+                    else "管理员回复反馈后会在这里提醒你。",
+                )
+            }
         }
     }
     opened?.let { item ->
         val message =
-            fetch(item.notificationId) {
-                val result = r.api.message(item.feedbackId)
+            fetch(r.connection, item.notificationId, refresh = r.foregroundGeneration) {
+                val content = r.api.loadNotice(item)
                 if (item.readAt == null) {
                     attempt { r.api.markRead(item.notificationId) }
                         .onSuccess { r.changes.notices++ }
-                }
-                result
-            }
-        Sheet("反馈详情", { opened = null }) {
-            message.Content { feedback ->
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Hint(instant(feedback.createdAt))
-                    Text(feedback.message, Modifier.padding(vertical = 12.dp))
-                    if (feedback.reply != null)
-                        Paper(color = colors.primaryContainer) {
-                            Text("管理员回复", fontWeight = FontWeight.Bold)
-                            Text(feedback.reply, Modifier.padding(top = 8.dp))
+                        .onFailure {
+                            if (it is ApiFailure && it.status in listOf(401, 403, 404)) throw it
+                            r.notice("已打开消息，未能同步已读状态")
                         }
                 }
+                content
             }
-            TextButton({ removing = item }) { Text("删除这条消息", color = colors.error) }
+        LaunchedEffect(message.failure) {
+            if (item.isMessage && (message.failure as? ApiFailure)?.status == 404) {
+                opened = null
+                removing = null
+                r.changes.notices++
+                r.notice("消息已撤回或删除")
+            }
+        }
+        Sheet(if (item.isMessage) "站内消息" else "反馈详情", { opened = null }) {
+            message.Content { content ->
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    content.title?.let {
+                        Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Hint((if (item.isMessage) "站点管理员 · " else "") + instant(content.createdAt))
+                    Text(content.body, Modifier.padding(vertical = 12.dp))
+                    if (content.reply != null)
+                        Paper(color = colors.primaryContainer) {
+                            Text("管理员回复", fontWeight = FontWeight.Bold)
+                            Text(content.reply, Modifier.padding(top = 8.dp))
+                        }
+                    TextButton({ removing = item }) { Text("删除这条消息", color = colors.error) }
+                }
+            }
         }
     }
     removing?.let { item ->
-        Confirm("删除消息", "反馈和回复将保留。", "删除", { removing = null }) {
+        Confirm(
+            "删除消息",
+            if (item.isMessage) "从收件箱删除后无法恢复。" else "反馈和回复将保留。",
+            "删除",
+            { removing = null },
+        ) {
             r.vm.launch("消息已删除") {
                 r.api.removeNotice(item.notificationId)
                 opened = null

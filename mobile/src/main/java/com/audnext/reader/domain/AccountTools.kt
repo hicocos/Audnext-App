@@ -93,10 +93,32 @@ data class EmailStatus(
 @Serializable
 data class Notice(
     val notificationId: String,
-    val feedbackId: String,
-    val status: String,
+    val feedbackId: String? = null,
+    val status: String? = null,
     val createdAt: String,
     val readAt: String? = null,
+    val kind: String? = null,
+    val title: String? = null,
+) {
+    val isMessage
+        get() = kind == "message"
+
+    val label: String
+        get() =
+            when {
+                isMessage -> title?.takeIf(String::isNotBlank) ?: "站内消息"
+                status == "resolved" -> "反馈已解决"
+                status == "working" -> "管理员正在处理你的反馈"
+                else -> "反馈有新进展"
+            }
+}
+
+@Serializable
+data class SiteMessage(
+    val messageId: String,
+    val title: String,
+    val body: String,
+    val createdAt: String,
 )
 
 @Serializable data class NotificationList(val unread: Int, val items: List<Notice>)

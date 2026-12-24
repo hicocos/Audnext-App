@@ -25,6 +25,7 @@ data class Site(
     val geetest: CaptchaRules? = null,
     val trackFavorites: Boolean = false,
     val collectionTracks: Boolean = false,
+    val siteMessages: Boolean = false,
 )
 
 @Serializable

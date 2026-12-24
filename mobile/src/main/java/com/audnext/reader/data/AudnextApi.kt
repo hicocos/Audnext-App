@@ -142,19 +142,28 @@ interface ReaderApi {
         @Body setting: ReminderSetting,
     ): TelegramAccount
 
-    @GET("me/notifications/summary") suspend fun notifications(): NotificationList
+    @GET("me/notifications/summary")
+    suspend fun notifications(
+        @Query("include_messages") includeMessages: Boolean? = null
+    ): NotificationList
+
+    @GET("me/messages/{id}") suspend fun siteMessage(@Path("id") id: String): SiteMessage
 
     @GET("me/notifications")
     suspend fun moreNotifications(
         @Query("recent") recent: Boolean = true,
         @Query("after") after: String? = null,
         @Query("unread") unread: Boolean? = null,
+        @Query("include_messages") includeMessages: Boolean? = null,
     ): List<Notice>
 
     @PUT("me/notifications/{id}/read") suspend fun markRead(@Path("id") id: String)
 
     @PUT("me/notifications/{id}/read-through")
-    suspend fun readThrough(@Path("id") id: String): JsonObject
+    suspend fun readThrough(
+        @Path("id") id: String,
+        @Query("include_messages") includeMessages: Boolean? = null,
+    ): JsonObject
 
     @DELETE("me/notifications/{id}") suspend fun removeNotice(@Path("id") id: String)
 

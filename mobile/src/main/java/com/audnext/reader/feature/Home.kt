@@ -28,9 +28,10 @@ import kotlinx.coroutines.flow.map
 fun HomeScreen() {
     val r = reader
     val library = r.prefs.libraryId
+    RefreshInbox()
     val inbox =
-        fetch(refresh = listOf(r.changes.notices, r.foregroundGeneration), slot = "inbox") {
-            r.api.notifications()
+        fetch(r.site.siteMessages, refresh = listOf(r.changes.notices, r.foregroundGeneration), slot = "inbox") {
+            r.api.notifications(true.takeIf { r.site.siteMessages })
         }
     val problems by remember(r) { r.vm.dao.problems(r.id) }.collectAsStateWithLifecycle(emptyList())
     val pending = problems.count { it.conflict != null }
