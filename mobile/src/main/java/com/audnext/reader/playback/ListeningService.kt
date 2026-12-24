@@ -81,7 +81,7 @@ class ListeningService : MediaLibraryService() {
     // controller trust checks as a standard Android MediaBrowser connection.
     override fun onBind(intent: Intent?): IBinder? =
         super.onBind(
-            if (intent?.action == "com.vivo.musicwidgetmix.support.service")
+            if (intent?.action == OriginPlayer.SERVICE)
                 Intent(intent).setAction(MediaBrowserService.SERVICE_INTERFACE)
             else intent
         )
@@ -146,7 +146,7 @@ class ListeningService : MediaLibraryService() {
         super.onUpdateNotification(session, startInForegroundRequired)
     }
 
-    private inner class Callback : CarCatalog(accounts, dao, lists) {
+    private inner class Callback : CarCatalog(accounts, dao, lists, engine::currentOriginQueue) {
         private val markButton =
             CommandButton.Builder(CommandButton.ICON_BOOKMARK_UNFILLED)
                 .setDisplayName("添加书签")
@@ -258,6 +258,7 @@ private class BookControls(private val engine: PlayerEngine) : ForwardingPlayer(
         val next = pending
         pending = null
         if (next == null) engine.play()
+        else if (OriginPlayer.isItem(next.first)) engine.playOriginItem(next.first)
         else {
             val target = next.first.substringAfter('|', "")
             if (target.isNotBlank())

@@ -72,8 +72,11 @@
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="androidx.media3.session.MediaLibraryService" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
                 <action android:name="com.vivo.musicwidgetmix.support.service" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
         <service android:name="androidx.work.impl.foreground.SystemForegroundService"

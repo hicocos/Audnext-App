@@ -465,7 +465,8 @@ private fun playbackIslandHelp(system: MediaSystem): String {
             MediaSystem.HYPER_OS ->
                 "支持小米超级岛的机型会从媒体通知读取播放内容。可在系统设置中搜索「超级岛」，检查媒体播放选项。"
             MediaSystem.ORIGIN_OS ->
-                "在「设置 → 通知与状态栏 → 原子岛」检查原子随身听。若有「音源应用管理」，请确认已启用 Audnext。"
+                "打开「原子随身听 → 全部应用 → Audnext」，开启「在原子随身听显示」。部分版本可在「音源应用管理」中启用 Audnext。" +
+                    "再到「设置 → 通知与状态栏 → 原子岛」检查原子随身听开关。"
             MediaSystem.OPLUS ->
                 "在系统设置中搜索「流体云」或「实时提醒」，检查媒体播放和 Audnext 的通知设置。"
             MediaSystem.MAGIC_OS ->

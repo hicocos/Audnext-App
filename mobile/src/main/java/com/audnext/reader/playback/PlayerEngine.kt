@@ -9,7 +9,6 @@ import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -108,6 +107,8 @@ constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val output = hub.mutable
     private var active: ActiveBook? = null
+    private val originPlayer = MediaSystem.current() == MediaSystem.ORIGIN_OS
+    private var originQueue: OriginQueue? = null
     private var lastOpen: OpenRequest? = null
     private var pendingFavorites: Pair<String?, String?>? = null
     private var change: Job? = null
@@ -470,6 +471,7 @@ constructor(
             // An in-album jump stays in the same progress branch.
             lastOpen = request
             item.favorite = audio
+            updateOriginQueue(item, selected)
             val destination = autoIntro(item, audio.track.offsetMs)
             item.position = destination
             item.journal.seek(destination)
@@ -800,6 +802,7 @@ constructor(
     }
 
     private fun initialize(item: ActiveBook, source: String, syncable: Boolean) {
+        updateOriginQueue(item, output.value.favorites)
         rememberOrder(item)
         val rate = preferences.speedFor(item.book.itemId)
         output.update {
@@ -851,8 +854,37 @@ constructor(
         return introTarget(chapter, skip.introSeconds, skip.outroSeconds, position)
     }
 
-    private fun metadata(item: ActiveBook, ms: Long): MediaMetadata =
-        item.book.playbackMetadata(item.favorite?.title ?: item.layout.chapter(ms).title, item.artwork)
+    private fun updateOriginQueue(item: ActiveBook, order: FavoriteOrder?) {
+        // An album change in a single run of favorite tracks preserves the displayed order.
+        if (order != null && originQueue?.favorites === order.entries) return
+        originQueue = OriginQueue(item.book.title, item.layout.sections, order?.entries)
+    }
+
+    internal fun currentOriginQueue(): OriginQueue? {
+        val item = active ?: return null
+        if (!item.loaded || item.connection !== accounts.current.value || output.value.error != null)
+            return null
+        return originQueue
+    }
+
+    internal fun playOriginItem(mediaId: String) {
+        // Recheck at dispatch: a prepare request and play can be separated by a book change.
+        val index = currentOriginQueue()?.indexOf(mediaId) ?: return
+        val item = active ?: return
+        if (item.favorite != null) selectFavorite(index)
+        else seek(autoIntro(item, item.layout.sections[index].startMs), startPlaying = true)
+    }
+
+    private fun describe(media: MediaItem.Builder, item: ActiveBook, ms: Long): MediaItem {
+        val index = output.value.favorites?.index ?: item.layout.chapterIndex(ms)
+        val queue = originQueue?.takeIf { originPlayer && index in 0 until it.size }
+        val title = item.favorite?.title ?: item.layout.chapter(ms).title
+        if (queue != null) media.setTag(item.mediaId)
+        return media
+            .setMediaId(queue?.mediaId(index) ?: item.mediaId)
+            .setMediaMetadata(item.book.playbackMetadata(title, item.artwork, queue != null))
+            .build()
+    }
 
     private suspend fun onlineWindow(
         item: ActiveBook,
@@ -941,7 +973,7 @@ constructor(
         window: PlaybackWindow,
         at: Long,
     ): MediaSource {
-        val media = MediaItem.Builder().setMediaId(item.mediaId)
+        val media = MediaItem.Builder()
         val factory: MediaSource.Factory
         val local = item.local
         if (local != null) {
@@ -959,7 +991,7 @@ constructor(
             media.setUri(resourceUrl(endpoint.origin, resource.url)).setMimeType(mime)
             factory = DefaultMediaSourceFactory(OkHttpDataSource.Factory(endpoint.client))
         }
-        val source = factory.createMediaSource(media.setMediaMetadata(metadata(item, at)).build())
+        val source = factory.createMediaSource(describe(media, item, at))
         return if (window.resource?.kind == "manifests") WindowMediaSource(source) else source
     }
 
@@ -1137,6 +1169,7 @@ constructor(
     private suspend fun retire(item: ActiveBook, ms: Long, switchingFavorite: Boolean = false) =
         withContext(NonCancellable) {
             active = null
+            if (!switchingFavorite) originQueue = null
             item.licenseObserver?.cancel()
             item.artworkJob?.cancel()
             cancelNext(item)
@@ -1617,7 +1650,7 @@ constructor(
                 item.metadataIndex = index
                 player.replaceMediaItem(
                     player.currentMediaItemIndex,
-                    media.buildUpon().setMediaMetadata(metadata(item, at)).build(),
+                    describe(media.buildUpon(), item, at),
                 )
             }
         }

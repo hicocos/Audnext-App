@@ -31,6 +31,7 @@ internal open class CarCatalog(
     private val accounts: Accounts,
     private val dao: ReaderDao,
     private val lists: ReadingLists,
+    private val originQueue: () -> OriginQueue?,
 ) : MediaLibrarySession.Callback {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val folders =
@@ -41,6 +42,9 @@ internal open class CarCatalog(
             "favorites" to "我的收藏",
             "collections" to "书单与新书",
             "new" to "最近入库",
+            OriginPlayer.CURRENT to "当前播放",
+            OriginPlayer.FAVORITES to "喜欢",
+            OriginPlayer.LOCAL to "本地",
         )
 
     fun release() {
@@ -192,6 +196,12 @@ internal open class CarCatalog(
         return entry(c, book, list = list, row = row)
     }
 
+    private fun originItem(id: String, source: String? = null): MediaItem {
+        val queue = originQueue() ?: error("暂无播放内容")
+        val index = queue.indexOf(id, source) ?: error("播放列表已变化，请刷新")
+        return queue.item(index)
+    }
+
     private fun <T : Any> result(
         block: suspend (Connection) -> LibraryResult<T>
     ): ListenableFuture<LibraryResult<T>> = scope.future {
@@ -231,6 +241,22 @@ internal open class CarCatalog(
         pageSize: Int,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = result { c ->
+        // Origin Player passes its own zero-based page in the browser options, without the
+        // standard page size. Keep Android Auto's normal library and pagination independent.
+        when (parentId) {
+            OriginPlayer.CURRENT -> {
+                val options = params?.extras
+                val custom = options?.containsKey(OriginPlayer.PAGE) == true
+                val items =
+                    if (custom) originQueue()?.page(options.getInt(OriginPlayer.PAGE), OriginPlayer.PAGE_SIZE)
+                    else originQueue()?.page(page, pageSize)
+                return@result LibraryResult.ofItemList(items.orEmpty(), params)
+            }
+            OriginPlayer.FAVORITES, OriginPlayer.LOCAL ->
+                return@result LibraryResult.ofItemList(emptyList(), params)
+            "root" -> if (browser.packageName == OriginPlayer.PACKAGE)
+                return@result pageOf(listOf(folder(OriginPlayer.CURRENT)), page, pageSize, params)
+        }
         pageOf(
             collection(c, if (params?.isRecent == true) "recent" else parentId),
             page,
@@ -244,6 +270,7 @@ internal open class CarCatalog(
             val item =
                 when {
                     mediaId in folders -> folder(mediaId)
+                    OriginPlayer.isItem(mediaId) -> originItem(mediaId)
                     mediaId.startsWith("collection/") -> {
                         val id = collectionId(c, mediaId)
                         folder(mediaId, lists.load(c, id).content.label)
@@ -285,8 +312,12 @@ internal open class CarCatalog(
         val requested = mediaItems.getOrNull(startIndex.coerceAtLeast(0)) ?: error("请选择一本书")
         val query = requested.requestMetadata.searchQuery
         val book =
-            if (query != null) search(c, query).firstOrNull() ?: error("没有匹配的书")
-            else resolve(c, requested.mediaId)
+            when {
+                OriginPlayer.isItem(requested.mediaId) ->
+                    originItem(requested.mediaId, requested.requestMetadata.extras?.getString(OriginPlayer.LIST))
+                query != null -> search(c, query).firstOrNull() ?: error("没有匹配的书")
+                else -> resolve(c, requested.mediaId)
+            }
         check(accounts.current.value === c)
         MediaSession.MediaItemsWithStartPosition(listOf(book), 0, startPositionMs)
     }
