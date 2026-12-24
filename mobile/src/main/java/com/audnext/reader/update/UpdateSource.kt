@@ -104,7 +104,7 @@ internal class UpdateSource {
                     if (body.contentLength() > MAX_FEED_SIZE || source.request(MAX_FEED_SIZE + 1))
                         throw UpdateError("更新信息过大")
                     androidReleases(source.readUtf8())
-                } ?: return requireNotNull(cached)
+                } ?: return requireNotNull(cached).copy(checkedAt = System.currentTimeMillis())
             list.addAll(result.versions)
             if (result.count < BATCH || list.size >= 12) break
         }

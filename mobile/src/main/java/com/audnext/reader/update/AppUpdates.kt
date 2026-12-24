@@ -47,6 +47,7 @@ constructor(
     private val store = context.updateStore
     private val autoKey = booleanPreferencesKey("startup")
     private val recordKey = stringPreferencesKey("releases")
+    private val scheduleKey = stringPreferencesKey("schedule")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val source by lazy { UpdateSource() }
     private val mutable = MutableStateFlow(UpdateState())
@@ -54,6 +55,7 @@ constructor(
     private var checking: Job? = null
     private var transfer: Job? = null
     private var cached: UpdateRecord? = null
+    private var schedule = UpdateSchedule()
     private var foreground = false
     private var startup: Job? = null
     private var promptAllowed = false
@@ -69,6 +71,10 @@ constructor(
                 .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
                 .first()
         val auto = launchChoice ?: prefs[autoKey] ?: true
+        schedule =
+            prefs[scheduleKey]?.let {
+                runCatching { json.decodeFromString<UpdateSchedule>(it) }.getOrNull()
+            } ?: UpdateSchedule()
         val record =
             prefs[recordKey]
                 ?.let { runCatching { json.decodeFromString<UpdateRecord>(it) }.getOrNull() }
@@ -104,8 +110,17 @@ constructor(
         promptAllowed = true
         startup = scope.launch {
             loaded.await()
-            if (!state.value.launchCheck || !promptAllowed || state.value.downloadActive)
+            if (
+                !state.value.launchCheck ||
+                    !promptAllowed ||
+                    state.value.downloadActive ||
+                    state.value.checking
+            )
                 return@launch
+            if (!schedule.due(cached, System.currentTimeMillis())) {
+                remindFromCache()
+                return@launch
+            }
             if (connectivity.network.value == null) {
                 remindFromCache()
                 if (state.value.prompt) return@launch
@@ -126,10 +141,11 @@ constructor(
 
     private fun remind() {
         val current = state.value
+        val release = current.available ?: return
         if (
             promptAllowed &&
                 current.launchCheck &&
-                current.available != null &&
+                schedule.canRemind(release.version, System.currentTimeMillis()) &&
                 !current.downloadActive
         )
             mutable.update { it.copy(prompt = true) }
@@ -143,11 +159,21 @@ constructor(
     }
 
     fun dismiss() {
-        // "Later" applies only to this visit. Old dismissed_version records are intentionally
-        // ignored.
         promptAllowed = false
         startup?.cancel()
         mutable.update { it.copy(prompt = false) }
+    }
+
+    fun snooze() {
+        val version = state.value.available?.version ?: return
+        schedule = schedule.snooze(version, System.currentTimeMillis())
+        dismiss()
+        scope.launch { saveSchedule() }
+    }
+
+    private suspend fun saveSchedule() {
+        val encoded = json.encodeToString(schedule)
+        save { it[scheduleKey] = encoded }
     }
 
     private suspend fun save(change: (MutablePreferences) -> Unit) {
@@ -171,6 +197,10 @@ constructor(
         checking = scope.launch {
             mutable.update { it.copy(checking = true, error = null) }
             try {
+                if (automatic) {
+                    schedule = schedule.copy(attemptedAt = System.currentTimeMillis())
+                    saveSchedule()
+                }
                 val record = source.releases(if (automatic) cached else null)
                 val changed = record != cached
                 cached = record

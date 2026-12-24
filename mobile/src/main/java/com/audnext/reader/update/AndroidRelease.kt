@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 internal const val REPOSITORY = "hicocos/Audnext-App"
 internal const val PROJECT = "https://github.com/$REPOSITORY"
 internal const val CHECK_INTERVAL = 6L * 60 * 60 * 1000
+internal const val REMINDER_INTERVAL = 24L * 60 * 60 * 1000
 internal const val MAX_APK_BYTES = 180L * 1024 * 1024
 internal val SHA256 = Regex("[0-9a-f]{64}")
 private val versionPattern =
@@ -90,25 +91,7 @@ internal fun androidReleases(body: String): ReleasePage {
                 val digest =
                     asset.digest?.takeIf { it.startsWith("sha256:") }?.substringAfter(':').orEmpty()
                 val summary =
-                    row.body
-                        .orEmpty()
-                        .lineSequence()
-                        .map {
-                            it.trim()
-                                .removePrefix("- ")
-                                .removePrefix("### ")
-                                .replace("**", "")
-                                .trim()
-                        }
-                        .filter {
-                            it.isNotBlank() &&
-                                !it.startsWith("#") &&
-                                !it.startsWith("SHA-256") &&
-                                !it.startsWith("Full Changelog")
-                        }
-                        .take(14)
-                        .joinToString("\n")
-                        .take(1200)
+                    releaseChanges(row.body.orEmpty()).take(14).joinToString("\n").take(1200)
                 val item =
                     AndroidRelease(
                         version,
@@ -136,8 +119,31 @@ internal data class UpdateRecord(
 
     fun current() = releases.firstOrNull()?.takeIf { it.valid() }
 
-    // An unchanged first page can reuse our catalog until the next full six-hour refresh.
+    // Only revalidate when the next automatic check is due. Manual checks bypass the catalog.
     fun validator(now: Long) = etag?.takeIf {
-        fresh(now) && current() != null && it.length in 1..256 && it.all { c -> c in ' '..'~' }
+        checkedAt in 1..now &&
+            current() != null &&
+            it.length in 1..256 &&
+            it.all { c -> c in ' '..'~' }
     }
+}
+
+@Serializable
+internal data class UpdateSchedule(
+    val attemptedAt: Long = 0,
+    val snoozed: Map<String, Long> = emptyMap(),
+) {
+    // A failed request still counts. A successful manual check also refreshes the catalog.
+    fun due(record: UpdateRecord?, now: Long) =
+        record?.fresh(now) != true &&
+            !(attemptedAt > 0 && now - attemptedAt in 0 until CHECK_INTERVAL)
+
+    fun canRemind(version: String, now: Long) =
+        snoozed[version]?.let { now - it !in 0 until REMINDER_INTERVAL } ?: true
+
+    fun snooze(version: String, now: Long) =
+        copy(
+            snoozed =
+                snoozed.filterValues { now - it in 0 until REMINDER_INTERVAL } + (version to now)
+        )
 }

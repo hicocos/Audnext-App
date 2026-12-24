@@ -141,7 +141,7 @@ internal fun UpdateReminder(updater: AppUpdates, open: () -> Unit) {
     val release = state.available ?: return
     if (!state.prompt) return
     AlertDialog(
-        onDismissRequest = updater::dismiss,
+        onDismissRequest = updater::snooze,
         title = { Text("发现新版本 ${release.version}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -161,7 +161,7 @@ internal fun UpdateReminder(updater: AppUpdates, open: () -> Unit) {
                 Text(if (state.ready) "前往安装" else "下载更新")
             }
         },
-        dismissButton = { TextButton(updater::dismiss) { Text("稍后") } },
+        dismissButton = { TextButton(updater::snooze) { Text("稍后") } },
     )
 }
 
@@ -292,74 +292,7 @@ internal fun AboutScreen(vm: ReaderModel, r: Reader?, back: () -> Unit) {
                         }
                     }
                 }
-        "log" ->
-            Sheet("更新日志", close) {
-                val releases = state.catalog
-                LazyColumn(
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (releases.none { it.version == "0.0.5" })
-                        item {
-                            Section("0.0.5")
-                            Text(
-                                "· 功能图标改为圆角线性样式，选中时填充，点按时有动画\n" +
-                                    "· 轻点底栏封面展开播放器，正在播放时不再暂停\n" +
-                                    "· 设置定时时长后，可随时开关「到时播完本章再停」\n" +
-                                    "· 章节下方隐藏播放来源，全书收听进度显示两位小数",
-                                lineHeight = 24.sp,
-                            )
-                        }
-                    if (releases.none { it.version == "0.0.4" })
-                        item {
-                            Section("0.0.4")
-                            Text(
-                                "· 播放器底栏改用圆角图标，常用功能一键打开，其余收进「更多」\n" +
-                                    "· 收听足迹与网页同步，日历可切换查看本机记录\n" +
-                                    "· 精简连接检查和应用设置",
-                                lineHeight = 24.sp,
-                            )
-                        }
-                    if (releases.none { it.version == "0.0.3" })
-                        item {
-                            Section("0.0.3")
-                            Text(
-                                "· 新增 13 种音效，超重低音和清澈人声排在最前\n" +
-                                    "· 快节奏可与音效同时开启\n" +
-                                    "· 启动时发现新版可直接点「下载更新」，选择「稍后」下次启动仍会提醒",
-                                lineHeight = 24.sp,
-                            )
-                        }
-                    if (releases.none { it.version == "0.0.2" })
-                        item {
-                            Section("0.0.2")
-                            Text(
-                                "· 修复部分站点保存头像失败的问题\n" +
-                                    "· 跳转后不再显示「回到…」\n" +
-                                    "· Android 13 及以上启动时按需申请通知权限\n" +
-                                    "· 轻点底栏封面，播放或暂停时展开播放器\n" +
-                                    "· 专辑简介默认收起",
-                                lineHeight = 24.sp,
-                            )
-                        }
-                    items(releases, key = { it.version }) { entry ->
-                        Column {
-                            Section(entry.version, entry.date) { visit(entry.page) }
-                            if (entry.notes.isNotEmpty())
-                                Text(entry.notes, lineHeight = 23.sp, fontSize = 15.sp)
-                        }
-                    }
-                    if (releases.none { it.version == "0.0.1" })
-                        item {
-                            Section("0.0.1")
-                            Text(
-                                "首个公开版本\n· 站点登录、在线播放与进度同步\n· 液态玻璃主题和沉浸式专辑页\n· 收藏、书单、书签与授权下载\n· 启动检查与应用内更新",
-                                lineHeight = 24.sp,
-                            )
-                        }
-                    item { TextButton({ visit("$PROJECT/releases") }) { Text("全部版本") } }
-                }
-            }
+        "log" -> ChangelogSheet(state.catalog, close, ::visit)
     }
 }
 

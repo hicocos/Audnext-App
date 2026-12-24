@@ -76,12 +76,13 @@ class UpdateTest {
     }
 
     @Test
-    fun startupRevalidatesFreshReleasesAndForcesAFullCheckForOldOrMissingValidators() {
+    fun scheduledCheckCanUseValidatedEtagAfterSixHours() {
         val versions = androidReleases("[${entry("0.0.2")}]").versions
         val record = UpdateRecord(100, versions, "W/\"release-list\"")
-        assertEquals(record.etag, record.validator(101))
+        assertFalse(UpdateSchedule().due(record, 101))
         assertEquals(record, json.decodeFromString<UpdateRecord>(json.encodeToString(record)))
-        assertNull(record.validator(100 + CHECK_INTERVAL))
+        assertTrue(UpdateSchedule().due(record, 100 + CHECK_INTERVAL))
+        assertEquals(record.etag, record.validator(100 + CHECK_INTERVAL))
         assertNull(record.validator(99))
         assertNull(record.copy(releases = emptyList()).validator(110))
         assertNull(record.copy(etag = "\n").validator(110))
@@ -91,6 +92,84 @@ class UpdateTest {
             )
         assertEquals(versions, legacy.releases)
         assertNull(legacy.validator(101))
+    }
+
+    @Test
+    fun automaticChecksRespectTheSixHourBoundaryEvenAfterFailureOrRestart() {
+        val start = 123456789L
+        val sixHours = 6 * 60 * 60 * 1000L
+        assertTrue(UpdateSchedule().due(null, start))
+        val failed = UpdateSchedule(attemptedAt = start)
+        val restored = json.decodeFromString<UpdateSchedule>(json.encodeToString(failed))
+        assertFalse(restored.due(null, start))
+        assertFalse(restored.due(null, start + sixHours - 1))
+        assertTrue(restored.due(null, start + sixHours))
+        assertTrue(restored.due(null, start - 1))
+
+        val manual = UpdateRecord(start + 100, androidReleases("[${entry("0.0.2")}]").versions)
+        assertFalse(restored.due(manual, start + sixHours))
+        assertTrue(restored.due(manual, manual.checkedAt + sixHours))
+        assertFalse(UpdateSchedule().due(manual, manual.checkedAt))
+    }
+
+    @Test
+    fun laterSurvivesRestartAndOnlySilencesThatReleaseForOneDay() {
+        val start = 123456789L
+        val day = 24 * 60 * 60 * 1000L
+        val later = UpdateSchedule(attemptedAt = start).snooze("0.0.20", start)
+        val restored = json.decodeFromString<UpdateSchedule>(json.encodeToString(later))
+        assertFalse(restored.canRemind("0.0.20", start))
+        assertTrue(restored.canRemind("0.0.21", start))
+        assertTrue(restored.due(null, start + CHECK_INTERVAL))
+        val both = restored.snooze("0.0.21", start + CHECK_INTERVAL)
+        assertFalse(both.canRemind("0.0.20", start + day - 1))
+        assertTrue(both.canRemind("0.0.20", start + day))
+        assertFalse(both.canRemind("0.0.21", start + day))
+        assertTrue(both.canRemind("0.0.20", start - 1))
+        assertFalse(both.snooze("0.0.22", start + day).snoozed.containsKey("0.0.20"))
+    }
+
+    @Test
+    fun changelogCombinesOfflineHistoryAndFutureReleasesInNumericOrder() {
+        val bundled =
+            """
+            # 更新日志
+
+            ## 0.0.9
+            - 修复播放
+
+            ## 0.0.10 · 2026-12-21
+            - 目录
+            - **书架**
+
+            ## 未发布
+            - 实验
+            """
+                .trimIndent()
+        val offline = changelog(bundled, emptyList())
+        assertEquals(listOf("0.0.10", "0.0.9"), offline.map { it.version })
+        assertEquals("2026-12-21", offline.first().date)
+        assertEquals(listOf("目录", "书架"), offline.first().changes)
+        val feed = androidReleases("[${entry("0.0.10")},${entry("0.0.11")}]").versions
+        val all = changelog(bundled, feed)
+        assertEquals(listOf("0.0.11", "0.0.10", "0.0.9"), all.map { it.version })
+        assertEquals(offline, all.drop(1))
+        assertEquals(listOf("改进播放"), all.first().changes)
+    }
+
+    @Test
+    fun releaseChangesKeepReadableTextWithoutGithubPackagingDetails() {
+        val body =
+            """
+            ## 本次更新
+            - **搜索**更快
+            - 支持 `5-12`
+            下载 Audnext-0.0.20.apk 后安装。
+            APK SHA-256 `abcdef`
+            """
+                .trimIndent()
+        assertEquals(listOf("搜索更快", "支持 5-12"), releaseChanges(body))
+        assertEquals(listOf("改进播放"), releaseChanges("改进播放\nAPK SHA-256 abcdef"))
     }
 
     @Test

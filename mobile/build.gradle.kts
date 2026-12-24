@@ -7,16 +7,25 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
+// Ship the same changelog that is published with the source, including offline installs.
+val changelogAssets = layout.buildDirectory.dir("generated/changelog")
+val copyChangelog = tasks.register<Sync>("copyChangelog") {
+    from(rootProject.file("CHANGELOG.md"))
+    into(changelogAssets)
+}
+tasks.named("preBuild") { dependsOn(copyChangelog) }
+
 android {
     namespace = "com.audnext.reader"
     compileSdk = 36
+    sourceSets["main"].assets.srcDir(changelogAssets)
 
     defaultConfig {
         applicationId = "com.audnext.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.gradleProperty("audnextVersionCode").orNull?.toInt() ?: 30
-        versionName = providers.gradleProperty("audnextVersionName").orNull ?: "0.0.19"
+        versionCode = providers.gradleProperty("audnextVersionCode").orNull?.toInt() ?: 31
+        versionName = providers.gradleProperty("audnextVersionName").orNull ?: "0.0.20"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
