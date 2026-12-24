@@ -19,7 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
+import com.audnext.reader.playback.favoriteAlbum
 import com.audnext.reader.playback.PlayState
 
 @Composable
@@ -103,29 +105,23 @@ internal fun GlassPlayerHeader(state: PlayState) {
 @Composable
 internal fun PlayerTrackHeart(state: PlayState, modifier: Modifier) {
     val r = reader
-    val book = state.book ?: return
-    val layout = state.timeline ?: return
-    if (!r.site.trackFavorites || state.itemId != book.itemId || layout.tracks.isEmpty()) return
+    if (!r.site.trackFavorites) return
+    val album = state.favoriteAlbum(r.id) ?: return
 
-    val edits = r.changes.tracks
-    val favorites =
-        fetch(
-            r.connection,
-            book.itemId,
-            layout.mediaVersionId,
-            refresh = listOf(r.foregroundGeneration, r.online),
-        ) {
-            val before = edits.revision
-            r.api.favoriteTracks(book.itemId).also { edits.reconcile(layout, it, before) }
-        }
-    val snapshot = favorites.value
-    val track = layout.tracks[layout.trackIndex(state.positionMs)]
-    val current = snapshot?.mediaVersionId == layout.mediaVersionId
-    val liked = current && edits.value(track.trackId, track.trackId in snapshot.trackIds)
+    val favorites = r.controls.hub.audioFavorites
+    val read by favorites.state.collectAsStateWithLifecycle()
+    val edits by r.changes.tracks.state.collectAsStateWithLifecycle()
+    val currentRead = read?.takeIf { it.edits === r.changes.tracks && it.album == album }
+    val busy = r.online && (currentRead == null || currentRead.busy)
+    val snapshot = currentRead?.snapshot
+    val heart = currentRead?.heart(state.positionMs, edits)
+    val current = heart != null
+    val liked = heart?.saved == true
     val motion = glass.motion
     val label =
         when {
-            favorites.busy && snapshot == null -> "正在读取音频收藏"
+            !r.online -> "联网后可以收藏音频"
+            busy -> "正在读取音频收藏"
             snapshot == null -> "重新读取音频收藏"
             !current -> "音频版本已更新"
             liked -> "取消收藏音频"
@@ -136,17 +132,17 @@ internal fun PlayerTrackHeart(state: PlayState, modifier: Modifier) {
             when {
                 !r.online -> r.notice("联网后可以收藏音频")
                 snapshot == null -> {
-                    favorites.error?.let(r::notice)
+                    currentRead?.error?.let(r::notice)
                     favorites.reload()
                 }
-                !current -> r.notice("音频版本已更新，请从专辑页重新播放")
-                else -> r.favoriteTrack(book.itemId, track.trackId, liked)
+                heart == null -> r.notice("音频版本已更新，请从专辑页重新播放")
+                else -> r.favoriteTrack(heart.item, heart.track, liked)
             }
         },
         modifier = modifier,
-        enabled = !favorites.busy || snapshot != null,
+        enabled = !busy,
     ) {
-        key(track.trackId) {
+        key(heart?.track) {
             val mark =
                 animateFloatAsState(
                     if (liked) 1f else 0f,
@@ -155,7 +151,7 @@ internal fun PlayerTrackHeart(state: PlayState, modifier: Modifier) {
                 )
             ReaderIcon(
                 when {
-                    snapshot == null && !favorites.busy -> R.drawable.ic_refresh
+                    snapshot == null && !busy && r.online -> R.drawable.ic_refresh
                     liked -> R.drawable.ic_favorite_filled
                     else -> R.drawable.ic_favorite
                 },

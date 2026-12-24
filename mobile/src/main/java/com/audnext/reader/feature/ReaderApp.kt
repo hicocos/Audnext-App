@@ -225,6 +225,7 @@ private fun Connected(
     }
     LaunchedEffect(r.foregroundGeneration) {
         if (r.foregroundGeneration > 0) {
+            vm.controls.hub.audioFavorites.reload()
             vm.controls.refreshPaused()
             r.currentTitleId?.let { item ->
                 launch { attempt { vm.skips.refresh(connection, item) } }

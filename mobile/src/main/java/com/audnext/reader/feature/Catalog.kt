@@ -94,7 +94,18 @@ fun SearchBox(
     }
 }
 
-private val entityKinds = listOf("authors", "narrators", "series")
+internal enum class SearchScope(val label: String, val entityKind: String? = null) {
+    Books("书目"),
+    Authors("作者", "authors"),
+    Narrators("演播者", "narrators"),
+    Local("本机");
+
+    companion object {
+        private val online = entries - Local
+
+        fun available(hasLocal: Boolean) = if (hasLocal) entries else online
+    }
+}
 
 @Composable
 fun FindScreen() {
@@ -102,7 +113,7 @@ fun FindScreen() {
     val library = r.prefs.libraryId
     var query by rememberSaveable { mutableStateOf("") }
     var debounced by remember { mutableStateOf(query) }
-    var kind by rememberSaveable { mutableIntStateOf(0) }
+    var selected by rememberSaveable { mutableStateOf(SearchScope.Books) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var titleOrder by rememberSaveable { mutableStateOf(false) }
     var showLibraries by remember { mutableStateOf(false) }
@@ -114,10 +125,11 @@ fun FindScreen() {
     val currentLibrary = r.libraries.find { it.libraryId == library }?.name ?: "全部书库"
     val labels = listOf("全部", "可收听", "在听", "未开始", "已听完")
     val hasLocal = r.availableInLibrary.isNotEmpty()
-    val kinds = listOf("书目", "作者", "演播者", "系列") + if (hasLocal) listOf("本机") else emptyList()
-    LaunchedEffect(hasLocal) { if (!hasLocal && kind == 4) kind = 0 }
+    val scopes = SearchScope.available(hasLocal)
+    val scope = selected.takeIf { it in scopes } ?: SearchScope.Books
+    LaunchedEffect(hasLocal) { if (selected !in scopes) selected = SearchScope.Books }
     val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
-    val offline = hasLocal && (network == null || kind == 4)
+    val offline = hasLocal && (network == null || scope == SearchScope.Local)
     fun rememberSearch(q: String) {
         if (q.isNotBlank()) r.vm.launch { r.vm.settings.remember(r.id, library, q) }
     }
@@ -127,7 +139,7 @@ fun FindScreen() {
                 query = voice
                 debounced = voice
                 filter = 0
-                kind = 0
+                selected = SearchScope.Books
                 r.vm.voice.value = null
             }
         }
@@ -161,8 +173,8 @@ fun FindScreen() {
                 query,
                 when {
                     offline -> "搜索已下载的书名、作者或演播者"
-                    kind == 0 -> "搜索书名、作者、演播者或系列"
-                    else -> "搜索${kinds[kind]}"
+                    scope == SearchScope.Books -> "搜索书名、作者或演播者"
+                    else -> "搜索${scope.label}"
                 },
                 request,
                 { focused = it },
@@ -187,13 +199,13 @@ fun FindScreen() {
             Spacer(Modifier.height(12.dp))
             if (network == null)
                 Hint(if (hasLocal) "网络已断开，正在搜索本机下载" else "网络已断开", color = colors.primary)
-            else ChipLine(kinds, kind) { kind = it }
+            else ChipLine(scopes.map { it.label }, scopes.indexOf(scope)) { selected = scopes[it] }
             Spacer(Modifier.height(3.dp))
         }
         val q = debounced.ifBlank { null }
         if (offline) {
             DownloadedResults(q) { rememberSearch(debounced) }
-        } else if (kind == 0) {
+        } else if (scope.entityKind == null) {
             val entries =
                 pages(
                     "books",
@@ -235,13 +247,13 @@ fun FindScreen() {
             key(library, q, filter, titleOrder) {
                 if (entries.error != null && entries.items.isEmpty() && hasLocal) {
                     RowItem(R.drawable.ic_offline_pin, "在本机下载中查找", entries.error) {
-                        kind = kinds.lastIndex
+                        selected = SearchScope.Local
                     }
                 }
                 BookResults(entries, onChoose = { rememberSearch(debounced) })
             }
         } else {
-            val type = entityKinds[kind - 1]
+            val type = scope.entityKind
             val people =
                 pages("people", type, library, q, identity = EntityRow::entityId) { cursor ->
                     r.api.entities(type, q, library, cursor)
@@ -254,7 +266,7 @@ fun FindScreen() {
                     items(people.items, key = { it.entityId }) { entity ->
                         EntityLine(type, entity) { rememberSearch(debounced) }
                     }
-                    item { people.Tail("没有找到${kinds[kind]}") }
+                    item { people.Tail("没有找到${scope.label}") }
                 }
             }
         }

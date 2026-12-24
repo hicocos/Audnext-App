@@ -35,6 +35,7 @@ internal constructor(
     val id = profile.id
     val site = profile.siteUrl
     internal val downloadAccess = DownloadAccess()
+    internal val trackEdits = FavoriteEdits()
     val status = MutableStateFlow<Account?>(null)
     val rules = MutableStateFlow(profile.site)
     val http = http(site, profile.ca, credentials)

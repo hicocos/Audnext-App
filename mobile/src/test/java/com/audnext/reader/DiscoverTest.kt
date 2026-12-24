@@ -1,12 +1,21 @@
 package com.audnext.reader
 
 import com.audnext.reader.domain.Book
+import com.audnext.reader.feature.SearchScope
 import com.audnext.reader.feature.discoverSelection
 import org.junit.Assert.*
 import org.junit.Test
 
 class DiscoverTest {
     private val books = List(60) { Book("id-$it", "Book $it") }
+
+    @Test
+    fun searchOffersOnlyPeopleAndAddsLocalSearchForDownloads() {
+        val online = SearchScope.available(hasLocal = false)
+        assertEquals(listOf("书目", "作者", "演播者"), online.map { it.label })
+        assertEquals(listOf("authors", "narrators"), online.mapNotNull { it.entityKind })
+        assertEquals(online + SearchScope.Local, SearchScope.available(hasLocal = true))
+    }
 
     @Test
     fun advancingThroughTheCarouselLeavesTheStripOutOfTheRotation() {

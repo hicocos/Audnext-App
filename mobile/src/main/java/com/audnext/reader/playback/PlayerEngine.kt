@@ -29,7 +29,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -139,6 +142,7 @@ constructor(
             }
 
     init {
+        scope.launch { hub.audioFavorites.observe(accounts, connectivity, hub.state) }
         scope.launch {
             accounts.current.collectLatest { connection ->
                 if (output.value.owner.isNotEmpty() && output.value.owner != connection?.id) stop()
@@ -215,6 +219,40 @@ constructor(
             return
         }
         open(OpenRequest(id, at, collection = collection))
+    }
+
+    internal suspend fun observeHeart(update: (TrackHeart?) -> Unit) {
+        hub.audioFavorites.state.collectLatest { album ->
+            if (album == null) {
+                update(null)
+                return@collectLatest
+            }
+            combine(output, album.edits.state) { state, edits ->
+                val connection = accounts.current.value
+                if (connection?.trackEdits !== album.edits || !connection.rules.value.trackFavorites ||
+                    state.favoriteAlbum(connection.id) != album.album || state.error != null) null
+                else album.heart(state.positionMs, edits)
+            }.distinctUntilChanged().collect(update)
+        }
+    }
+
+    internal suspend fun toggleCurrentHeart(expected: TrackHeart): Boolean {
+        val item = active?.takeIf { it.loaded && it.connection === accounts.current.value } ?: return false
+        val connection = item.connection
+        val reading = hub.audioFavorites.state.value ?: return false
+        if (!connection.rules.value.trackFavorites || connectivity.network.value == null ||
+            reading.edits !== connection.trackEdits || reading.album != output.value.favoriteAlbum(connection.id) ||
+            output.value.error != null || item.book.itemId != expected.item ||
+            item.layout.mediaVersionId != expected.version ||
+            reading.heart(item.now(player), reading.edits.state.value) != expected) return false
+        return attempt {
+            connection.toggleTrackFavorite(expected.item, expected.track, expected.saved)
+        }.onFailure {
+            if (accounts.current.value === connection) {
+                hub.messages.tryEmit(it.explain())
+                if (it is ApiFailure && it.status in listOf(403, 404, 409)) hub.audioFavorites.reload()
+            }
+        }.getOrDefault(false)
     }
 
     suspend fun saveCurrentBookmark(): Boolean {
@@ -2008,6 +2046,7 @@ constructor(
         val at = old?.now(player)
         active = null
         scope.cancel()
+        hub.audioFavorites.clear()
         player.removeListener(this)
         player.release()
         if (old != null && at != null) {

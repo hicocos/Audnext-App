@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
 import com.audnext.reader.data.*
@@ -49,7 +50,7 @@ constructor(
 
     internal fun changesFor(connection: Connection): ReaderChanges {
         if (session !== connection) {
-            updates = ReaderChanges()
+            updates = ReaderChanges(connection.trackEdits)
             session = connection
         }
         return updates
@@ -312,7 +313,11 @@ class Reader(
         if (expand) go("player")
     }
 
-    fun isFavorite(book: Book): Boolean = changes.favorite(book)
+    @Composable
+    fun isFavorite(book: Book): Boolean {
+        val albums by changes.albums.state.collectAsStateWithLifecycle()
+        return albums.isSaved(book.itemId, book.isFavorite)
+    }
 
     fun favorite(book: Book) {
         if (vm.accounts.current.value !== connection) return
@@ -328,11 +333,9 @@ class Reader(
     fun favoriteTrack(itemId: String, trackId: String, saved: Boolean) {
         if (vm.accounts.current.value !== connection || !site.trackFavorites) return
         vm.launch {
-            changes.tracks.toggle(trackId, saved) { to ->
-                if (to) api.favoriteTrack(itemId, trackId) else api.unfavoriteTrack(itemId, trackId)
-                if (vm.accounts.current.value === connection)
-                    vm.done(if (to) "已收藏音频" else "已取消音频收藏")
-            }
+            if (connection.toggleTrackFavorite(itemId, trackId, saved) &&
+                vm.accounts.current.value === connection)
+                vm.done(if (saved) "已取消音频收藏" else "已收藏音频")
         }
     }
 
@@ -362,7 +365,7 @@ val reader: Reader
 
 /** Invalidate only the resources changed by a successful write. */
 @Stable
-internal class ReaderChanges {
+internal class ReaderChanges(val tracks: FavoriteEdits = FavoriteEdits()) {
     var listening by mutableIntStateOf(0)
     var recent by mutableIntStateOf(0)
     var sync by mutableIntStateOf(0)
@@ -370,8 +373,7 @@ internal class ReaderChanges {
     var lists by mutableIntStateOf(0)
         private set
 
-    private val albums = FavoriteEdits()
-    val tracks = FavoriteEdits()
+    val albums = FavoriteEdits()
     val favorites
         get() = albums.revision
 
@@ -391,44 +393,4 @@ internal class ReaderChanges {
 
     suspend fun toggle(book: Book, save: suspend (Boolean) -> Unit) =
         albums.toggle(book.itemId, book.isFavorite, save)
-}
-
-/** A separate instance and refresh signal for albums and tracks within each login. */
-@Stable
-internal class FavoriteEdits {
-    var revision by mutableIntStateOf(0)
-        private set
-
-    private val overrides = mutableStateMapOf<String, Boolean>()
-    private val pending = mutableSetOf<String>()
-
-    fun value(id: String, saved: Boolean): Boolean = overrides[id] ?: saved
-
-    fun reconcile(id: String, saved: Boolean, beforeRead: Int) {
-        if (beforeRead == revision && id !in pending && id in overrides) overrides[id] = saved
-    }
-
-    fun reconcile(timeline: Timeline, snapshot: FavoriteTracks, beforeRead: Int) {
-        if (overrides.isEmpty() || snapshot.mediaVersionId != timeline.mediaVersionId) return
-        for (track in timeline.tracks) {
-            if (track.trackId in overrides)
-                reconcile(track.trackId, track.trackId in snapshot.trackIds, beforeRead)
-        }
-    }
-
-    suspend fun toggle(id: String, saved: Boolean, save: suspend (Boolean) -> Unit) {
-        if (!pending.add(id)) return
-        val previous = overrides[id]
-        val next = !value(id, saved)
-        overrides[id] = next
-        try {
-            save(next)
-            revision++
-        } catch (failure: Throwable) {
-            if (previous == null) overrides.remove(id) else overrides[id] = previous
-            throw failure
-        } finally {
-            pending.remove(id)
-        }
-    }
 }

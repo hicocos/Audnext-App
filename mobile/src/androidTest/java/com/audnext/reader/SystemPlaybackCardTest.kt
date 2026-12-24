@@ -8,9 +8,13 @@ import android.media.session.MediaSession
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.os.BundleCompat
+import androidx.media3.session.CommandButton
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.audnext.reader.data.FavoriteEdits
 import com.audnext.reader.playback.MediaSystem
+import com.audnext.reader.playback.NotificationHeart
+import com.audnext.reader.playback.TrackHeart
 import com.audnext.reader.playback.playbackCard
 import org.junit.After
 import org.junit.Assert.*
@@ -92,6 +96,38 @@ class SystemPlaybackCardTest {
                 }
             }
             assertEquals("media3_group_key", original.group)
+        }
+    }
+
+    @Test
+    fun favoriteIsAnAdditionalActionAndOldCardCommandsExpire() {
+        val track = TrackHeart(FavoriteEdits(), "book", "version", "first", false)
+        val empty = NotificationHeart(track)
+        val filled = NotificationHeart(track.copy(saved = true))
+        assertNotEquals(empty.command, filled.command)
+        assertNotEquals(empty.command, NotificationHeart(track.copy(track = "next")).command)
+        assertEquals(CommandButton.ICON_HEART_UNFILLED, empty.button.icon)
+        assertEquals(CommandButton.ICON_HEART_FILLED, filled.button.icon)
+        assertEquals("收藏音频", empty.button.displayName)
+        assertEquals("取消收藏音频", filled.button.displayName)
+        for (heart in listOf(empty, filled)) {
+            val source =
+                Notification.Builder.recoverBuilder(context, card(true))
+                    .addAction(
+                        Notification.Action.Builder(icon, heart.button.displayName, open).build()
+                    )
+                    .build()
+            for (system in MediaSystem.entries) {
+                val notification = system.playbackCard(context, source, "收听中", false)
+                assertEquals(
+                    listOf("上一章", "暂停", "下一章", heart.button.displayName),
+                    notification.actions.map { it.title },
+                )
+                assertArrayEquals(
+                    intArrayOf(0, 1, 2),
+                    notification.extras.getIntArray(Notification.EXTRA_COMPACT_ACTIONS),
+                )
+            }
         }
     }
 

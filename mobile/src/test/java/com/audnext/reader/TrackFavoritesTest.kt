@@ -1,8 +1,12 @@
 package com.audnext.reader
 
 import com.audnext.reader.core.json
+import com.audnext.reader.data.FavoriteEdits
 import com.audnext.reader.domain.*
 import com.audnext.reader.feature.ReaderChanges
+import com.audnext.reader.playback.PlayState
+import com.audnext.reader.playback.PlayingFavorites
+import com.audnext.reader.playback.favoriteAlbum
 import java.io.IOException
 import kotlinx.coroutines.*
 import org.junit.Assert.*
@@ -116,5 +120,78 @@ class TrackFavoritesTest {
         assertTrue(error.exceptionOrNull() is IOException)
         assertTrue(tracks.value("first", false))
         assertEquals(1, tracks.revision)
+    }
+
+    private val playing = PlayState(owner = "reader", book = album.copy(timeline = timeline))
+
+    @Test
+    fun notificationWaitsForTheActiveAccountAlbumAndMediaVersion() {
+        assertNull(playing.favoriteAlbum("other"))
+        assertNull(playing.copy(openingId = "next").favoriteAlbum("reader"))
+        assertNull(playing.copy(book = album).favoriteAlbum("reader"))
+        assertNull(
+            playing
+                .copy(book = album.copy(timeline = timeline.copy(tracks = emptyList())))
+                .favoriteAlbum("reader")
+        )
+        assertNull(
+            playing
+                .copy(book = album.copy(timeline = timeline, mediaVersionId = "new"))
+                .favoriteAlbum("reader")
+        )
+        val edits = FavoriteEdits()
+        val pending = PlayingFavorites(playing.favoriteAlbum("reader")!!, edits)
+        assertTrue(pending.busy)
+        assertNull(pending.heart(0, edits.state.value))
+        val stale = pending.copy(snapshot = FavoriteTracks("old", setOf("first")))
+        assertNull(stale.heart(0, edits.state.value))
+    }
+
+    @Test
+    fun notificationFollowsTrackBoundariesAndRejectsPreviousLoginEvenForTheSameBook() {
+        val edits = FavoriteEdits()
+        val read =
+            PlayingFavorites(
+                playing.favoriteAlbum("reader")!!,
+                edits,
+                FavoriteTracks("v", setOf("first")),
+            )
+        val first = read.heart(999, edits.state.value)!!
+        val second = read.heart(1000, edits.state.value)!!
+        assertEquals("first", first.track)
+        assertTrue(first.saved)
+        assertEquals("second", second.track)
+        assertFalse(second.saved)
+        assertEquals(second, read.heart(timeline.durationMs, edits.state.value))
+        val other = FavoriteEdits()
+        assertNotEquals(first, read.copy(edits = other).heart(999, other.state.value))
+    }
+
+    @Test
+    fun playerAndNotificationSharePendingWritesAndOnlyRollBackTheFailedTrack() = runBlocking {
+        val edits = FavoriteEdits()
+        val reader = ReaderChanges(edits)
+        val read =
+            PlayingFavorites(
+                playing.favoriteAlbum("reader")!!,
+                edits,
+                FavoriteTracks("v", emptySet()),
+            )
+        val initial = read.heart(1, edits.state.value)!!
+        val failure = runCatching {
+            edits.toggle(initial.track, initial.saved) {
+                assertTrue(reader.tracks.value(initial.track, false))
+                assertFalse(
+                    reader.tracks.toggle(initial.track, true) { fail("write already in flight") }
+                )
+                reader.tracks.toggle("second", false) { assertTrue(it) }
+                throw IOException("read only")
+            }
+        }
+        assertTrue(failure.exceptionOrNull() is IOException)
+        assertEquals(initial, read.heart(1, edits.state.value))
+        assertTrue(read.heart(1200, edits.state.value)!!.saved)
+        assertEquals(1, reader.tracks.revision)
+        assertEquals(0, reader.favorites)
     }
 }

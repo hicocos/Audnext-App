@@ -32,6 +32,7 @@ import com.audnext.reader.data.ReadingLists
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.guava.future
@@ -73,6 +74,7 @@ class ListeningService : MediaLibraryService() {
                 .setSessionActivity(launch)
                 .build()
         engine.player.addListener(suppressionListener)
+        serviceScope.launch { engine.observeHeart(callback::setHeart) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = mediaSession
@@ -162,28 +164,47 @@ class ListeningService : MediaLibraryService() {
                     (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller))
         }
 
+        private val playerCommands =
+            MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                .remove(Player.COMMAND_SET_SHUFFLE_MODE)
+                .remove(Player.COMMAND_SET_REPEAT_MODE)
+                .build()
+
+        private var heart: NotificationHeart? = null
+
+        fun setHeart(track: TrackHeart?) {
+            if (track == heart?.track) return
+            heart = track?.let(::NotificationHeart)
+            val controller = mediaSession.mediaNotificationControllerInfo ?: return
+            mediaSession.setAvailableCommands(controller, commands(mediaSession, controller), playerCommands)
+            mediaSession.setMediaButtonPreferences(controller, listOfNotNull(heart?.button))
+        }
+
+        private fun commands(session: MediaSession, controller: MediaSession.ControllerInfo) =
+            MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .apply {
+                    if (controller.uid == Process.myUid()) add(SessionCommand(ACTION_COMMAND, Bundle.EMPTY))
+                    if (canBookmark(session, controller)) add(bookmark)
+                    if (session.isMediaNotificationController(controller)) heart?.let { add(it.command) }
+                }.build()
+
         override fun onConnectAsync(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.ConnectionResult> {
-            val own = controller.uid == Process.myUid()
-            if (!own && !controller.isTrusted)
+            if (controller.uid != Process.myUid() && !controller.isTrusted)
                 return Futures.immediateFuture(MediaSession.ConnectionResult.reject())
-            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-            if (own) sessionCommands.add(SessionCommand(ACTION_COMMAND, Bundle.EMPTY))
-            val allowBookmark = canBookmark(session, controller)
-            if (allowBookmark) sessionCommands.add(bookmark)
-            val commands =
-                MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
-                    .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
-                    .remove(Player.COMMAND_SET_SHUFFLE_MODE)
-                    .remove(Player.COMMAND_SET_REPEAT_MODE)
-                    .build()
+            val buttons = when {
+                session.isMediaNotificationController(controller) -> listOfNotNull(heart?.button)
+                canBookmark(session, controller) -> listOf(markButton)
+                else -> emptyList()
+            }
             return Futures.immediateFuture(
                 MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
-                    .setAvailableSessionCommands(sessionCommands.build())
-                    .setAvailablePlayerCommands(commands)
-                    .setMediaButtonPreferences(if (allowBookmark) listOf(markButton) else emptyList())
+                    .setAvailableSessionCommands(commands(session, controller))
+                    .setAvailablePlayerCommands(playerCommands)
+                    .setMediaButtonPreferences(buttons)
                     .build()
             )
         }
@@ -194,6 +215,13 @@ class ListeningService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
+            val current = heart
+            if (current != null && customCommand == current.command && session.isMediaNotificationController(controller)) {
+                return serviceScope.future {
+                    val ok = current === heart && engine.toggleCurrentHeart(current.track)
+                    SessionResult(if (ok) SessionResult.RESULT_SUCCESS else SessionError.ERROR_INVALID_STATE)
+                }
+            }
             if (customCommand == bookmark && canBookmark(session, controller)) {
                 if (
                     controller.uid == Process.myUid() &&
@@ -225,6 +253,19 @@ class ListeningService : MediaLibraryService() {
         engine.release()
         super.onDestroy()
     }
+}
+
+// Media3 compares custom commands by action name only. Give each displayed state a new
+// opaque action so an old System UI button cannot target a different track or login.
+internal class NotificationHeart(val track: TrackHeart) {
+    val command = SessionCommand("com.audnext.reader.TRACK_FAVORITE." + UUID.randomUUID(), Bundle.EMPTY)
+    val button = CommandButton.Builder(
+        if (track.saved) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
+    )
+        .setDisplayName(if (track.saved) "取消收藏音频" else "收藏音频")
+        .setSessionCommand(command)
+        .setSlots(CommandButton.SLOT_OVERFLOW)
+        .build()
 }
 
 /** Locked-screen controls use the same chapter and seek semantics as the full player. */

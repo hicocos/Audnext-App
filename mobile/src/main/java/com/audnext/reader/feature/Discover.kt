@@ -43,8 +43,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val browseLabels = mapOf("authors" to "作者", "narrators" to "演播者", "series" to "系列")
-
 internal data class DiscoverSelection(val carousel: List<Book>, val suggested: List<Book>)
 
 internal fun discoverSelection(items: List<Book>, seed: Int): DiscoverSelection {
@@ -290,9 +288,12 @@ fun DiscoverScreen() {
                             Modifier.fillMaxWidth().padding(top = 17.dp, bottom = 7.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            BrowseButton("authors", R.drawable.ic_edit_note, colors.primary)
-                            BrowseButton("narrators", R.drawable.ic_mic, colors.tertiary)
-                            BrowseButton("series", R.drawable.ic_layers, colors.secondary)
+                            BrowseButton(
+                                SearchScope.Authors,
+                                R.drawable.ic_edit_note,
+                                colors.primary,
+                            )
+                            BrowseButton(SearchScope.Narrators, R.drawable.ic_mic, colors.tertiary)
                         }
                     }
                 if (suggested.isNotEmpty())
@@ -333,8 +334,9 @@ fun DiscoverScreen() {
 }
 
 @Composable
-private fun RowScope.BrowseButton(kind: String, @DrawableRes icon: Int, tint: Color) {
+private fun RowScope.BrowseButton(scope: SearchScope, @DrawableRes icon: Int, tint: Color) {
     val r = reader
+    val kind = requireNotNull(scope.entityKind)
     BoxWithConstraints(
         Modifier.weight(1f)
             .then(
@@ -347,7 +349,7 @@ private fun RowScope.BrowseButton(kind: String, @DrawableRes icon: Int, tint: Co
         contentAlignment = Alignment.Center,
     ) {
         val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val label = browseLabels.getValue(kind)
+        val label = scope.label
         if (maxWidth < 32.dp + 43.dp * fontScale) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -573,7 +575,11 @@ fun DiscoveryIndex(kind: String) {
     val library = r.prefs.libraryId
     val showBooks = kind == "catalog" || kind == "unheard"
     val title =
-        if (showBooks) (if (kind == "catalog") "全部书目" else "还没听过") else browseLabels[kind] ?: "发现"
+        when (kind) {
+            "catalog" -> "全部书目"
+            "unheard" -> "还没听过"
+            else -> SearchScope.entries.find { it.entityKind == kind }?.label ?: "发现"
+        }
     Column(Modifier.fillMaxSize()) {
         Header(title) { if (showBooks) ViewMode() }
         if (showBooks) {

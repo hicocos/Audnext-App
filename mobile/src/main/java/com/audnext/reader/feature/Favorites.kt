@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.domain.*
 
@@ -51,10 +52,11 @@ internal fun Favorites() {
         if (tracks && all) FavoriteTrackList()
         else if (tracks) FavoriteTrackAlbums()
         else {
+            val albums by r.changes.albums.state.collectAsStateWithLifecycle()
             val books =
                 pages(
                     "favorites",
-                    refresh = listOf(r.changes.favorites, r.foregroundGeneration),
+                    refresh = listOf(albums.revision, r.foregroundGeneration),
                     identity = Book::itemId,
                 ) { cursor ->
                     val result = r.api.favorites(cursor)
@@ -81,10 +83,11 @@ private fun AudioView(label: String, selected: Boolean, choose: () -> Unit) {
 @Composable
 private fun FavoriteTrackAlbums() {
     val r = reader
+    val tracks by r.changes.tracks.state.collectAsStateWithLifecycle()
     val groups =
         pages(
             "favorite-track-albums",
-            refresh = listOf(r.changes.tracks.revision, r.foregroundGeneration, r.online),
+            refresh = listOf(tracks.revision, r.foregroundGeneration, r.online),
             identity = { it: TrackFavoriteAlbum -> it.item.itemId },
         ) { cursor ->
             r.api.trackFavoriteAlbums(cursor)
@@ -119,11 +122,12 @@ private fun FavoriteTrackAlbums() {
 internal fun FavoriteTrackList(itemId: String? = null) {
     val r = reader
     val edits = r.changes.tracks
+    val tracks by edits.state.collectAsStateWithLifecycle()
     val entries =
         pages(
             "favorite-tracks",
             itemId,
-            refresh = listOf(edits.revision, r.foregroundGeneration, r.online),
+            refresh = listOf(tracks.revision, r.foregroundGeneration, r.online),
             identity = { it: TrackFavorite -> it.track.trackId },
         ) { cursor ->
             val before = edits.revision
@@ -197,7 +201,8 @@ private fun FavoriteTrackRow(entry: TrackFavorite, albumId: String?) {
     val r = reader
     val book = entry.item
     val track = entry.track
-    val saved = r.changes.tracks.value(track.trackId, true)
+    val tracks by r.changes.tracks.state.collectAsStateWithLifecycle()
+    val saved = tracks.isSaved(track.trackId, true)
     val playable =
         entry.current && entry.playable && r.site.webPlayback != false && !r.site.maintenance
     val play = { r.startFavorites(albumId, track.trackId) }
