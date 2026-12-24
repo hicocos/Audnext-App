@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.BuildConfig
 import com.audnext.reader.R
 import com.audnext.reader.domain.sizeText
+import com.audnext.reader.playback.MediaSystem
 import com.audnext.reader.update.*
 import kotlinx.coroutines.launch
 
@@ -525,6 +526,27 @@ private fun UpdateCard(
     }
 }
 
+private fun playbackIslandHelp(system: MediaSystem): String {
+    val advice =
+        when (system) {
+            MediaSystem.HYPER_OS ->
+                "支持小米超级岛的机型会从媒体通知读取播放内容。可在系统设置中搜索「超级岛」，检查媒体播放选项。"
+            MediaSystem.ORIGIN_OS ->
+                "在「设置 → 通知与状态栏 → 原子岛」检查原子随身听。若有「音源应用管理」，请确认已启用 Audnext。"
+            MediaSystem.OPLUS ->
+                "在系统设置中搜索「流体云」或「实时提醒」，检查媒体播放和 Audnext 的通知设置。"
+            MediaSystem.MAGIC_OS ->
+                "在系统设置中搜索「灵动胶囊」，检查音频播放选项和 Audnext 的通知设置。"
+            MediaSystem.HUAWEI ->
+                "从控制中心的媒体卡片控制播放。实况窗只在系统支持相应应用和场景时显示。"
+            MediaSystem.ONE_UI ->
+                "在系统设置中搜索「Now Bar」，检查锁屏的媒体播放器和实时通知选项。"
+            MediaSystem.ANDROID ->
+                "可在通知栏或锁屏控制播放。如果系统支持播放岛，请检查媒体播放器和实时通知设置。"
+        }
+    return "开始收听后回到桌面。$advice\n\n显示位置和支持的音源由手机系统决定，无需悬浮窗权限。"
+}
+
 @Composable
 private fun HelpSheet(r: Reader?, close: () -> Unit) {
     val items = buildList {
@@ -538,12 +560,7 @@ private fun HelpSheet(r: Reader?, close: () -> Unit) {
         )
         add("和其他应用同时播放" to "在「我的 → 应用设置 → 播放」中开启「被其他应用中断后继续播放」。需要暂停时可使用通知栏或播放器。耳机断开时仍会暂停。")
         add("播放通知" to "如果通知中心没有播放栏，请在「我的 → 通知设置」中允许 Audnext 发送通知。")
-        add(
-            "系统播放岛" to
-                "开始收听后回到桌面。播放岛由手机系统显示，支持的音源随机型和系统版本而异。" +
-                    "在 vivo 或 iQOO 上，打开「设置 → 通知与状态栏 → 原子岛」检查原子随身听。" +
-                    "如果系统提供「音源应用管理」，请在列表中启用 Audnext。"
-        )
+        add("系统播放岛" to playbackIslandHelp(MediaSystem.current()))
         add("收藏与书单" to "专辑页的爱心收藏整张专辑。长按书封可加入书单，在书单里调整顺序或连续播放。")
         if (r?.site?.collectionTracks == true)
             add("书单选集" to "在书单点右上角加号，先选择专辑，再勾选单集或选择整本。输入集数、标题或范围（如 5-12）可快速筛选。点「已选」能核对内容。同一专辑按集序播放。播放器「更多 → 加入书单」只加入当前单集。")

@@ -25,6 +25,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.audnext.reader.MainActivity
+import com.audnext.reader.R
 import com.audnext.reader.data.Accounts
 import com.audnext.reader.data.ReaderDao
 import com.audnext.reader.data.ReadingLists
@@ -46,9 +47,18 @@ class ListeningService : MediaLibraryService() {
     private val lifecycle = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var resuming: Job? = null
     private val bookmark = SessionCommand(ACTION_BOOKMARK, Bundle.EMPTY)
+    private val suppressionListener =
+        object : Player.Listener {
+            // Media3 refreshes on playWhenReady and state changes. Transient loss of audio
+            // focus can leave both unchanged while the system suppresses playback.
+            override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                triggerNotificationUpdate()
+            }
+        }
 
     override fun onCreate() {
         super.onCreate()
+        setMediaNotificationProvider(PlaybackNotifications(this))
         val intent = Intent(this, MainActivity::class.java).setAction(ACTION_OPEN_PLAYER)
         val launch =
             PendingIntent.getActivity(
@@ -62,6 +72,7 @@ class ListeningService : MediaLibraryService() {
             MediaLibrarySession.Builder(this, BookControls(engine), callback)
                 .setSessionActivity(launch)
                 .build()
+        engine.player.addListener(suppressionListener)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = mediaSession
@@ -84,7 +95,9 @@ class ListeningService : MediaLibraryService() {
         if (intent?.action == Intent.ACTION_MEDIA_BUTTON && engine.player.mediaItemCount == 0) {
             val channel = DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
             getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(NotificationChannel(channel, "有声书播放", NotificationManager.IMPORTANCE_LOW))
+                .createNotificationChannel(
+                    NotificationChannel(channel, getString(R.string.playback_channel), NotificationManager.IMPORTANCE_LOW)
+                )
             val launch =
                 PendingIntent.getActivity(
                     this,
@@ -94,7 +107,7 @@ class ListeningService : MediaLibraryService() {
                 )
             val preparing =
                 NotificationCompat.Builder(this, channel)
-                    .setSmallIcon(com.audnext.reader.R.drawable.ic_play_arrow)
+                    .setSmallIcon(R.drawable.ic_headphones_filled)
                     .setContentTitle("Audnext")
                     .setContentText("正在准备续听…")
                     .setOnlyAlertOnce(true)
@@ -203,6 +216,7 @@ class ListeningService : MediaLibraryService() {
 
     override fun onDestroy() {
         lifecycle.cancel()
+        engine.player.removeListener(suppressionListener)
         callback.release()
         mediaSession.release()
         engine.release()
