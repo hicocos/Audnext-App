@@ -53,7 +53,7 @@ class SoundEffectProcessorTest {
         impulse.putShort(3000, 20000)
         processor.queueInput(impulse)
         assertTrue(processor.output.getShort(3000) > 0)
-        processor.flush(StreamMetadata(1_200_000))
+        processor.flush(StreamMetadata.Builder().setPositionOffsetUs(1_200_000L).build())
         val silence = ByteBuffer.allocateDirect(48000).order(ByteOrder.nativeOrder())
         processor.queueInput(silence)
         silence.rewind()

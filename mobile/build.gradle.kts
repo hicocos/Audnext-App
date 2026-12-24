@@ -15,8 +15,8 @@ android {
         applicationId = "com.audnext.reader"
         minSdk = 26
         targetSdk = 36
-        versionCode = providers.gradleProperty("audnextVersionCode").orNull?.toInt() ?: 28
-        versionName = providers.gradleProperty("audnextVersionName").orNull ?: "0.0.17"
+        versionCode = providers.gradleProperty("audnextVersionCode").orNull?.toInt() ?: 29
+        versionName = providers.gradleProperty("audnextVersionName").orNull ?: "0.0.18"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -74,7 +74,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.5.3")
     implementation("androidx.camera:camera-view:1.5.3")
 
-    val media = "1.9.4"
+    val media = "1.11.2"
     implementation("androidx.media3:media3-exoplayer:$media")
     implementation("androidx.media3:media3-exoplayer-hls:$media")
     implementation("androidx.media3:media3-session:$media")

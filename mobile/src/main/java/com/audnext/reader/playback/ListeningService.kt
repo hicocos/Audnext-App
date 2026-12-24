@@ -44,7 +44,7 @@ class ListeningService : MediaLibraryService() {
     @Inject lateinit var lists: ReadingLists
     private lateinit var mediaSession: MediaLibrarySession
     private lateinit var callback: Callback
-    private val lifecycle = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var resuming: Job? = null
     private val bookmark = SessionCommand(ACTION_BOOKMARK, Bundle.EMPTY)
     private val suppressionListener =
@@ -127,7 +127,7 @@ class ListeningService : MediaLibraryService() {
                 return START_NOT_STICKY
             }
             resuming?.cancel()
-            resuming = lifecycle.launch {
+            resuming = serviceScope.launch {
                 delay(30_000L)
                 if (!isPlaybackOngoing) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -162,12 +162,13 @@ class ListeningService : MediaLibraryService() {
                     (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller))
         }
 
-        override fun onConnect(
+        override fun onConnectAsync(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
-        ): MediaSession.ConnectionResult {
+        ): ListenableFuture<MediaSession.ConnectionResult> {
             val own = controller.uid == Process.myUid()
-            if (!own && !controller.isTrusted) return MediaSession.ConnectionResult.reject()
+            if (!own && !controller.isTrusted)
+                return Futures.immediateFuture(MediaSession.ConnectionResult.reject())
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
             if (own) sessionCommands.add(SessionCommand(ACTION_COMMAND, Bundle.EMPTY))
             val allowBookmark = canBookmark(session, controller)
@@ -178,11 +179,13 @@ class ListeningService : MediaLibraryService() {
                     .remove(Player.COMMAND_SET_SHUFFLE_MODE)
                     .remove(Player.COMMAND_SET_REPEAT_MODE)
                     .build()
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(sessionCommands.build())
-                .setAvailablePlayerCommands(commands)
-                .setMediaButtonPreferences(if (allowBookmark) listOf(markButton) else emptyList())
-                .build()
+            return Futures.immediateFuture(
+                MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                    .setAvailableSessionCommands(sessionCommands.build())
+                    .setAvailablePlayerCommands(commands)
+                    .setMediaButtonPreferences(if (allowBookmark) listOf(markButton) else emptyList())
+                    .build()
+            )
         }
 
         override fun onCustomCommand(
@@ -198,7 +201,7 @@ class ListeningService : MediaLibraryService() {
                         args.getString("owner") != accounts.current.value?.id
                 )
                     return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
-                return lifecycle.future {
+                return serviceScope.future {
                     val ok = engine.saveCurrentBookmark()
                     SessionResult(if (ok) SessionResult.RESULT_SUCCESS else SessionError.ERROR_INVALID_STATE)
                 }
@@ -215,7 +218,7 @@ class ListeningService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        lifecycle.cancel()
+        serviceScope.cancel()
         engine.player.removeListener(suppressionListener)
         callback.release()
         mediaSession.release()

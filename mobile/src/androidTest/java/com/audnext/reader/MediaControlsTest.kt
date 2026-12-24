@@ -13,6 +13,7 @@ import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.audnext.reader.playback.ACTION_BOOKMARK
+import com.audnext.reader.playback.ACTION_COMMAND
 import com.audnext.reader.playback.ListeningService
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
@@ -42,11 +43,17 @@ class MediaControlsTest {
             val notification = notificationConnection.get(10, TimeUnit.SECONDS)
             instrumentation.runOnMainSync {
                 assertTrue(widget.isSessionCommandAvailable(bookmark))
+                assertTrue(widget.isSessionCommandAvailable(SessionCommand(ACTION_COMMAND, Bundle.EMPTY)))
                 assertFalse(notification.isSessionCommandAvailable(bookmark))
                 assertTrue(notification.mediaButtonPreferences.none { it.sessionCommand == bookmark })
                 assertTrue(notification.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
                 assertTrue(notification.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
                 assertTrue(notification.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+                for (controller in listOf(widget, notification)) {
+                    assertFalse(controller.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS))
+                    assertFalse(controller.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE))
+                    assertFalse(controller.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE))
+                }
             }
         } finally {
             instrumentation.runOnMainSync {

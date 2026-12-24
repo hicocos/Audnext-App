@@ -24,8 +24,8 @@
 
 ## 播放链路
 
-应用复用 [AndroidX Media3 1.9.4](https://github.com/androidx/media/tree/1.9.4)（Apache-2.0）。在线直放、HLS 和已授权的离线播放共用这一条链路。音效只处理本机解码后的声音，无需联网、录音权限或额外模型，不改变源文件、站点权限和同步协议。
+应用复用 [AndroidX Media3 1.11.2](https://github.com/androidx/media/tree/1.11.2)（Apache-2.0）。在线直放、HLS 和已授权的离线播放共用这一条链路。音效只处理本机解码后的声音，无需联网、录音权限或额外模型，不改变源文件、站点权限和同步协议。
 
-- [DefaultAudioSink](https://github.com/androidx/media/blob/1.9.4/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/audio/DefaultAudioSink.java) 在默认的静音跳过、倍速处理之前运行 [SoundEffectProcessor](../mobile/src/main/java/com/audnext/reader/playback/SoundEffectProcessor.kt)。
+- [DefaultAudioSink](https://github.com/androidx/media/blob/1.11.2/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/audio/DefaultAudioSink.java) 在默认的静音跳过、倍速处理之前运行 [SoundEffectProcessor](../mobile/src/main/java/com/audnext/reader/playback/SoundEffectProcessor.kt)。
 - [PcmEffects](../mobile/src/main/java/com/audnext/reader/playback/PcmEffects.kt) 用 Kotlin 实现滤波、动态控制、声道混合与延迟反馈。高通和峰值均衡使用 [Audio EQ Cookbook](https://github.com/WebAudio/Audio-EQ-Cookbook/blob/main/Audio-EQ-Cookbook.txt) 的标准公式。
 - 支持 8 至 192 kHz 的 16 位单声道或双声道 PCM。其他格式直接通过。原声模式保持样本不变，切换时短暂渐变，跳转或重新配置时清空回声。音效本身不增减帧数，整书时间轴保持不变。
