@@ -7,15 +7,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
-import android.service.media.MediaBrowserService
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.IntentCompat
 import androidx.media3.common.ForwardingPlayer
@@ -99,14 +96,12 @@ class ListeningService : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = mediaSession
 
-    // Origin Player can discover the browser by its own action. Use the same session and
-    // controller trust checks as a standard Android MediaBrowser connection.
-    override fun onBind(intent: Intent?): IBinder? =
-        super.onBind(
-            if (intent?.action == OriginPlayer.SERVICE)
-                Intent(intent).setAction(MediaBrowserService.SERVICE_INTERFACE)
-            else intent
-        )
+    override fun onBind(intent: Intent?): IBinder? {
+        val binder = super.onBind(intent)
+        if (intent?.action != PlaybackBinding.ACTION) return binder
+        addSession(mediaSession)
+        return PlaybackBinding(mediaSession.platformToken, engine::currentOriginQueue)
+    }
 
     /**
      * A headset can wake a cold process. The gateway may take longer to open an audiobook than Android allows for
@@ -217,14 +212,7 @@ class ListeningService : MediaLibraryService() {
             if (Build.VERSION.SDK_INT < 30 || controller.uid < 0 ||
                 controller.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION)
                 return false
-            val access = checkPermission(android.Manifest.permission.MEDIA_CONTENT_CONTROL, -1, controller.uid)
-            if (access == PackageManager.PERMISSION_GRANTED) return true
-            if (!controller.isPackageNameVerified) return false
-            return try {
-                controller.packageName in NotificationManagerCompat.getEnabledListenerPackages(this@ListeningService)
-            } catch (_: SecurityException) {
-                false
-            }
+            return platformPlaybackAccess(controller.uid, controller.packageName, controller.isPackageNameVerified)
         }
 
         private fun canFavorite(session: MediaSession, controller: MediaSession.ControllerInfo) =
@@ -283,15 +271,12 @@ class ListeningService : MediaLibraryService() {
                 return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
             val saved = rating.requestedFavorite()
                 ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
-            val current = heart
-                ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
-            return setFavorite(current, saved, mediaId)
+            return favoriteResult { engine.rateCurrentHeart(saved, mediaId) }
         }
 
-        private fun setFavorite(current: NotificationHeart, saved: Boolean, mediaId: String?) =
+        private fun favoriteResult(write: suspend () -> Boolean) =
             serviceScope.future {
-                val ok = current === heart && engine.setCurrentHeart(current.track, saved, mediaId)
-                SessionResult(if (ok) SessionResult.RESULT_SUCCESS else SessionError.ERROR_INVALID_STATE)
+                SessionResult(if (write()) SessionResult.RESULT_SUCCESS else SessionError.ERROR_INVALID_STATE)
             }
 
         override fun onCustomCommand(
@@ -302,7 +287,9 @@ class ListeningService : MediaLibraryService() {
         ): ListenableFuture<SessionResult> {
             val current = heart
             if (current != null && customCommand == current.command && canFavorite(session, controller))
-                return setFavorite(current, !current.track.saved, null)
+                return favoriteResult {
+                    current === heart && engine.setCurrentHeart(current.track, !current.track.saved)
+                }
             if (customCommand == bookmark && canBookmark(session, controller)) {
                 if (
                     controller.uid == Process.myUid() &&

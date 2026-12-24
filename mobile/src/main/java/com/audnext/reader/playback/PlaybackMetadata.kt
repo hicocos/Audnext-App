@@ -32,15 +32,15 @@ internal fun Rating.requestedFavorite(): Boolean? =
     }
 
 // Media3 derives the platform rating type from USER_RATING on each item transition.
-// Origin Player reads RATING for the fill state and support_event for availability.
+// Some controllers choose their buttons from the first metadata, before favorites load.
+// Unrated means supported but pending. Only null means the track cannot be rated.
 internal fun MediaMetadata.withTrackRating(rating: HeartRating?): MediaMetadata {
-    val rated = rating?.takeIf { it.isRated }
     val events = extras?.getLong(ORIGIN_EVENTS) ?: 0L
-    val controls = if (rated == null) events and FAVORITE.inv() else events or FAVORITE
-    if (userRating == rating && overallRating == rated && controls == events) return this
+    val controls = if (rating == null) events and FAVORITE.inv() else events or FAVORITE
+    if (userRating == rating && overallRating == rating && controls == events) return this
     return buildUpon()
         .setUserRating(rating)
-        .setOverallRating(rated)
+        .setOverallRating(rating)
         .apply {
             if (controls != events)
                 setExtras(Bundle(extras ?: Bundle.EMPTY).apply { putLong(ORIGIN_EVENTS, controls) })

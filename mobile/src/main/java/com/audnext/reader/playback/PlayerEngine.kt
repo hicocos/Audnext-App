@@ -241,14 +241,20 @@ constructor(
         }
     }
 
+    private fun ActiveBook.favoriteAlbum(): FavoriteAlbum? {
+        if (connection !== accounts.current.value || !connection.rules.value.trackFavorites ||
+            connectivity.network.value == null || output.value.error != null) return null
+        return output.value.favoriteAlbum(connection.id)?.takeIf {
+            it.item == book.itemId && it.timeline.mediaVersionId == layout.mediaVersionId
+        }
+    }
+
     private fun ActiveBook.trackRating(at: Long): HeartRating? {
-        if (connection !== accounts.current.value || !connection.rules.value.trackFavorites) return null
+        val album = favoriteAlbum() ?: return null
         val reading = hub.audioFavorites.state.value
-        if (reading == null || reading.edits !== connection.trackEdits ||
-            reading.album.item != book.itemId || reading.album.timeline.mediaVersionId != layout.mediaVersionId ||
-            output.value.error != null || connectivity.network.value == null) return HeartRating()
-        val heart = reading.heart(at, reading.edits.state.value) ?: return HeartRating()
-        return HeartRating(heart.saved)
+        if (reading == null || reading.edits !== connection.trackEdits || reading.album != album ||
+            reading.busy) return HeartRating()
+        return reading.heart(at, reading.edits.state.value)?.let { HeartRating(it.saved) }
     }
 
     private fun refreshTrackRatings() {
@@ -260,14 +266,23 @@ constructor(
         )
     }
 
-    internal suspend fun setCurrentHeart(expected: TrackHeart, saved: Boolean, mediaId: String?): Boolean {
+    internal suspend fun rateCurrentHeart(saved: Boolean, mediaId: String?): Boolean {
+        val item = active?.takeIf { it.loaded } ?: return false
+        val id = player.currentMediaItem?.mediaId ?: return false
+        if (mediaId != null && mediaId != id) return false
+        val album = item.favoriteAlbum() ?: return false
+        val expected = hub.audioFavorites.state.heartForRating(
+            album, item.connection.trackEdits, item.now(player)
+        ) ?: return false
+        return active === item && player.currentMediaItem?.mediaId == id && setCurrentHeart(expected, saved)
+    }
+
+    internal suspend fun setCurrentHeart(expected: TrackHeart, saved: Boolean): Boolean {
         val item = active?.takeIf { it.loaded && it.connection === accounts.current.value } ?: return false
         val connection = item.connection
         val reading = hub.audioFavorites.state.value ?: return false
-        if ((mediaId != null && mediaId != player.currentMediaItem?.mediaId) ||
-            !connection.rules.value.trackFavorites || connectivity.network.value == null ||
-            reading.edits !== connection.trackEdits || reading.album != output.value.favoriteAlbum(connection.id) ||
-            output.value.error != null || item.book.itemId != expected.item ||
+        if (reading.edits !== connection.trackEdits || reading.album != item.favoriteAlbum() ||
+            item.book.itemId != expected.item ||
             item.layout.mediaVersionId != expected.version ||
             reading.heart(item.now(player), reading.edits.state.value) != expected) return false
         if (expected.saved == saved) return true

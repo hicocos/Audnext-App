@@ -6,6 +6,7 @@ import com.audnext.reader.domain.Timeline
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class FavoriteAlbum(val owner: String, val item: String, val timeline: Timeline)
 
@@ -51,6 +52,22 @@ internal data class PlayingFavorites(
             changes.isSaved(track, track in snapshot.trackIds),
         )
     }
+}
+
+/** A platform rating may precede the first album read. Never retarget it after a switch. */
+internal suspend fun StateFlow<PlayingFavorites?>.heartForRating(
+    album: FavoriteAlbum,
+    edits: FavoriteEdits,
+    position: Long,
+): TrackHeart? {
+    val result = withTimeoutOrNull(5_000L) {
+        // A null before the read starts is normal. A null after it starts cancels the request.
+        dropWhile { it == null }.first { reading ->
+            reading == null || reading.album != album || reading.edits !== edits || !reading.busy
+        }
+    } ?: return null
+    if (result.album != album || result.edits !== edits) return null
+    return result.heart(position, edits.state.value)
 }
 
 /** The session owns the one album read shared by the player and the system card. */

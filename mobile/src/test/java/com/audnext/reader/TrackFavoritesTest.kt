@@ -7,8 +7,11 @@ import com.audnext.reader.feature.ReaderChanges
 import com.audnext.reader.playback.PlayState
 import com.audnext.reader.playback.PlayingFavorites
 import com.audnext.reader.playback.favoriteAlbum
+import com.audnext.reader.playback.heartForRating
 import java.io.IOException
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -123,6 +126,49 @@ class TrackFavoritesTest {
     }
 
     private val playing = PlayState(owner = "reader", book = album.copy(timeline = timeline))
+
+    @Test
+    fun earlyPlatformRatingWaitsForTheRequestedTrackAndUsesCurrentEdits() = runTest {
+        val album = requireNotNull(playing.favoriteAlbum("reader"))
+        val edits = FavoriteEdits()
+        val state = MutableStateFlow<PlayingFavorites?>(null)
+        val request = async(start = CoroutineStart.UNDISPATCHED) {
+            state.heartForRating(album, edits, 999)
+        }
+        state.value = PlayingFavorites(album, edits)
+        yield()
+        assertFalse(request.isCompleted)
+        edits.toggle("first", false) {}
+        state.value = PlayingFavorites(album, edits, FavoriteTracks("v", emptySet()))
+        val heart = requireNotNull(request.await())
+        assertEquals("first", heart.track)
+        assertSame(edits, heart.login)
+        assertTrue(heart.saved)
+        assertFalse(requireNotNull(state.heartForRating(album, edits, 1000)).saved)
+    }
+
+    @Test
+    fun pendingPlatformRatingDoesNotSurviveInvalidationOrTimeout() = runTest {
+        val album = requireNotNull(playing.favoriteAlbum("reader"))
+        val edits = FavoriteEdits()
+        val pending = PlayingFavorites(album, edits)
+        val ready = pending.copy(snapshot = FavoriteTracks("v", emptySet()))
+        for (response in listOf(
+            null,
+            pending.copy(error = "offline"),
+            ready.copy(edits = FavoriteEdits()),
+            ready.copy(album = album.copy(item = "other")),
+            ready.copy(snapshot = FavoriteTracks("old", emptySet())),
+            pending, // Virtual time advances to the timeout when no response arrives.
+        )) {
+            val state = MutableStateFlow<PlayingFavorites?>(pending)
+            val request = async(start = CoroutineStart.UNDISPATCHED) {
+                state.heartForRating(album, edits, 0)
+            }
+            state.value = response
+            assertNull(request.await())
+        }
+    }
 
     @Test
     fun notificationWaitsForTheActiveAccountAlbumAndMediaVersion() {

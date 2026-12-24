@@ -3,15 +3,14 @@
 package com.audnext.reader
 
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.MediaMetadata as PlatformMetadata
 import android.media.Rating as PlatformRating
+import android.media.browse.MediaBrowser
 import android.media.session.MediaController
-import android.os.IBinder
+import android.media.session.PlaybackState
 import android.service.media.MediaBrowserService
 import androidx.media3.common.HeartRating
 import androidx.media3.common.MediaItem
@@ -28,8 +27,10 @@ import com.audnext.reader.domain.FavoriteAudio
 import com.audnext.reader.domain.Person
 import com.audnext.reader.domain.Track
 import com.audnext.reader.playback.ListeningService
+import com.audnext.reader.playback.OriginBrowserService
 import com.audnext.reader.playback.OriginPlayer
 import com.audnext.reader.playback.OriginQueue
+import com.audnext.reader.playback.platformPlaybackAccess
 import com.audnext.reader.playback.playbackMetadata
 import com.audnext.reader.playback.requestedFavorite
 import com.audnext.reader.playback.updateBookArtwork
@@ -40,6 +41,8 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private const val ORIGIN_EVENTS = "vivomusicmix.media.metadata.support_event"
 
 @RunWith(AndroidJUnit4::class)
 class PlaybackMetadataTest {
@@ -54,43 +57,53 @@ class PlaybackMetadataTest {
         )
 
     @Test
-    fun originPlayerAndAndroidCanBindToTheSameMediaBrowser() {
+    fun originAndAndroidBrowsersReachTheSamePlatformSession() {
         assertEquals(ApplicationInfo.CATEGORY_AUDIO, context.applicationInfo.category)
-        val component = ComponentName(context, ListeningService::class.java)
-        fun bind(action: String): String {
+        val browsers = mutableListOf<MediaBrowser>()
+        fun connect(action: String, service: Class<*>): android.media.session.MediaSession.Token {
             val intent = Intent(action).setPackage(context.packageName)
-            val service =
-                requireNotNull(
-                    context.packageManager.resolveService(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                )
-            intent.addCategory(Intent.CATEGORY_DEFAULT)
-            assertEquals(component.className, service.serviceInfo.name)
-            val bound = CompletableFuture<IBinder>()
-            val connection =
-                object : ServiceConnection {
-                    override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-                        bound.complete(binder)
+            val resolved = requireNotNull(
+                context.packageManager.resolveService(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            ).serviceInfo
+            assertEquals(service.name, resolved.name)
+            if (action == OriginPlayer.SERVICE) {
+                assertTrue(resolved.exported)
+                assertNull(resolved.permission)
+            }
+            val connected = CompletableFuture<android.media.session.MediaSession.Token>()
+            instrumentation.runOnMainSync {
+                lateinit var browser: MediaBrowser
+                val callback = object : MediaBrowser.ConnectionCallback() {
+                    override fun onConnected() {
+                        connected.complete(browser.sessionToken)
                     }
 
-                    override fun onServiceDisconnected(name: ComponentName) {}
+                    override fun onConnectionFailed() {
+                        connected.completeExceptionally(IllegalStateException("Cannot connect to $action"))
+                    }
                 }
-            assertTrue(
-                context.bindService(
-                    intent.setComponent(component),
-                    connection,
-                    Context.BIND_AUTO_CREATE,
-                )
-            )
-            return try {
-                requireNotNull(bound.get(10, TimeUnit.SECONDS).interfaceDescriptor)
-            } finally {
-                context.unbindService(connection)
+                browser = MediaBrowser(context, ComponentName(context, service), callback, null)
+                browsers += browser
+                browser.connect()
             }
+            return connected.get(10, TimeUnit.SECONDS)
         }
-        assertEquals(
-            bind(MediaBrowserService.SERVICE_INTERFACE),
-            bind("com.vivo.musicwidgetmix.support.service"),
-        )
+        try {
+            val origin = connect(OriginPlayer.SERVICE, OriginBrowserService::class.java)
+            assertEquals(origin, connect(MediaBrowserService.SERVICE_INTERFACE, ListeningService::class.java))
+            assertEquals(context.packageName, MediaController(context, origin).packageName)
+        } finally {
+            instrumentation.runOnMainSync { browsers.forEach { it.disconnect() } }
+        }
+    }
+
+    @Test
+    fun originPackageNameCannotGrantMediaAccessToAnUnrelatedUid() {
+        val testUid = context.packageManager.getApplicationInfo(instrumentation.context.packageName, 0).uid
+        assertNotEquals(android.os.Process.myUid(), testUid)
+        assertFalse(context.platformPlaybackAccess(testUid, OriginPlayer.PACKAGE, verified = false))
+        assertFalse(context.platformPlaybackAccess(testUid, OriginPlayer.PACKAGE, verified = true))
+        assertFalse(context.platformPlaybackAccess(-1, OriginPlayer.PACKAGE, verified = true))
     }
 
     @Test
@@ -138,26 +151,26 @@ class PlaybackMetadataTest {
     }
 
     @Test
-    fun favoriteCapabilityFollowsTheAvailableRatingAndPreservesOtherControls() {
+    fun favoriteCapabilityIsIndependentOfSavedStateAndPreservesOtherControls() {
         for (origin in listOf(false, true)) {
             val plain = book.playbackMetadata("第一章", null, origin)
-            val key = "vivomusicmix.media.metadata.support_event"
             val original = if (origin) 279L else 23L
             val pending = plain.withTrackRating(HeartRating())
-            assertNull(pending.overallRating)
-            assertEquals(original, pending.extras?.getLong(key))
+            assertEquals(original or 64L, pending.extras?.getLong(ORIGIN_EVENTS))
+            assertEquals(HeartRating(), pending.userRating)
+            assertEquals(HeartRating(), pending.overallRating)
             for (saved in listOf(false, true)) {
                 val heart = HeartRating(saved)
                 val ready = pending.withTrackRating(heart)
                 assertSame(ready, ready.withTrackRating(heart))
                 assertEquals(heart, ready.userRating)
                 assertEquals(heart, ready.overallRating)
-                assertEquals(original or 64L, ready.extras?.getLong(key))
+                assertEquals(original or 64L, ready.extras?.getLong(ORIGIN_EVENTS))
                 val hidden = ready.withTrackRating(null)
                 assertNull(hidden.userRating)
                 assertNull(hidden.overallRating)
-                assertEquals(original, hidden.extras?.getLong(key))
-                assertEquals(original, plain.extras?.getLong(key))
+                assertEquals(original, hidden.extras?.getLong(ORIGIN_EVENTS))
+                assertEquals(original, plain.extras?.getLong(ORIGIN_EVENTS))
             }
         }
     }
@@ -187,6 +200,18 @@ class PlaybackMetadataTest {
                     0,
                     1234L,
                 )
+            }
+            // The card can cache its buttons before the account's favorites GET finishes.
+            val first = awaitMetadata(controller) { it.description.title == "潮汐" }
+            assertEquals(if (origin) 343L else 87L, first.getLong(ORIGIN_EVENTS))
+            assertEquals(PlatformRating.RATING_HEART, controller.ratingType)
+            assertTrue(controller.playbackState!!.actions and PlaybackState.ACTION_SET_RATING != 0L)
+            for (key in listOf(PlatformMetadata.METADATA_KEY_RATING, PlatformMetadata.METADATA_KEY_USER_RATING)) {
+                val rating = requireNotNull(first.getRating(key))
+                assertEquals(PlatformRating.RATING_HEART, rating.ratingStyle)
+                assertFalse(rating.isRated)
+            }
+            instrumentation.runOnMainSync {
                 player.updateBookArtwork("other|book", cover)
                 assertNull(player.mediaMetadata.artworkData)
                 player.updateBookRatings("owner|book", HeartRating(false), HeartRating(true))
@@ -196,26 +221,20 @@ class PlaybackMetadataTest {
                 assertEquals("潮汐", player.mediaMetadata.title)
                 assertEquals(HeartRating(false), player.mediaMetadata.userRating)
                 assertEquals(HeartRating(true), player.getMediaItemAt(1).mediaMetadata.overallRating)
-                assertNull(player.getMediaItemAt(2).mediaMetadata.overallRating)
+                assertEquals(HeartRating(), player.getMediaItemAt(2).mediaMetadata.overallRating)
                 assertArrayEquals(cover, player.getMediaItemAt(1).mediaMetadata.artworkData)
                 assertNull(player.getMediaItemAt(2).mediaMetadata.artworkData)
-                player.seekTo(1, 0L)
             }
+            val unsaved = awaitMetadata(controller) {
+                it.getRating(PlatformMetadata.METADATA_KEY_RATING)?.isRated == true
+            }
+            assertFalse(unsaved.getRating(PlatformMetadata.METADATA_KEY_RATING).hasHeart())
+            assertEquals(first.getLong(ORIGIN_EVENTS), unsaved.getLong(ORIGIN_EVENTS))
+            instrumentation.runOnMainSync { player.seekTo(1, 0L) }
             // Bitmap decoding and propagation to the platform session are asynchronous.
-            val metadata =
-                kotlinx.coroutines.runBlocking {
-                    kotlinx.coroutines.withTimeout(5_000) {
-                        var current = controller.metadata
-                        while (
-                            current?.description?.title != "雨后" ||
-                                current.description.iconBitmap == null
-                        ) {
-                            kotlinx.coroutines.delay(25)
-                            current = controller.metadata
-                        }
-                        current
-                    }
-                }
+            val metadata = awaitMetadata(controller) {
+                it.description.title == "雨后" && it.description.iconBitmap != null
+            }
             assertEquals("雨后", metadata.getString(PlatformMetadata.METADATA_KEY_TITLE))
             assertEquals("群岛来信", metadata.description.subtitle)
             assertEquals("沈夏 · 秋池", metadata.description.description)
@@ -224,11 +243,17 @@ class PlaybackMetadataTest {
                 if (origin) queue.mediaId(1) else "owner|book",
                 metadata.getString(PlatformMetadata.METADATA_KEY_MEDIA_ID),
             )
-            assertEquals(if (origin) 343L else 87L, metadata.getLong("vivomusicmix.media.metadata.support_event"))
+            assertEquals(if (origin) 343L else 87L, metadata.getLong(ORIGIN_EVENTS))
             assertEquals(PlatformRating.RATING_HEART, controller.ratingType)
             assertTrue(metadata.getRating(PlatformMetadata.METADATA_KEY_RATING).hasHeart())
             assertTrue(metadata.getRating(PlatformMetadata.METADATA_KEY_USER_RATING).hasHeart())
             assertNull(metadata.getString(PlatformMetadata.METADATA_KEY_MEDIA_URI))
+            instrumentation.runOnMainSync { player.updateBookRatings("owner|book", null, null) }
+            val disabled = awaitMetadata(controller) {
+                it.getRating(PlatformMetadata.METADATA_KEY_USER_RATING) == null
+            }
+            assertEquals(if (origin) 279L else 23L, disabled.getLong(ORIGIN_EVENTS))
+            assertNull(disabled.getRating(PlatformMetadata.METADATA_KEY_RATING))
         } finally {
             instrumentation.runOnMainSync {
                 session.release()
@@ -236,6 +261,18 @@ class PlaybackMetadataTest {
             }
         }
     }
+
+    private fun awaitMetadata(controller: MediaController, ready: (PlatformMetadata) -> Boolean) =
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeout(5_000) {
+                var current = controller.metadata
+                while (current == null || !ready(current)) {
+                    kotlinx.coroutines.delay(25)
+                    current = controller.metadata
+                }
+                current
+            }
+        }
 
     @Test
     fun missingChapterOrCreditsStillGiveTheSystemATitleAndSubtitle() {

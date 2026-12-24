@@ -85,6 +85,15 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+        <!-- A notification listener may control a session without holding the signature
+             permission needed to start ListeningService. This browser checks callers in
+             onGetRoot, exposes only the current queue and never handles start commands. -->
+        <service android:name=".playback.OriginBrowserService" android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
                 <action android:name="com.vivo.musicwidgetmix.support.service" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
