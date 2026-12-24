@@ -1,6 +1,7 @@
 package com.audnext.reader.update
 
 import android.content.Context
+import android.os.storage.StorageManager
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.audnext.reader.BuildConfig
@@ -16,6 +17,27 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.encodeToString
 
 private val Context.updateStore by preferencesDataStore(name = "android_updates")
+
+// Keep the existing 4 MiB margin. Only ask Android to reclaim cache if needed.
+internal fun requireUpdateSpace(
+    packageSize: Long,
+    usableBytes: Long,
+    reclaim: (Long) -> Boolean,
+) {
+    val required = packageSize + 4L * 1024 * 1024
+    if (usableBytes >= required) return
+    val available =
+        try {
+            reclaim(required)
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        } catch (_: UnsupportedOperationException) {
+            false
+        }
+    if (!available) throw UpdateError("可用空间不足")
+}
 
 internal data class UpdateState(
     val launchCheck: Boolean = true,
@@ -249,8 +271,15 @@ constructor(
                 part =
                     withContext(Dispatchers.IO) {
                         file.parentFile?.mkdirs()
-                        if (root.usableSpace < release.size + 4L * 1024 * 1024)
-                            throw UpdateError("可用空间不足")
+                        requireUpdateSpace(release.size, root.usableSpace) { required ->
+                            val storage = context.getSystemService(StorageManager::class.java)
+                                ?: return@requireUpdateSpace false
+                            val volume = storage.getUuidForPath(root)
+                            if (storage.getAllocatableBytes(volume) < required)
+                                return@requireUpdateSpace false
+                            storage.allocateBytes(volume, required)
+                            true
+                        }
                         File.createTempFile("partial-", ".apk", root)
                     }
                 val tmp = part

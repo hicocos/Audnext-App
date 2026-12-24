@@ -9,10 +9,14 @@ import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.MediaMetadata as PlatformMetadata
+import android.media.Rating as PlatformRating
 import android.media.session.MediaController
 import android.os.IBinder
 import android.service.media.MediaBrowserService
+import androidx.media3.common.HeartRating
 import androidx.media3.common.MediaItem
+import androidx.media3.common.StarRating
+import androidx.media3.common.ThumbRating
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,7 +31,10 @@ import com.audnext.reader.playback.ListeningService
 import com.audnext.reader.playback.OriginPlayer
 import com.audnext.reader.playback.OriginQueue
 import com.audnext.reader.playback.playbackMetadata
+import com.audnext.reader.playback.requestedFavorite
 import com.audnext.reader.playback.updateBookArtwork
+import com.audnext.reader.playback.updateBookRatings
+import com.audnext.reader.playback.withTrackRating
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
@@ -119,6 +126,42 @@ class PlaybackMetadataTest {
         checkSession(origin = false)
     }
 
+    @Test
+    fun explicitHeartsAndThumbsHaveATargetButStarsAndUnratedValuesDoNot() {
+        for (saved in listOf(false, true)) {
+            assertEquals(saved, HeartRating(saved).requestedFavorite())
+            assertEquals(saved, ThumbRating(saved).requestedFavorite())
+        }
+        assertNull(HeartRating().requestedFavorite())
+        assertNull(ThumbRating().requestedFavorite())
+        assertNull(StarRating(5, 5f).requestedFavorite())
+    }
+
+    @Test
+    fun favoriteCapabilityFollowsTheAvailableRatingAndPreservesOtherControls() {
+        for (origin in listOf(false, true)) {
+            val plain = book.playbackMetadata("第一章", null, origin)
+            val key = "vivomusicmix.media.metadata.support_event"
+            val original = if (origin) 279L else 23L
+            val pending = plain.withTrackRating(HeartRating())
+            assertNull(pending.overallRating)
+            assertEquals(original, pending.extras?.getLong(key))
+            for (saved in listOf(false, true)) {
+                val heart = HeartRating(saved)
+                val ready = pending.withTrackRating(heart)
+                assertSame(ready, ready.withTrackRating(heart))
+                assertEquals(heart, ready.userRating)
+                assertEquals(heart, ready.overallRating)
+                assertEquals(original or 64L, ready.extras?.getLong(key))
+                val hidden = ready.withTrackRating(null)
+                assertNull(hidden.userRating)
+                assertNull(hidden.overallRating)
+                assertEquals(original, hidden.extras?.getLong(key))
+                assertEquals(original, plain.extras?.getLong(key))
+            }
+        }
+    }
+
     private fun checkSession(origin: Boolean) {
         val cover = MediaCover.metadata(book.title, null)
         val queue = OriginQueue(book.title, listOf(Chapter("1", "潮汐", 0, 1000), Chapter("2", "雨后", 1000, 2000)))
@@ -127,7 +170,7 @@ class PlaybackMetadataTest {
                 .setUri("https://audio.example.invalid/$chapter.mp3")
                 .setMediaId(if (origin) queue.mediaId(index) else id)
                 .apply { if (origin) setTag(id) }
-                .setMediaMetadata(book.playbackMetadata(chapter, null, origin))
+                .setMediaMetadata(book.playbackMetadata(chapter, null, origin).withTrackRating(HeartRating()))
                 .build()
 
         lateinit var player: ExoPlayer
@@ -146,10 +189,14 @@ class PlaybackMetadataTest {
                 )
                 player.updateBookArtwork("other|book", cover)
                 assertNull(player.mediaMetadata.artworkData)
+                player.updateBookRatings("owner|book", HeartRating(false), HeartRating(true))
                 player.updateBookArtwork("owner|book", cover)
                 assertEquals(0, player.currentMediaItemIndex)
                 assertEquals(1234L, player.currentPosition)
                 assertEquals("潮汐", player.mediaMetadata.title)
+                assertEquals(HeartRating(false), player.mediaMetadata.userRating)
+                assertEquals(HeartRating(true), player.getMediaItemAt(1).mediaMetadata.overallRating)
+                assertNull(player.getMediaItemAt(2).mediaMetadata.overallRating)
                 assertArrayEquals(cover, player.getMediaItemAt(1).mediaMetadata.artworkData)
                 assertNull(player.getMediaItemAt(2).mediaMetadata.artworkData)
                 player.seekTo(1, 0L)
@@ -177,7 +224,10 @@ class PlaybackMetadataTest {
                 if (origin) queue.mediaId(1) else "owner|book",
                 metadata.getString(PlatformMetadata.METADATA_KEY_MEDIA_ID),
             )
-            assertEquals(if (origin) 279L else 23L, metadata.getLong("vivomusicmix.media.metadata.support_event"))
+            assertEquals(if (origin) 343L else 87L, metadata.getLong("vivomusicmix.media.metadata.support_event"))
+            assertEquals(PlatformRating.RATING_HEART, controller.ratingType)
+            assertTrue(metadata.getRating(PlatformMetadata.METADATA_KEY_RATING).hasHeart())
+            assertTrue(metadata.getRating(PlatformMetadata.METADATA_KEY_USER_RATING).hasHeart())
             assertNull(metadata.getString(PlatformMetadata.METADATA_KEY_MEDIA_URI))
         } finally {
             instrumentation.runOnMainSync {

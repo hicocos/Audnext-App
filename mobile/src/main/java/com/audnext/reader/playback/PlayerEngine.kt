@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.HeartRating
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -224,6 +225,7 @@ constructor(
     internal suspend fun observeHeart(update: (TrackHeart?) -> Unit) {
         hub.audioFavorites.state.collectLatest { album ->
             if (album == null) {
+                refreshTrackRatings()
                 update(null)
                 return@collectLatest
             }
@@ -232,19 +234,43 @@ constructor(
                 if (connection?.trackEdits !== album.edits || !connection.rules.value.trackFavorites ||
                     state.favoriteAlbum(connection.id) != album.album || state.error != null) null
                 else album.heart(state.positionMs, edits)
-            }.distinctUntilChanged().collect(update)
+            }.distinctUntilChanged().collect { track ->
+                refreshTrackRatings()
+                update(track)
+            }
         }
     }
 
-    internal suspend fun toggleCurrentHeart(expected: TrackHeart): Boolean {
+    private fun ActiveBook.trackRating(at: Long): HeartRating? {
+        if (connection !== accounts.current.value || !connection.rules.value.trackFavorites) return null
+        val reading = hub.audioFavorites.state.value
+        if (reading == null || reading.edits !== connection.trackEdits ||
+            reading.album.item != book.itemId || reading.album.timeline.mediaVersionId != layout.mediaVersionId ||
+            output.value.error != null || connectivity.network.value == null) return HeartRating()
+        val heart = reading.heart(at, reading.edits.state.value) ?: return HeartRating()
+        return HeartRating(heart.saved)
+    }
+
+    private fun refreshTrackRatings() {
+        val item = active?.takeIf { it.loaded } ?: return
+        player.updateBookRatings(
+            item.mediaId,
+            item.trackRating(item.now(player)),
+            item.queued?.let { item.trackRating(it.origin) },
+        )
+    }
+
+    internal suspend fun setCurrentHeart(expected: TrackHeart, saved: Boolean, mediaId: String?): Boolean {
         val item = active?.takeIf { it.loaded && it.connection === accounts.current.value } ?: return false
         val connection = item.connection
         val reading = hub.audioFavorites.state.value ?: return false
-        if (!connection.rules.value.trackFavorites || connectivity.network.value == null ||
+        if ((mediaId != null && mediaId != player.currentMediaItem?.mediaId) ||
+            !connection.rules.value.trackFavorites || connectivity.network.value == null ||
             reading.edits !== connection.trackEdits || reading.album != output.value.favoriteAlbum(connection.id) ||
             output.value.error != null || item.book.itemId != expected.item ||
             item.layout.mediaVersionId != expected.version ||
             reading.heart(item.now(player), reading.edits.state.value) != expected) return false
+        if (expected.saved == saved) return true
         return attempt {
             connection.toggleTrackFavorite(expected.item, expected.track, expected.saved)
         }.onFailure {
@@ -920,7 +946,10 @@ constructor(
         if (queue != null) media.setTag(item.mediaId)
         return media
             .setMediaId(queue?.mediaId(index) ?: item.mediaId)
-            .setMediaMetadata(item.book.playbackMetadata(title, item.artwork, queue != null))
+            .setMediaMetadata(
+                item.book.playbackMetadata(title, item.artwork, queue != null)
+                    .withTrackRating(item.trackRating(ms))
+            )
             .build()
     }
 

@@ -13,6 +13,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- Media3 checks the caller's package before verifying its media-control access.
+         Visibility grants no control permission. -->
+    <queries>
+        <package android:name="com.vivo.musicwidgetmix" />
+        <package android:name="com.google.android.projection.gearhead" />
+    </queries>
     <application
         android:name=".AudnextApplication"
         android:appCategory="audio"
@@ -55,7 +61,10 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-        <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:exported="true">
+        <!-- System media controls can restart playback. Protect the forwarding receiver
+             and the service itself, including starts that bypass controller binding. -->
+        <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:exported="true"
+            android:permission="android.permission.MEDIA_CONTENT_CONTROL">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
@@ -68,6 +77,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/reader_widget" />
         </receiver>
         <service android:name=".playback.ListeningService" android:exported="true"
+            android:permission="android.permission.MEDIA_CONTENT_CONTROL"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />

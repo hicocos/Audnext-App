@@ -7,15 +7,21 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
 import android.service.media.MediaBrowserService
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Rating
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
@@ -36,6 +42,20 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.guava.future
+
+// Match Media3's resumption receiver. A cold service has no queue to pause or skip.
+internal fun Intent.isPlaybackResume(): Boolean {
+    if (action != Intent.ACTION_MEDIA_BUTTON) return false
+    val key = IntentCompat.getParcelableExtra(this, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+        ?: return false
+    if (key.action != KeyEvent.ACTION_DOWN || key.repeatCount != 0 || key.isCanceled) return false
+    return when (key.keyCode) {
+        KeyEvent.KEYCODE_MEDIA_PLAY,
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+        KeyEvent.KEYCODE_HEADSETHOOK -> true
+        else -> false
+    }
+}
 
 @AndroidEntryPoint
 class ListeningService : MediaLibraryService() {
@@ -95,6 +115,10 @@ class ListeningService : MediaLibraryService() {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == Intent.ACTION_MEDIA_BUTTON && engine.player.mediaItemCount == 0) {
+            if (!intent.isPlaybackResume()) {
+                if (resuming?.isActive != true && !isPlaybackOngoing) stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
             val channel = DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(
@@ -176,24 +200,51 @@ class ListeningService : MediaLibraryService() {
         fun setHeart(track: TrackHeart?) {
             if (track == heart?.track) return
             heart = track?.let(::NotificationHeart)
-            val controller = mediaSession.mediaNotificationControllerInfo ?: return
-            mediaSession.setAvailableCommands(controller, commands(mediaSession, controller), playerCommands)
-            mediaSession.setMediaButtonPreferences(controller, listOfNotNull(heart?.button))
+            // Some OEMs dispatch the platform card's custom action from their own
+            // trusted controller instead of the Media3 notification controller.
+            for (controller in mediaSession.connectedControllers) {
+                if (!canFavorite(mediaSession, controller)) continue
+                mediaSession.setAvailableCommands(controller, commands(mediaSession, controller), playerCommands)
+                if (mediaSession.isMediaNotificationController(controller))
+                    mediaSession.setMediaButtonPreferences(controller, listOfNotNull(heart?.button))
+            }
         }
 
+        // Media3 looks up the calling package before checking access. Android 11+
+        // can hide it even for authorized system panels. Check the framework UID or
+        // an OS-verified notification listener, never a self-reported package name.
+        private fun platformControl(controller: MediaSession.ControllerInfo): Boolean {
+            if (Build.VERSION.SDK_INT < 30 || controller.uid < 0 ||
+                controller.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION)
+                return false
+            val access = checkPermission(android.Manifest.permission.MEDIA_CONTENT_CONTROL, -1, controller.uid)
+            if (access == PackageManager.PERMISSION_GRANTED) return true
+            if (!controller.isPackageNameVerified) return false
+            return try {
+                controller.packageName in NotificationManagerCompat.getEnabledListenerPackages(this@ListeningService)
+            } catch (_: SecurityException) {
+                false
+            }
+        }
+
+        private fun canFavorite(session: MediaSession, controller: MediaSession.ControllerInfo) =
+            session.isMediaNotificationController(controller) || controller.isTrusted || platformControl(controller)
+
         private fun commands(session: MediaSession, controller: MediaSession.ControllerInfo) =
-            MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+            (if (controller.uid == Process.myUid() || controller.isTrusted)
+                MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+            else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS).buildUpon()
                 .apply {
                     if (controller.uid == Process.myUid()) add(SessionCommand(ACTION_COMMAND, Bundle.EMPTY))
                     if (canBookmark(session, controller)) add(bookmark)
-                    if (session.isMediaNotificationController(controller)) heart?.let { add(it.command) }
+                    if (canFavorite(session, controller)) heart?.let { add(it.command) }
                 }.build()
 
         override fun onConnectAsync(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.ConnectionResult> {
-            if (controller.uid != Process.myUid() && !controller.isTrusted)
+            if (controller.uid != Process.myUid() && !controller.isTrusted && !platformControl(controller))
                 return Futures.immediateFuture(MediaSession.ConnectionResult.reject())
             val buttons = when {
                 session.isMediaNotificationController(controller) -> listOfNotNull(heart?.button)
@@ -209,6 +260,40 @@ class ListeningService : MediaLibraryService() {
             )
         }
 
+        override fun onSetRating(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaId: String,
+            rating: Rating,
+        ) = rate(session, controller, mediaId, rating)
+
+        override fun onSetRating(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            rating: Rating,
+        ) = rate(session, controller, null, rating)
+
+        private fun rate(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaId: String?,
+            rating: Rating,
+        ): ListenableFuture<SessionResult> {
+            if (!canFavorite(session, controller) && controller.uid != Process.myUid())
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
+            val saved = rating.requestedFavorite()
+                ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            val current = heart
+                ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_INVALID_STATE))
+            return setFavorite(current, saved, mediaId)
+        }
+
+        private fun setFavorite(current: NotificationHeart, saved: Boolean, mediaId: String?) =
+            serviceScope.future {
+                val ok = current === heart && engine.setCurrentHeart(current.track, saved, mediaId)
+                SessionResult(if (ok) SessionResult.RESULT_SUCCESS else SessionError.ERROR_INVALID_STATE)
+            }
+
         override fun onCustomCommand(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
@@ -216,12 +301,8 @@ class ListeningService : MediaLibraryService() {
             args: Bundle,
         ): ListenableFuture<SessionResult> {
             val current = heart
-            if (current != null && customCommand == current.command && session.isMediaNotificationController(controller)) {
-                return serviceScope.future {
-                    val ok = current === heart && engine.toggleCurrentHeart(current.track)
-                    SessionResult(if (ok) SessionResult.RESULT_SUCCESS else SessionError.ERROR_INVALID_STATE)
-                }
-            }
+            if (current != null && customCommand == current.command && canFavorite(session, controller))
+                return setFavorite(current, !current.track.saved, null)
             if (customCommand == bookmark && canBookmark(session, controller)) {
                 if (
                     controller.uid == Process.myUid() &&

@@ -4,6 +4,7 @@ import com.audnext.reader.core.hex
 import com.audnext.reader.core.json
 import com.audnext.reader.update.*
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.serialization.encodeToString
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -11,6 +12,33 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class UpdateTest {
+    @Test
+    fun updateOnlyRequestsReclamationWhenThePackageAndMarginWillNotFit() {
+        val size = 6L * 1024 * 1024
+        val required = 10L * 1024 * 1024
+        requireUpdateSpace(size, required) { error("Already enough free space") }
+        var requested = 0L
+        requireUpdateSpace(size, required - 1) {
+            requested = it
+            true
+        }
+        assertEquals(required, requested)
+    }
+
+    @Test
+    fun updateStopsWhenStorageCannotBeReclaimed() {
+        val failures = listOf<(Long) -> Boolean>(
+            { false },
+            { throw IOException() },
+            { throw SecurityException() },
+            { throw UnsupportedOperationException() },
+        )
+        for (fail in failures) {
+            val error = assertThrows(UpdateError::class.java) { requireUpdateSpace(8192L, 0L, fail) }
+            assertEquals("可用空间不足", error.reason)
+        }
+    }
+
     private val payload = "Android test package".toByteArray()
     private val hash = MessageDigest.getInstance("SHA-256").digest(payload).hex()
 
