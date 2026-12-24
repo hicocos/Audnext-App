@@ -1,6 +1,7 @@
 .gradle/
 .kotlin/
 .tools/
+AGENTS.md
 .idea/
 .externalNativeBuild/
 .cxx/

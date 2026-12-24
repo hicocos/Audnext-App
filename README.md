@@ -42,4 +42,4 @@
 
 界面功能图标采用 [Kubai Icons](https://github.com/kubai087/kubai-icons) 的圆角线性和实心样式，随应用提供[许可说明](mobile/src/main/assets/licenses/kubai-icons.txt)。
 
-[开发参考](AGENTS.md) · [AGPL-3.0](LICENSE)
+[AGPL-3.0](LICENSE)

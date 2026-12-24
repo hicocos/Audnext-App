@@ -11,7 +11,7 @@ BASE = [
     ".gitignore", ".gitattributes", ".editorconfig", "settings.gradle.kts", "build.gradle.kts", "gradle.properties",
     "gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar",
     "gradle/wrapper/gradle-wrapper.properties", "mobile/build.gradle.kts",
-    "mobile/proguard-rules.pro", "AGENTS.md", "README.md", "LICENSE", "CHANGELOG.md",
+    "mobile/proguard-rules.pro", "README.md", "LICENSE", "CHANGELOG.md",
     "docs/icon.png", "docs/sound-effects.md", "scripts/package_release.sh",
     "scripts/glass_art.py", "scripts/build.sh", "scripts/source_archive.py", "scripts/package_preview.sh",
 ]
