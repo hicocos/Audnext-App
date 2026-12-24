@@ -8,7 +8,9 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Bundle
+import android.os.IBinder
 import android.os.Process
+import android.service.media.MediaBrowserService
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.media3.common.ForwardingPlayer
@@ -63,6 +65,15 @@ class ListeningService : MediaLibraryService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = mediaSession
+
+    // Origin Player can discover the browser by its own action. Use the same session and
+    // controller trust checks as a standard Android MediaBrowser connection.
+    override fun onBind(intent: Intent?): IBinder? =
+        super.onBind(
+            if (intent?.action == "com.vivo.musicwidgetmix.support.service")
+                Intent(intent).setAction(MediaBrowserService.SERVICE_INTERFACE)
+            else intent
+        )
 
     /**
      * A headset can wake a cold process. The gateway may take longer to open an audiobook than Android allows for

@@ -85,8 +85,12 @@ object MediaCover {
         return result
     }
 
-    fun metadata(title: String, source: ByteArray?): ByteArray {
-        val image = source?.let { decode(it, side) } ?: draw(title, side)
+    internal fun fromImage(source: ByteArray): ByteArray? = decode(source, side)?.let(::encode)
+
+    fun metadata(title: String, source: ByteArray?): ByteArray =
+        source?.let(::fromImage) ?: encode(draw(title, side))
+
+    private fun encode(image: Bitmap): ByteArray {
         return try {
             ByteArrayOutputStream().use {
                 check(image.compress(Bitmap.CompressFormat.JPEG, 87, it))

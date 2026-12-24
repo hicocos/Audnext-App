@@ -442,6 +442,7 @@ fun PreferenceScreen(startSection: Int = 0) {
         Confirm("清理封面缓存", "保留已下载的音频。", "清理", { clear = false }) {
             r.vm.launch("封面缓存已清理") {
                 withContext(Dispatchers.IO) {
+                    r.connection.playbackCovers.clear()
                     r.connection.images.memoryCache?.clear()
                     r.connection.images.diskCache?.clear()
                 }

@@ -14,6 +14,7 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <application
         android:name=".AudnextApplication"
+        android:appCategory="audio"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/device_data_rules"
@@ -65,6 +66,7 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
+                <action android:name="com.vivo.musicwidgetmix.support.service" />
             </intent-filter>
         </service>
         <service android:name="androidx.work.impl.foreground.SystemForegroundService"

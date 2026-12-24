@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import com.audnext.reader.artwork.MediaCover
+import com.audnext.reader.artwork.coverBytes
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import com.audnext.reader.download.Downloads
@@ -33,7 +34,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import okhttp3.Request
 
 private data class OpenRequest(
     val item: String,
@@ -58,6 +58,7 @@ private class ActiveBook(
 ) {
 
     val layout = requireNotNull(book.timeline)
+    val mediaId = "${connection.id}|${book.itemId}"
     var origin: Long = 0
     var limit: Long = 0
     var loaded = false
@@ -817,44 +818,22 @@ constructor(
     }
 
     private fun loadCover(item: ActiveBook) {
-        val title = item.book.title
-        val path = item.book.cover?.url
+        val local = item.local?.row
         item.artworkJob?.cancel()
         item.artworkJob = scope.launch {
             val bytes = attempt {
-                withContext(Dispatchers.IO) {
-                    val original = attempt {
-                        val local = item.local?.row?.let { downloads.storage.cover(it) }
-                        when {
-                            local != null && local.length() in 1L..MediaCover.maxInput.toLong() ->
-                                local.readBytes()
-                            item.local != null || path == null -> null
-                            else -> {
-                                val request =
-                                    Request.Builder()
-                                        .url(resourceUrl(item.connection.site, "$path/240"))
-                                        .build()
-                                item.connection.http.newCall(request).execute().use { reply ->
-                                    if (reply.isSuccessful)
-                                        reply.peekBody(MediaCover.maxInput + 1L).bytes()
-                                    else null
-                                }
-                            }
-                        }
+                if (local == null)
+                    item.connection.playbackCovers.load(item.book, item.layout.mediaVersionId)
+                else
+                    withContext(Dispatchers.IO) {
+                        val original = attempt { downloads.storage.cover(local)?.coverBytes() }.getOrNull()
+                        MediaCover.metadata(item.book.title, original)
                     }
-                        .getOrNull()
-                    ensureActive()
-                    MediaCover.metadata(title, original)
-                }
             }
                 .getOrNull()
-            if (
-                active === item &&
-                    item.book.title == title &&
-                    item.connection === accounts.current.value
-            ) {
+            if (active === item && item.connection === accounts.current.value) {
                 item.artwork = bytes
-                item.metadataIndex = -2
+                if (bytes != null && item.loaded) player.updateBookArtwork(item.mediaId, bytes)
                 output.update {
                     if (it.itemId == item.book.itemId && it.owner == item.connection.id)
                         it.copy(coverBytes = bytes)
@@ -872,27 +851,8 @@ constructor(
         return introTarget(chapter, skip.introSeconds, skip.outroSeconds, position)
     }
 
-    private fun metadata(item: ActiveBook, ms: Long): MediaMetadata {
-        val chapter =
-            item.favorite?.title ?: item.layout.chapter(ms).title.ifBlank { item.book.title }
-        val credits =
-            listOf(item.book.authorLine, item.book.narratorLine)
-                .filter { it.isNotBlank() }
-                .distinct()
-                .joinToString(" · ")
-        val subtitle =
-            if (chapter == item.book.title) credits.ifBlank { "Audnext" } else item.book.title
-        return MediaMetadata.Builder()
-            .setTitle(chapter)
-            .setAlbumTitle(item.book.title)
-            .setArtist(subtitle)
-            .setAlbumArtist(credits)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
-            .apply {
-                item.artwork?.let { setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
-            }
-            .build()
-    }
+    private fun metadata(item: ActiveBook, ms: Long): MediaMetadata =
+        item.book.playbackMetadata(item.favorite?.title ?: item.layout.chapter(ms).title, item.artwork)
 
     private suspend fun onlineWindow(
         item: ActiveBook,
@@ -981,7 +941,7 @@ constructor(
         window: PlaybackWindow,
         at: Long,
     ): MediaSource {
-        val media = MediaItem.Builder().setMediaId("${item.connection.id}|${item.book.itemId}")
+        val media = MediaItem.Builder().setMediaId(item.mediaId)
         val factory: MediaSource.Factory
         val local = item.local
         if (local != null) {

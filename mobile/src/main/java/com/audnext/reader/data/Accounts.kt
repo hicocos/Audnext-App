@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import coil.ImageLoader
 import coil.disk.DiskCache
+import com.audnext.reader.artwork.PlaybackCovers
 import com.audnext.reader.domain.Account
 import com.audnext.reader.domain.Book
 import com.audnext.reader.domain.Site
@@ -49,6 +50,7 @@ internal constructor(
                     .build()
             }
             .build()
+    internal val playbackCovers = PlaybackCovers(site, images, http)
     @Volatile var syncBatch = 1
     // All book, session, download and media requests use the same site login.
     val media = PlaybackEndpoint(site, http, reader)
@@ -77,6 +79,7 @@ internal constructor(
     internal fun dispose() {
         downloadAccess.clear()
         credentials.invalidate()
+        playbackCovers.clear()
         images.shutdown()
         http.dispatcher.cancelAll()
         http.connectionPool.evictAll()
