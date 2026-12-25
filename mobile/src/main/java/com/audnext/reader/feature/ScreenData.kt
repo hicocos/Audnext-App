@@ -12,7 +12,7 @@ import kotlinx.coroutines.ensureActive
 
 // A temporary failure may leave the current screen in place. A definitive loss of
 // access or a deleted resource must also remove the last successful result.
-private fun Throwable.invalidatesContent() =
+internal fun Throwable.invalidatesContent() =
     this is ApiFailure && status in listOf(401, 403, 404, 410)
 
 @Stable

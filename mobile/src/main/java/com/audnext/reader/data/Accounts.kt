@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import coil.ImageLoader
 import coil.disk.DiskCache
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.audnext.reader.artwork.PlaybackCovers
 import com.audnext.reader.domain.Account
 import com.audnext.reader.domain.Book
@@ -27,7 +29,7 @@ import okhttp3.OkHttpClient
 
 class Connection
 internal constructor(
-    context: Context,
+    private val context: Context,
     val profile: Profile,
     private val credentials: Credentials,
     val public: PublicApi,
@@ -55,6 +57,23 @@ internal constructor(
     @Volatile var syncBatch = 1
     // All book, session, download and media requests use the same site login.
     val media = PlaybackEndpoint(site, http, reader)
+
+    internal fun coverUrl(path: String, large: Boolean) =
+        resourceUrl(site, path + if (large) "/480" else "/240")
+
+    // Decode only this account's existing thumbnails while Compose builds the first page.
+    // The visible Image owns any network miss, including on metered connections.
+    internal suspend fun warmCover(path: String, large: Boolean) {
+        attempt {
+            images.execute(
+                ImageRequest.Builder(context)
+                    .data(coverUrl(path, large))
+                    .size(if (large) 480 else 240)
+                    .networkCachePolicy(CachePolicy.DISABLED)
+                    .build()
+            )
+        }
+    }
 
     suspend fun refreshAccount() {
         val value = reader.me()

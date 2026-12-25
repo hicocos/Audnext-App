@@ -9,6 +9,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -50,10 +51,17 @@ internal val glass: GlassContext
 internal val LocalDockInset = compositionLocalOf { 0.dp }
 
 @Composable
-internal fun rememberGlassSource(active: Boolean = glass.clear): GlassSource? {
+internal fun rememberGlassSource(
+    active: Boolean = glass.clear,
+    offscreen: Boolean = false,
+): GlassSource? {
     if (!active || !LocalView.current.isHardwareAccelerated) return null
     val layer = rememberGraphicsLayer()
-    return remember(layer) { GlassSource(layer) }
+    return remember(layer, offscreen) {
+        layer.compositingStrategy =
+            if (offscreen) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+        GlassSource(layer)
+    }
 }
 
 /** Record only layers below a control. Never draw a layer into itself. */
@@ -82,9 +90,14 @@ internal fun GlassBackdrop(
     val dark = colors.surface.luminance() < .4f
     val active = options.liquidGlass && !options.reduceTransparency
     val scene = rememberGlassSource(active)
+    // The live dock samples this page again for its blur and moving lens. Composite it
+    // once, so animating a small control doesn't replay the entire list and its filters.
     val page =
         key(accountId) {
-            rememberGlassSource(active && connected && !player && Build.VERSION.SDK_INT >= 31)
+            rememberGlassSource(
+                active && connected && !player && Build.VERSION.SDK_INT >= 31,
+                offscreen = true,
+            )
         }
     val bitmap =
         if (active && !(dark && (black || bedtime))) {

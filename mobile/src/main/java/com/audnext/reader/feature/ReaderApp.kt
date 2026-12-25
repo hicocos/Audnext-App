@@ -40,14 +40,9 @@ fun Audnext(vm: ReaderModel) {
     val connection by vm.accounts.current.collectAsStateWithLifecycle()
     val material by vm.settings.material.collectAsStateWithLifecycle(initialValue = null)
     val theme by vm.settings.theme.collectAsStateWithLifecycle("system")
-    val preferences by
-        key(connection?.id) {
-            remember(connection?.id) {
-                    connection?.let { vm.settings.forUser(it.id) }
-                        ?: kotlinx.coroutines.flow.flowOf(null)
-                }
-                .collectAsStateWithLifecycle(initialValue = null)
-        }
+    val activeReader by vm.reading.collectAsStateWithLifecycle()
+    val session = activeReader?.takeIf { it.connection === connection }
+    val preferences = session?.preferences
     val nav = key(connection?.id) { rememberNavController() }
     val entry by nav.currentBackStackEntryAsState()
     val compactWidth =
@@ -156,7 +151,7 @@ fun Audnext(vm: ReaderModel) {
                                     vm,
                                     account,
                                     snackbar,
-                                    requireNotNull(preferences),
+                                    requireNotNull(session),
                                     nav,
                                     compactWidth,
                                 )
@@ -179,7 +174,7 @@ private fun Connected(
     vm: ReaderModel,
     connection: Connection,
     snackbar: SnackbarHostState,
-    preferences: Preferences,
+    session: ReaderSession,
     nav: androidx.navigation.NavHostController,
     compactWidth: Boolean,
 ) {
@@ -190,29 +185,25 @@ private fun Connected(
     val panel = rememberSaveable(connection.id) { mutableStateOf<String?>(null) }
     val r =
         remember(vm, connection, nav) {
-            Reader(vm, connection, nav, shelf, section, shared, panel).apply {
-                prefs = preferences
-            }
+            Reader(vm, connection, session, nav, shelf, section, shared, panel)
         }
     val network by vm.connectivity.network.collectAsStateWithLifecycle()
-    val resumeFeed =
-        fetch(
-            connection.id,
-            preferences.libraryId,
-            refresh = listOf(network, r.listeningSignal, r.changes.recent),
-        ) {
-            check(network != null) { "当前网络已断开" }
-            connection.reader.recent(preferences.libraryId, 12)
-        }
+    val feed = session.feed
+    val listening = r.listeningSignal
+    val recentRevision = r.changes.recent
+    LaunchedEffect(feed, network, listening, recentRevision, feed.recent.nonce) {
+        feed.loadRecent(network, listening, recentRevision)
+    }
     SideEffect {
-        r.prefs = preferences
-        r.resumeFeed = resumeFeed
+        r.session = session
         r.online = network != null
     }
     val current by nav.currentBackStackEntryAsState()
-    val route = current?.destination?.route
+    // NavHost publishes the initial entry after its first composition. Reserve the dock
+    // in that very first layout as well, so it doesn't appear after the page.
+    val route = current?.destination?.route ?: r.section
     LaunchedEffect(route) {
-        if (route != null && route in mainSections) r.section = route
+        if (route in mainSections) r.section = route
     }
     LifecycleResumeEffect(r) {
         if (
@@ -349,8 +340,7 @@ private fun Connected(
         LocalHinge provides fold,
         LocalPlayerMotion provides motion,
     ) {
-        val showBar =
-            route != null && route !in setOf("player", "captions") && !WindowInsets.isImeVisible
+        val showBar = route != "player" && route != "captions" && !WindowInsets.isImeVisible
         Box(Modifier.fillMaxSize()) {
             Scaffold(
                 modifier =
@@ -405,8 +395,18 @@ private fun Connected(
                             "home",
                             Modifier.widthIn(max = if (fold.split) Dp.Infinity else 1120.dp)
                                 .fillMaxSize(),
-                            enterTransition = { fadeIn(tween(180)) },
-                            exitTransition = { fadeOut(tween(125)) },
+                            enterTransition = {
+                                if (initialState.destination.route in mainSections &&
+                                    targetState.destination.route in mainSections)
+                                    EnterTransition.None
+                                else fadeIn(tween(180))
+                            },
+                            exitTransition = {
+                                if (initialState.destination.route in mainSections &&
+                                    targetState.destination.route in mainSections)
+                                    ExitTransition.None
+                                else fadeOut(tween(125))
+                            },
                         ) {
                             composable("home") { HomeScreen() }
                             composable("discover") { DiscoverScreen() }

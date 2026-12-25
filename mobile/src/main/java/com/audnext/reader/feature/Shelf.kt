@@ -96,11 +96,21 @@ private fun InProgress() {
         ) {
             r.api.recent(cursor = it)
         }
-    val live by r.controls.state.collectAsStateWithLifecycle()
-    val active = live.book?.takeIf { live.owner == r.id && !live.finished }
-    val serverItems = remember(books.items) { books.items.map { it.itemId }.toSet() }
+    val live = r.controls.state.collectAsStateWithLifecycle()
+    val active =
+        remember(r, live) {
+            derivedStateOf {
+                val state = live.value
+                state.book?.takeIf { state.owner == r.id && !state.finished }
+            }
+        }.value
+    val preview =
+        if (books.busy && !books.initialized && books.error == null) r.session.feed.shelfPreview
+        else null
+    val entries = preview ?: books.items
+    val serverItems = remember(entries) { entries.map { it.itemId }.toSet() }
     val local =
-        remember(r.recent, books.items, books.error, active?.itemId) {
+        remember(r.recent, entries, books.error, active?.itemId) {
             r.recent.filter {
                 it.bookId != active?.itemId &&
                     (it.unconfirmed || books.error != null) &&
@@ -127,7 +137,7 @@ private fun InProgress() {
                 item(key = "active") {
                     BookRow(
                         active,
-                        active.subtitle(live.positionMs),
+                        active.subtitle(live.value.positionMs),
                         play = { r.controls.toggle() },
                     )
                 }
@@ -139,7 +149,7 @@ private fun InProgress() {
                     play = { r.play(book.itemId) },
                 )
             }
-            items(books.items.filterNot { it.itemId == active?.itemId }, key = { it.itemId }) { item
+            items(entries.filterNot { it.itemId == active?.itemId }, key = { it.itemId }) { item
                 ->
                 val book = remember(item) { item.book() }
                 val last = r.recent.firstOrNull { it.bookId == book.itemId && it.unconfirmed }
@@ -151,10 +161,11 @@ private fun InProgress() {
                 )
             }
             if (
-                active == null && local.isEmpty() ||
-                    books.busy ||
-                    books.error != null ||
-                    books.cursor != null
+                preview.isNullOrEmpty() &&
+                    (active == null && local.isEmpty() ||
+                        books.busy ||
+                        books.error != null ||
+                        books.cursor != null)
             ) {
                 item { books.Tail("暂无在听书目", "开始播放后，可以在这里接着听。") }
             }

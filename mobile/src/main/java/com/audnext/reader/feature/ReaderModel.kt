@@ -44,31 +44,44 @@ constructor(
     val destination = MutableStateFlow<String?>(null)
     val voice = MutableStateFlow<String?>(null)
     val incoming = MutableStateFlow<BookLink?>(null)
-    // A new login is a new scope, even when it belongs to the same account.
-    private var session: Connection? = null
-    private var updates = ReaderChanges()
-
-    internal fun changesFor(connection: Connection): ReaderChanges {
-        if (session !== connection) {
-            updates = ReaderChanges(connection.trackEdits)
-            session = connection
-        }
-        return updates
-    }
+    private val activeReader = MutableStateFlow<ReaderSession?>(null)
+    internal val reading = activeReader.asStateFlow()
 
     init {
         viewModelScope.launch { controls.hub.messages.collect { messages.emit(ReaderNotice(it)) } }
         viewModelScope.launch {
-            accounts.current.collect {
-                if (noteDraft?.owner != it?.id) noteDraft = null
-                if (it == null) {
-                    session = null
-                    updates = ReaderChanges()
-                    return@collect
+            accounts.current.collect { connection ->
+                if (noteDraft?.owner != connection?.id) noteDraft = null
+                if (connection != null) {
+                    loginCertificate = null
+                    loginRules = null
+                    loginProfile = null
                 }
-                loginCertificate = null
-                loginRules = null
-                loginProfile = null
+            }
+        }
+        // Start as soon as the account and its saved library are known, even while the
+        // main thread is still composing the launch screen. A new login owns new data.
+        viewModelScope.launch(Dispatchers.IO) {
+            accounts.current.collectLatest { connection ->
+                activeReader.value = null
+                if (connection == null) return@collectLatest
+                val changes = ReaderChanges(connection.trackEdits)
+                var feed: HomeFeed? = null
+                try {
+                    settings.forUser(connection.id).collect { prefs ->
+                        val current = feed?.takeIf { it.library == prefs.libraryId }
+                            ?: HomeFeed(viewModelScope, connection, prefs.libraryId).also {
+                                feed?.cancel()
+                                feed = it
+                                val network = connectivity.network.value
+                                it.loadRecent(network, changes.listeningSignal, changes.recent)
+                                it.loadHome(network, changes.listeningSignal)
+                            }
+                        activeReader.value = ReaderSession(connection, prefs, changes, current)
+                    }
+                } finally {
+                    feed?.cancel()
+                }
             }
         }
     }
@@ -133,9 +146,10 @@ constructor(
  * Screen-local navigation and actions. Large timelines never pass through a route or saved Bundle.
  */
 @Stable
-class Reader(
+class Reader internal constructor(
     val vm: ReaderModel,
     val connection: Connection,
+    initialSession: ReaderSession,
     val nav: NavHostController,
     shelf: MutableIntState,
     root: MutableState<String>,
@@ -149,7 +163,9 @@ class Reader(
         get() = connection.reader
 
     val controls = vm.controls
-    var prefs by mutableStateOf(Preferences())
+    internal var session by mutableStateOf(initialSession)
+    val prefs
+        get() = session.preferences
     var downloads by mutableStateOf<List<DownloadRow>>(emptyList())
     internal var grants by mutableStateOf<Map<String, DownloadAccess.Grant>>(emptyMap())
     val mayDownload
@@ -172,16 +188,17 @@ class Reader(
     var recent by mutableStateOf<List<RecentRow>>(emptyList())
     var offlineCovers by mutableStateOf<Map<String, java.io.File>>(emptyMap())
     var libraries by mutableStateOf<List<Library>>(emptyList())
-    internal val changes = vm.changesFor(connection)
+    internal val changes = initialSession.changes
     var sharedBook by shared
     var catalogFocus by mutableIntStateOf(0)
     var shelfPage by shelf
     var section by root
     val listeningSignal
-        get() = listOf(changes.listening, foregroundGeneration)
+        get() = changes.listeningSignal
 
     var suggestedTitle by mutableStateOf<Book?>(null)
-    var resumeFeed by mutableStateOf(Load<Page<Entry>>())
+    val resumeFeed
+        get() = session.feed.recent
     var online by mutableStateOf(true)
     val usingDownloads
         get() =
@@ -189,6 +206,8 @@ class Reader(
                 (resumeFeed.value == null && resumeFeed.failure?.transportUnavailable() == true)
 
     val resumeCandidates by derivedStateOf {
+        if (online && resumeFeed.failure?.invalidatesContent() == true)
+            return@derivedStateOf emptyList()
         val confirmed = resumeFeed.value?.items
         val library = prefs.libraryId
         // A server response, including an empty continue list, is authoritative for
@@ -229,7 +248,7 @@ class Reader(
     var account by mutableStateOf<Account?>(null)
     var site by mutableStateOf(connection.profile.site)
     var enteredBackground = 0L
-    var foregroundGeneration by mutableIntStateOf(0)
+    var foregroundGeneration by changes::foregroundGeneration
 
     fun go(route: String) {
         sheet = null
@@ -367,6 +386,10 @@ val reader: Reader
 @Stable
 internal class ReaderChanges(val tracks: FavoriteEdits = FavoriteEdits()) {
     var listening by mutableIntStateOf(0)
+    var foregroundGeneration by mutableIntStateOf(0)
+    val listeningSignal
+        get() = listOf(listening, foregroundGeneration)
+
     var recent by mutableIntStateOf(0)
     var sync by mutableIntStateOf(0)
     var notices by mutableIntStateOf(0)

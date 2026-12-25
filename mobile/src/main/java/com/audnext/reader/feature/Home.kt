@@ -28,19 +28,27 @@ import kotlinx.coroutines.flow.map
 fun HomeScreen() {
     val r = reader
     val library = r.prefs.libraryId
+    val feed = r.session.feed
+    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val home = feed.home
+    val recent = feed.recent
+    val listening = r.listeningSignal
+    LaunchedEffect(feed, network, listening, home.nonce) {
+        feed.loadHome(network, listening)
+    }
+    LaunchedEffect(feed) {
+        if (recent.value != null) feed.loadRecent(network, listening, r.changes.recent)
+    }
     RefreshInbox()
-    val inbox =
-        fetch(r.site.siteMessages, refresh = listOf(r.changes.notices, r.foregroundGeneration), slot = "inbox") {
-            r.api.notifications(true.takeIf { r.site.siteMessages })
-        }
+    val inbox = feed.inbox.data
+    val messages = r.site.siteMessages
+    val inboxSignal = listOf(network, messages, r.changes.notices, r.foregroundGeneration)
+    LaunchedEffect(feed, inboxSignal, inbox.nonce) {
+        if (network != null)
+            feed.inbox.read(inboxSignal) { r.api.notifications(true.takeIf { messages }) }
+    }
     val problems by remember(r) { r.vm.dao.problems(r.id) }.collectAsStateWithLifecycle(emptyList())
     val pending = problems.count { it.conflict != null }
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
-    val home =
-        fetch(library, refresh = listOf(network, r.listeningSignal), slot = "home") {
-            r.api.home(library)
-        }
-    val recent = r.resumeFeed
     val playing by
         remember(r) {
                 r.controls.state
@@ -64,10 +72,18 @@ fun HomeScreen() {
         else data?.recentlyAdded?.firstOrNull { it.canListen }
     // The home cards contain no permission flags. Check just the visible lead,
     // never infer privileges from quotas or enumerate the user's libraries.
-    val probe = (lead ?: highlight)?.itemId
-    LaunchedEffect(probe, network, r.foregroundGeneration, r.site.downloadChannelOpen, home.nonce) {
+    val probe = lead ?: highlight?.takeUnless { recent.busy && recent.value == null }
+    val access =
+        listOf(
+            probe?.itemId,
+            probe?.mediaVersionId,
+            network,
+            r.connection.downloadAccess.epoch,
+            home.nonce,
+        )
+    LaunchedEffect(feed, access, r.site.downloadChannelOpen) {
         if (probe != null && network != null && r.site.downloadChannelOpen)
-            attempt { r.connection.detail(probe) }
+            feed.permission.read(access) { r.connection.detail(probe.itemId) }
     }
     LaunchedEffect(suggested, library) {
         if (r.nav.currentDestination?.route == "home") r.suggestedTitle = suggested
@@ -75,6 +91,16 @@ fun HomeScreen() {
     var pulling by remember { mutableStateOf(false) }
     LaunchedEffect(home.busy, recent.busy) {
         if (!home.busy && !recent.busy) pulling = false
+    }
+    // Show the first two responses together when they arrive close to each other.
+    // A slow endpoint must not hold up the other one or hide data during refresh.
+    val waitingHome = home.busy && data == null
+    val waitingRecent = recent.busy && recent.value == null
+    var revealed by remember(feed) { mutableStateOf(false) }
+    val loading = !revealed && !offline && (waitingHome || waitingRecent)
+    LaunchedEffect(feed, loading, waitingHome, waitingRecent, lead != null) {
+        if (loading) delay(if (waitingHome && waitingRecent && lead == null) 450L else 100L)
+        revealed = true
     }
     val site = r.site
     Column(Modifier.fillMaxSize()) {
@@ -127,6 +153,12 @@ fun HomeScreen() {
             },
             modifier = Modifier.weight(1f),
         ) {
+            if (loading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Pending("正在读取书库")
+                }
+                return@PullToRefreshBox
+            }
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = sectionList("home"),
@@ -179,8 +211,14 @@ fun HomeScreen() {
                         (!offline || r.local(lead.itemId)?.valid() == true || playing != null)
                 ) {
                     item { ContinueCard(lead) }
-                } else if (!offline && recent.busy && data == null) {
-                    item { Pending("正在读取书库") }
+                } else if (!offline && data == null && (waitingHome || waitingRecent)) {
+                    item {
+                        Banner { width ->
+                            Box(Modifier.fillMaxWidth().height(width), contentAlignment = Alignment.Center) {
+                                Pending("正在读取书库")
+                            }
+                        }
+                    }
                 } else if (highlight != null) {
                     item { NewBookCard(highlight) }
                 }

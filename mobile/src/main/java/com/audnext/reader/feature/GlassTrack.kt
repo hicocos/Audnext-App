@@ -71,8 +71,8 @@ internal fun GlassTrack(
     content: @Composable RowScope.() -> Unit,
 ) {
     val moving = glass.motion
-    val raised = rememberGlassSource()
     val page = if (dock && live) glass.page else null
+    val raised = rememberGlassSource(offscreen = page != null)
     val track = if (dock) GlassKind.Dock else GlassKind.Track
     val pad = if (dock) 5.dp else 4.dp
     val change by rememberUpdatedState(onDragSelect)

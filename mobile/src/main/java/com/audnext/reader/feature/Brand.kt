@@ -23,7 +23,6 @@ import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
 import com.audnext.reader.R
 import com.audnext.reader.artwork.*
-import com.audnext.reader.data.resourceUrl
 import com.audnext.reader.domain.Book
 
 private val day =
@@ -172,12 +171,9 @@ fun Logo(size: Dp = 35.dp, word: Boolean = true) {
 internal fun coverSource(book: Book, large: Boolean): Any? {
     val r = reader
     val url =
-        remember(book.cover, r.id, large) {
+        remember(book.cover, r.connection, large) {
             book.cover?.let {
-                runCatching {
-                    resourceUrl(r.connection.site, it.url + if (large) "/480" else "/240")
-                }
-                    .getOrNull()
+                runCatching { r.connection.coverUrl(it.url, large) }.getOrNull()
             }
         }
     return r.offlineCovers[book.itemId]?.takeIf {
@@ -196,9 +192,52 @@ fun BookArt(
 ) {
     val r = reader
     val source = coverSource(book, large)
-    BoxWithConstraints(
-        modifier.aspectRatio(1f).clip(RoundedCornerShape(if (large) 21.dp else 11.dp))
+    var failed by remember(r.connection, source) { mutableStateOf(false) }
+    Box(
+        modifier.aspectRatio(1f)
+            .clip(RoundedCornerShape(if (large) 21.dp else 11.dp))
+            .background(colors.surfaceContainerHigh)
     ) {
+        // The illustrated cover includes text measurement and many paths. Only build it
+        // when the book actually needs a fallback.
+        if (source == null || failed) {
+            IllustratedBookTitle(book, Modifier.matchParentSize())
+        } else {
+            // Only the two backgrounds that sample the thumbnail need CPU-readable pixels.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val request =
+                if (onInk == null) source
+                else
+                    remember(context, source) {
+                        coil.request.ImageRequest.Builder(context)
+                            .data(source)
+                            .allowHardware(false)
+                            .build()
+                    }
+            AsyncImage(
+                model = request,
+                contentDescription = book.title,
+                onError = { failed = true },
+                imageLoader = r.connection.images,
+                onSuccess = { result ->
+                    if (onInk != null) {
+                        (result.result.drawable as? android.graphics.drawable.BitmapDrawable)
+                            ?.bitmap
+                            ?.let {
+                                onInk(coverInk(it))
+                            }
+                    }
+                },
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+@Composable
+private fun IllustratedBookTitle(book: Book, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
         val seed = remember(book.title) { illustrationSeed(book.title) }
         IllustratedCover(seed, Modifier.matchParentSize())
         val chars = book.title.codePointCount(0, book.title.length)
@@ -225,34 +264,5 @@ fun BookArt(
             lineHeight = font * 1.18f,
             overflow = TextOverflow.Ellipsis,
         )
-        if (source != null) {
-            // Only the two backgrounds that sample the thumbnail need CPU-readable pixels.
-            val context = androidx.compose.ui.platform.LocalContext.current
-            val request =
-                if (onInk == null) source
-                else
-                    remember(context, source) {
-                        coil.request.ImageRequest.Builder(context)
-                            .data(source)
-                            .allowHardware(false)
-                            .build()
-                    }
-            AsyncImage(
-                model = request,
-                contentDescription = null,
-                imageLoader = r.connection.images,
-                onSuccess = { result ->
-                    if (onInk != null) {
-                        (result.result.drawable as? android.graphics.drawable.BitmapDrawable)
-                            ?.bitmap
-                            ?.let {
-                                onInk(coverInk(it))
-                            }
-                    }
-                },
-                modifier = Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop,
-            )
-        }
     }
 }
