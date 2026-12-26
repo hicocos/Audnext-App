@@ -107,6 +107,13 @@ internal enum class SearchScope(val label: String, val entityKind: String? = nul
     }
 }
 
+internal enum class ListeningFilter(val label: String, val query: String?) {
+    All("全部", null),
+    NotStarted("未开始", "not_started"),
+    InProgress("在听", "in_progress"),
+    Completed("已听完", "completed"),
+}
+
 @Composable
 fun FindScreen() {
     val r = reader
@@ -114,7 +121,7 @@ fun FindScreen() {
     var query by rememberSaveable { mutableStateOf("") }
     var debounced by remember { mutableStateOf(query) }
     var selected by rememberSaveable { mutableStateOf(SearchScope.Books) }
-    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var progress by rememberSaveable { mutableStateOf(ListeningFilter.All) }
     var titleOrder by rememberSaveable { mutableStateOf(false) }
     var showLibraries by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
@@ -123,7 +130,6 @@ fun FindScreen() {
     val focus = LocalFocusManager.current
     val history = r.prefs.searchHistory[library ?: "*"].orEmpty()
     val currentLibrary = r.libraries.find { it.libraryId == library }?.name ?: "全部书库"
-    val labels = listOf("全部", "可收听", "在听", "未开始", "已听完")
     val hasLocal = r.availableInLibrary.isNotEmpty()
     val scopes = SearchScope.available(hasLocal)
     val scope = selected.takeIf { it in scopes } ?: SearchScope.Books
@@ -138,7 +144,7 @@ fun FindScreen() {
             if (voice != null) {
                 query = voice
                 debounced = voice
-                filter = 0
+                progress = ListeningFilter.All
                 selected = SearchScope.Books
                 r.vm.voice.value = null
             }
@@ -211,40 +217,32 @@ fun FindScreen() {
                     "books",
                     library,
                     q,
-                    filter,
+                    progress,
                     titleOrder,
-                    refresh = if (filter >= 2) r.listeningSignal else r.foregroundGeneration,
+                    refresh = if (progress.query != null) r.listeningSignal else r.foregroundGeneration,
                     identity = Book::itemId,
                 ) { cursor ->
                     r.api.books(
                         library,
                         q,
                         sort = if (!titleOrder && q != null) "relevance" else "title",
-                        availability = "available".takeIf { filter == 1 },
-                        audio = true.takeIf { filter == 1 },
-                        listening =
-                            when (filter) {
-                                2 -> "in_progress"
-                                3 -> "not_started"
-                                4 -> "completed"
-                                else -> null
-                            },
+                        listening = progress.query,
                         cursor = cursor,
                     )
                 }
             Row(
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 5.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton({ filtering = true }) {
+                TextButton({ filtering = true }, Modifier.weight(1f, fill = false)) {
                     ReaderIcon(R.drawable.ic_tune, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("${labels[filter]} · " + if (q == null || titleOrder) "书名排序" else "相关度")
+                    Text("${progress.label} · " + if (q == null || titleOrder) "书名排序" else "相关度")
                 }
-                Spacer(Modifier.weight(1f))
                 ViewMode()
             }
-            key(library, q, filter, titleOrder) {
+            key(library, q, progress, titleOrder) {
                 if (entries.error != null && entries.items.isEmpty() && hasLocal) {
                     RowItem(R.drawable.ic_offline_pin, "在本机下载中查找", entries.error) {
                         selected = SearchScope.Local
@@ -274,13 +272,25 @@ fun FindScreen() {
     if (showLibraries) LibraryPicker { showLibraries = false }
     if (filtering)
         Sheet("筛选与排序", { filtering = false }) {
-            Section("收听状态")
-            ChipLine(labels, filter) { filter = it }
-            if (debounced.isNotBlank()) {
-                Section("搜索排序")
-                ChipLine(listOf("相关度", "书名"), if (titleOrder) 1 else 0) { titleOrder = it == 1 }
+            var draftProgress by remember { mutableStateOf(progress) }
+            var draftTitleOrder by remember { mutableStateOf(titleOrder) }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                Section("收听进度")
+                ChipLine(ListeningFilter.entries.map { it.label }, draftProgress.ordinal) {
+                    draftProgress = ListeningFilter.entries[it]
+                }
+                if (debounced.isNotBlank()) {
+                    Section("搜索排序")
+                    ChipLine(listOf("相关度", "书名"), if (draftTitleOrder) 1 else 0) {
+                        draftTitleOrder = it == 1
+                    }
+                }
             }
-            ReaderButton({ filtering = false }, Modifier.padding(top = 20.dp).fillMaxWidth()) {
+            ReaderButton({
+                progress = draftProgress
+                titleOrder = draftTitleOrder
+                filtering = false
+            }, Modifier.padding(top = 14.dp).fillMaxWidth()) {
                 Text("查看结果")
             }
         }

@@ -223,7 +223,7 @@ private fun Connected(
             }
             launch { attempt { connection.refreshAccount() } }
             launch {
-                attempt { connection.public.site() }.onSuccess { connection.rules.value = it }
+                attempt { connection.refreshSite() }
                 if (connection.rules.value.downloadChannelOpen) {
                     connection.downloadAccess.grants.value.entries
                         .distinctBy { it.value.library }

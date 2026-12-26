@@ -57,8 +57,7 @@ internal fun ConnectionCheck(bookId: String? = null) {
         coroutineScope {
             launch {
                 val result = readStatus {
-                    val site = c.public.site()
-                    c.rules.value = site
+                    val site = c.refreshSite()
                     when {
                         site.setupRequired -> CheckLine(Readiness.ISSUE, "站点尚未完成初始化")
                         site.maintenance -> CheckLine(Readiness.NOTICE, "站点维护中，部分操作可能受限")

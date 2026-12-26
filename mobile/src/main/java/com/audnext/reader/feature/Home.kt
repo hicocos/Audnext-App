@@ -102,7 +102,12 @@ fun HomeScreen() {
         if (loading) delay(if (waitingHome && waitingRecent && lead == null) 450L else 100L)
         revealed = true
     }
-    val site = r.site
+    fun refresh() {
+        home.reload()
+        recent.reload()
+        inbox.reload()
+        r.refreshAnnouncement()
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = indent, end = 7.dp),
@@ -113,18 +118,11 @@ fun HomeScreen() {
             val screen =
                 androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width /
                     limits.density
-            val needed = 145 + 140 * limits.fontScale + if (unread > 0) 48 else 0
+            val needed = 193 + 140 * limits.fontScale
             Logo(word = screen >= needed)
             Spacer(Modifier.weight(1f))
-            if (unread > 0)
-                BadgedBox(
-                    badge = { Badge { Text(if (unread > 99) "99+" else unread.toString()) } }
-                ) {
-                    Action(R.drawable.ic_notifications, "$unread 条未读消息") {
-                        r.go("notifications")
-                    }
-                }
             if (r.mayDownload) Action(R.drawable.ic_download, "离线下载") { r.go("downloads") }
+            MessageBell(unread)
             FilledTonalButton(
                 { r.go("find") },
                 Modifier.liquid(reactive = true),
@@ -147,9 +145,7 @@ fun HomeScreen() {
             isRefreshing = pulling,
             onRefresh = {
                 pulling = true
-                home.reload()
-                recent.reload()
-                inbox.reload()
+                refresh()
             },
             modifier = Modifier.weight(1f),
         ) {
@@ -189,9 +185,7 @@ fun HomeScreen() {
                                 if (r.downloads.isNotEmpty())
                                     TextButton({ r.go("downloads") }) { Text("下载") }
                                 Action(R.drawable.ic_refresh, "重新连接", colors.onTertiaryContainer) {
-                                    home.reload()
-                                    recent.reload()
-                                    inbox.reload()
+                                    refresh()
                                 }
                             }
                         }
@@ -340,12 +334,6 @@ fun HomeScreen() {
                             "重试",
                             home::reload,
                         )
-                    }
-                if (site.announcement.isNotBlank())
-                    item {
-                        Spacer(Modifier.height(10.dp))
-                        Section("站点公告")
-                        Text(site.announcement, fontSize = 14.sp, lineHeight = 23.sp, color = muted)
                     }
             }
         }

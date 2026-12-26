@@ -172,7 +172,7 @@ fun ProfileScreen() {
                 Section("应用")
                 Paper {
                     RowItem(R.drawable.ic_tune, "播放与外观") { r.go("preferences") }
-                    RowItem(R.drawable.ic_mark_email_unread, "站内消息") { r.go("notifications") }
+                    RowItem(R.drawable.ic_notifications, "消息中心") { r.go("notifications") }
                     RowItem(
                         R.drawable.ic_notifications,
                         "通知设置",

@@ -7,6 +7,7 @@ import coil.disk.DiskCache
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.audnext.reader.artwork.PlaybackCovers
+import com.audnext.reader.core.digest
 import com.audnext.reader.domain.Account
 import com.audnext.reader.domain.Book
 import com.audnext.reader.domain.Site
@@ -15,6 +16,7 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
+
+/** A public site announcement is separate from server-managed inbox messages. */
+internal data class SiteAnnouncement(
+    val text: String = "",
+    val loading: Boolean = false,
+    val error: String? = null,
+) {
+    val id = text.trim().takeIf { it.isNotEmpty() }?.digest()
+
+    fun isNew(read: String?) = id != null && id != read
+}
 
 class Connection
 internal constructor(
@@ -40,6 +53,9 @@ internal constructor(
     internal val trackEdits = FavoriteEdits()
     val status = MutableStateFlow<Account?>(null)
     val rules = MutableStateFlow(profile.site)
+    private val siteLock = Mutex()
+    private val currentAnnouncement = MutableStateFlow(SiteAnnouncement(loading = true))
+    internal val announcement = currentAnnouncement.asStateFlow()
     val http = http(site, profile.ca, credentials)
     val reader = endpoints<ReaderApi>(site, http)
     val images =
@@ -79,6 +95,25 @@ internal constructor(
         val value = reader.me()
         syncBatch = value.limits.syncBatch.coerceIn(1, 100)
         status.value = value
+    }
+
+    // A restored profile holds the rules from login. Do not show a potentially withdrawn
+    // announcement until the site has confirmed its text for this connection.
+    suspend fun refreshSite(): Site = siteLock.withLock {
+        val previous = currentAnnouncement.value
+        currentAnnouncement.value = previous.copy(loading = true, error = null)
+        try {
+            public.site().also {
+                rules.value = it
+                currentAnnouncement.value = SiteAnnouncement(it.announcement.trim())
+            }
+        } catch (cancelled: CancellationException) {
+            currentAnnouncement.value = previous.copy(loading = false)
+            throw cancelled
+        } catch (failure: Exception) {
+            currentAnnouncement.value = previous.copy(loading = false, error = failure.explain())
+            throw failure
+        }
     }
 
     suspend fun detail(id: String): Book {
@@ -190,10 +225,8 @@ constructor(
         previousLogin = null
         sessions.value = connection
         profiles.value = vault.profiles()
-        work.launch {
-            attempt { connection.refreshAccount() }
-            attempt { connection.public.site() }.onSuccess { connection.rules.value = it }
-        }
+        work.launch { attempt { connection.refreshAccount() } }
+        work.launch { attempt { connection.refreshSite() } }
     }
 
     private fun detach() {

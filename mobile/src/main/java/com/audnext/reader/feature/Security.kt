@@ -318,7 +318,7 @@ private suspend fun ReaderApi.loadNotice(item: Notice): NoticeContent =
     }
 
 @Composable
-fun NotificationsScreen() {
+internal fun InboxMessages() {
     val r = reader
     RefreshInbox()
     val includeMessages = true.takeIf { r.site.siteMessages }
@@ -342,9 +342,6 @@ fun NotificationsScreen() {
             Page(messages, if (messages.size == 50) messages.last().notificationId else null)
         }
     Column {
-        Header("站内消息") {
-            Action(R.drawable.ic_refresh, "刷新") { r.changes.notices++ }
-        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = indent),
             verticalAlignment = Alignment.CenterVertically,

@@ -1,14 +1,45 @@
 package com.audnext.reader
 
 import com.audnext.reader.core.json
+import com.audnext.reader.data.Preferences
+import com.audnext.reader.data.SiteAnnouncement
 import com.audnext.reader.domain.Notice
 import com.audnext.reader.domain.NotificationList
 import com.audnext.reader.domain.Site
 import com.audnext.reader.domain.SiteMessage
+import com.audnext.reader.feature.MessageIndicator
 import org.junit.Assert.*
 import org.junit.Test
 
 class InboxTest {
+    @Test
+    fun announcementReadReceiptBelongsToTheCurrentProfileAndText() {
+        val oldPrefs = json.decodeFromString<Preferences>("{}")
+        val first = SiteAnnouncement("书库维护\n周六凌晨")
+        assertTrue(first.isNew(oldPrefs.readAnnouncement))
+        val viewed = oldPrefs.copy(readAnnouncement = first.id)
+        assertFalse(SiteAnnouncement("  书库维护\n周六凌晨  ").isNew(viewed.readAnnouncement))
+        assertTrue(SiteAnnouncement("书库维护\n周日凌晨").isNew(viewed.readAnnouncement))
+        assertFalse(SiteAnnouncement(" \n ").isNew(viewed.readAnnouncement))
+        assertFalse(SiteAnnouncement(loading = true).isNew(null))
+        assertTrue(first.isNew(Preferences().readAnnouncement))
+    }
+
+    @Test
+    fun thePublicAnnouncementDoesNotChangeTheInboxCount() {
+        val quiet = MessageIndicator(0, false)
+        assertNull(quiet.count)
+        assertFalse(quiet.openAnnouncement)
+        val announcement = MessageIndicator(0, true)
+        assertTrue(announcement.openAnnouncement)
+        assertNull(announcement.count)
+        val both = MessageIndicator(3, true)
+        assertEquals("3", both.count)
+        assertFalse(both.openAnnouncement)
+        assertTrue(both.description.contains("新站点公告"))
+        assertEquals("99+", MessageIndicator(100, false).count)
+    }
+
     @Test
     fun olderSitesAndFeedbackRemainCompatible() {
         assertFalse(json.decodeFromString<Site>("""{"name":"旧站"}""").siteMessages)

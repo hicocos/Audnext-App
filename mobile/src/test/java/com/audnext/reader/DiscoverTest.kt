@@ -1,6 +1,7 @@
 package com.audnext.reader
 
 import com.audnext.reader.domain.Book
+import com.audnext.reader.feature.ListeningFilter
 import com.audnext.reader.feature.SearchScope
 import com.audnext.reader.feature.discoverSelection
 import org.junit.Assert.*
@@ -8,6 +9,14 @@ import org.junit.Test
 
 class DiscoverTest {
     private val books = List(60) { Book("id-$it", "Book $it") }
+
+    @Test
+    fun searchFiltersOnlyByListeningProgress() {
+        assertEquals(
+            listOf("全部" to null, "未开始" to "not_started", "在听" to "in_progress", "已听完" to "completed"),
+            ListeningFilter.entries.map { it.label to it.query },
+        )
+    }
 
     @Test
     fun searchOffersOnlyPeopleAndAddsLocalSearchForDownloads() {

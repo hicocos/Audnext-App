@@ -81,6 +81,7 @@ data class Preferences(
     val skipSilence: Boolean = false,
     val soundEffectKey: String = SoundEffect.ORIGINAL.key,
     val continueDuringInterruptions: Boolean = false,
+    val readAnnouncement: String? = null,
 ) {
     val soundEffect: SoundEffect
         get() = SoundEffect.from(soundEffectKey)
