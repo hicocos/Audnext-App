@@ -114,8 +114,7 @@ fun AccountForms(
                             require(invite.isNotBlank()) { "需要填写邀请码" }
                         if (invite.isNotBlank()) put("invite", invite.trim())
                         if (rules.telegramBot != null) {
-                            require(telegram.isNotBlank()) { "需要填写 Telegram 绑定码" }
-                            putJsonObject("telegram") { put("code", telegram.trim()) }
+                            putJsonObject("telegram") { put("code", telegramBindingCode(telegram)) }
                         }
                         if (rules.registrationEmailRequired) {
                             require(email.contains('@')) { "请填写邮箱" }
@@ -182,6 +181,7 @@ fun AccountForms(
                         enabled = !saving,
                     ) {
                         telegram = it
+                        problem = null
                     }
                 }
                 if (rules.registrationEmailRequired) {

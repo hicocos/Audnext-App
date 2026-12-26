@@ -75,11 +75,11 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
     }
     var password by remember { mutableStateOf("") }
     var seePassword by remember { mutableStateOf(false) }
-    var code by remember { mutableStateOf("") }
     var ca by vm::loginCertificate
     var loginTarget by vm::loginTarget
     val target = loginTarget?.takeIf { it.origin == address }
     val site = target?.rules
+    var code by remember(target, name) { mutableStateOf<String?>(null) }
     val withConsent = rememberSiteConsent(vm)
     var message by remember { mutableStateOf<String?>(null) }
     var connecting by remember { mutableStateOf(false) }
@@ -87,7 +87,6 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
     var showTrustSettings by rememberSaveable { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var showCaptcha by remember { mutableStateOf(false) }
-    var needCode by remember { mutableStateOf(false) }
     var replace by remember { mutableStateOf(false) }
     var deviceConflict by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
@@ -115,9 +114,8 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
         loginTarget = null
         showCaptcha = false
         message = null
-        code = ""
+        code = null
         password = ""
-        needCode = false
         replace = false
         deviceConflict = false
         expired = false
@@ -189,13 +187,16 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                     if (cause is ApiFailure && cause.code == "GEETEST_REQUIRED") {
                         showCaptcha = true
                     } else {
-                        if (cause is ApiFailure && cause.code == "TELEGRAM_BINDING_REQUIRED")
-                            needCode = true
+                        if (cause is ApiFailure) code = loginCodeAfterFailure(code, cause)
                         expired = cause is ApiFailure && cause.code == "MEMBERSHIP_EXPIRED"
                         deviceConflict = cause is ApiFailure && cause.code == "STATE_CONFLICT"
                         message =
                             when {
                                 cause is ApiFailure && cause.status == 401 -> "登录未通过，请核对本站用户名和密码"
+                                cause is ApiFailure && cause.code == "TELEGRAM_ALREADY_BOUND" ->
+                                    "此账号无需再绑定 Telegram，请再次点「登录」。"
+                                cause is ApiFailure && cause.code == "TELEGRAM_BINDING_REQUIRED" && code != null ->
+                                    null
                                 deviceConflict -> "原设备已失效，请重新登记。"
                                 else -> cause.explain()
                             }
@@ -381,24 +382,42 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                     keyboardOptions =
                         KeyboardOptions(
                             keyboardType = KeyboardType.Password,
-                            imeAction = if (needCode) ImeAction.Next else ImeAction.Done,
+                            imeAction = if (code != null) ImeAction.Next else ImeAction.Done,
                         ),
                     keyboardActions = KeyboardActions(onDone = { login() }),
                 )
-                if (needCode || rules.telegramBot != null) {
+                code?.let { input ->
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
-                        code,
-                        { code = it.take(12) },
+                        input,
+                        {
+                            code = it.take(32)
+                            message = null
+                        },
                         Modifier.fillMaxWidth(),
                         enabled = !working,
                         label = { Text("Telegram 绑定码") },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                autoCorrectEnabled = false,
+                                imeAction = ImeAction.Done,
+                            ),
+                        keyboardActions = KeyboardActions(onDone = { login() }),
                         supportingText = {
-                            Text("首次绑定请向 @${rules.telegramBot.orEmpty()} 获取绑定码。")
+                            val bot = rules.telegramBot?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                            Text("此账号需要首次绑定，请私聊 ${bot ?: "本站机器人"} 获取 12 位绑定码。")
                         },
                     )
+                    TextButton(
+                        onClick = {
+                            code = null
+                            message = null
+                        },
+                        enabled = !working,
+                    ) { Text("已在别处绑定，返回普通登录") }
                 }
                 if (deviceConflict || replace || profiles.any { it.username == name && it.siteUrl == address }) {
                     TextButton({ if (replace) replace = false else confirm = true }) {
@@ -508,7 +527,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                     form = null
                     name = user
                     password = ""
-                    code = ""
+                    code = null
                     message = null
                     vm.notice(text)
                 }

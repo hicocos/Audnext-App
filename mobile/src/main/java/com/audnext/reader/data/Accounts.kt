@@ -285,7 +285,7 @@ constructor(
         ca: String?,
         username: String,
         password: String,
-        code: String,
+        code: String?,
         proof: JsonObject? = null,
         freshDevice: Boolean = false,
     ) =
@@ -304,7 +304,7 @@ constructor(
                         password,
                         "Android · ${Build.MANUFACTURER} ${Build.MODEL}".take(128),
                         if (freshDevice) null else old?.deviceId ?: vault.savedDeviceId(host, username),
-                        code.trim().takeIf(String::isNotEmpty)?.let { mapOf("code" to it) },
+                        code?.let { mapOf("code" to telegramBindingCode(it)) },
                         proof,
                     )
                 val auth = siteApi(host, ca).login(host, request).siteCredentials(host)
