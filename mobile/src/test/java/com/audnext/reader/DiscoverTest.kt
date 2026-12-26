@@ -1,6 +1,9 @@
 package com.audnext.reader
 
+import com.audnext.reader.core.json
 import com.audnext.reader.domain.Book
+import com.audnext.reader.domain.Site
+import com.audnext.reader.feature.BookSort
 import com.audnext.reader.feature.ListeningFilter
 import com.audnext.reader.feature.SearchScope
 import com.audnext.reader.feature.discoverSelection
@@ -9,6 +12,19 @@ import org.junit.Test
 
 class DiscoverTest {
     private val books = List(60) { Book("id-$it", "Book $it") }
+
+    @Test
+    fun recentSortIsAvailableForBrowsingAndSearchOnlyWhenAdvertised() {
+        val old = json.decodeFromString<Site>("""{"name":"旧站"}""")
+        val site = json.decodeFromString<Site>("""{"name":"新站","recent_item_sort":true}""")
+        fun options(site: Site, searching: Boolean) =
+            BookSort.available(searching, site.recentItemSort).map { it.query }
+
+        assertEquals(listOf("title"), options(old, false))
+        assertEquals(listOf("relevance", "title"), options(old, true))
+        assertEquals(listOf("title", "recent"), options(site, false))
+        assertEquals(listOf("relevance", "title", "recent"), options(site, true))
+    }
 
     @Test
     fun searchFiltersOnlyByListeningProgress() {

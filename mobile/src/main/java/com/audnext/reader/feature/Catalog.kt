@@ -114,6 +114,20 @@ internal enum class ListeningFilter(val label: String, val query: String?) {
     Completed("已听完", "completed"),
 }
 
+internal enum class BookSort(val label: String, val query: String) {
+    Relevance("相关度", "relevance"),
+    Title("书名", "title"),
+    Recent("最近入库", "recent");
+
+    companion object {
+        fun available(searching: Boolean, recentItemSort: Boolean) = buildList {
+            if (searching) add(Relevance)
+            add(Title)
+            if (recentItemSort) add(Recent)
+        }
+    }
+}
+
 @Composable
 fun FindScreen() {
     val r = reader
@@ -122,7 +136,9 @@ fun FindScreen() {
     var debounced by remember { mutableStateOf(query) }
     var selected by rememberSaveable { mutableStateOf(SearchScope.Books) }
     var progress by rememberSaveable { mutableStateOf(ListeningFilter.All) }
-    var titleOrder by rememberSaveable { mutableStateOf(false) }
+    var preferredSort by rememberSaveable { mutableStateOf(BookSort.Relevance) }
+    val sorts = BookSort.available(debounced.isNotBlank(), r.site.recentItemSort)
+    val sort = preferredSort.takeIf { it in sorts } ?: sorts.first()
     var showLibraries by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
@@ -218,14 +234,14 @@ fun FindScreen() {
                     library,
                     q,
                     progress,
-                    titleOrder,
+                    sort,
                     refresh = if (progress.query != null) r.listeningSignal else r.foregroundGeneration,
                     identity = Book::itemId,
                 ) { cursor ->
                     r.api.books(
                         library,
                         q,
-                        sort = if (!titleOrder && q != null) "relevance" else "title",
+                        sort = sort.query,
                         listening = progress.query,
                         cursor = cursor,
                     )
@@ -238,11 +254,11 @@ fun FindScreen() {
                 TextButton({ filtering = true }, Modifier.weight(1f, fill = false)) {
                     ReaderIcon(R.drawable.ic_tune, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("${progress.label} · " + if (q == null || titleOrder) "书名排序" else "相关度")
+                    Text("${progress.label} · " + if (sort == BookSort.Title) "书名排序" else sort.label)
                 }
                 ViewMode()
             }
-            key(library, q, progress, titleOrder) {
+            key(library, q, progress, sort) {
                 if (entries.error != null && entries.items.isEmpty() && hasLocal) {
                     RowItem(R.drawable.ic_offline_pin, "在本机下载中查找", entries.error) {
                         selected = SearchScope.Local
@@ -273,22 +289,22 @@ fun FindScreen() {
     if (filtering)
         Sheet("筛选与排序", { filtering = false }) {
             var draftProgress by remember { mutableStateOf(progress) }
-            var draftTitleOrder by remember { mutableStateOf(titleOrder) }
+            var draftSort by remember { mutableStateOf(preferredSort) }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 Section("收听进度")
                 ChipLine(ListeningFilter.entries.map { it.label }, draftProgress.ordinal) {
                     draftProgress = ListeningFilter.entries[it]
                 }
-                if (debounced.isNotBlank()) {
-                    Section("搜索排序")
-                    ChipLine(listOf("相关度", "书名"), if (draftTitleOrder) 1 else 0) {
-                        draftTitleOrder = it == 1
+                if (sorts.size > 1) {
+                    Section("排序方式")
+                    ChipLine(sorts.map { it.label }, sorts.indexOf(draftSort).coerceAtLeast(0)) {
+                        draftSort = sorts[it]
                     }
                 }
             }
             ReaderButton({
                 progress = draftProgress
-                titleOrder = draftTitleOrder
+                preferredSort = draftSort
                 filtering = false
             }, Modifier.padding(top = 14.dp).fillMaxWidth()) {
                 Text("查看结果")
