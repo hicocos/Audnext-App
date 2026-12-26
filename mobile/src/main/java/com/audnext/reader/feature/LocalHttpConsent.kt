@@ -90,7 +90,12 @@ private fun LocalHttpConsent(
                 if (candidate == null) {
                     Text("请连接可信的 Wi-Fi 或有线网络后再试。", color = colors.error)
                 } else {
-                    Text("仅在可信的私人网络中使用。切换网络或应用进程结束后，需要重新确认。")
+                    val rememberWifi = remember(candidate) { vm.connectivity.canRemember(candidate) }
+                    Text(
+                        if (rememberWifi)
+                            "本次 Wi-Fi 连接期间，重新打开应用无需再次确认。断开重连、换网或重启手机后需重新确认。"
+                        else "本次确认仅在当前网络和应用运行期间有效。"
+                    )
                     Row(
                         Modifier.fillMaxWidth().toggleable(accepted, role = Role.Checkbox) { accepted = it }
                             .heightIn(min = 48.dp),

@@ -272,7 +272,7 @@ constructor(
                         username.trim(),
                         password,
                         "Android · ${Build.MANUFACTURER} ${Build.MODEL}".take(128),
-                        old?.deviceId?.takeUnless { freshDevice },
+                        if (freshDevice) null else old?.deviceId ?: vault.savedDeviceId(host, username),
                         code.trim().takeIf(String::isNotEmpty)?.let { mapOf("code" to it) },
                         proof,
                     )
@@ -320,15 +320,34 @@ constructor(
             }
         }
 
+    private suspend fun logout(connection: Connection) {
+        if (connection.network.value != null)
+            kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                attempt { connection.reader.logout() }
+            }
+    }
+
+    suspend fun removeProfile(id: String) =
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val profile = selectedSite(profiles.value, id) ?: return@withLock
+                val active = current.value?.takeIf { it.id == id }
+                if (active != null) logout(active)
+                vault.removeProfile(profile)
+                if (previousLogin?.id == id) previousLogin = null
+                if (active != null) detach() else profiles.value = vault.profiles()
+                if (profiles.value.none { it.siteUrl == profile.siteUrl })
+                    connectivity.forgetSite(profile.siteUrl)
+            }
+        }
+
     suspend fun signOut(keepSession: Boolean = false) =
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 current.value?.let { connection ->
                     if (keepSession) vault.deactivate()
                     else {
-                        kotlinx.coroutines.withTimeoutOrNull(4_000L) {
-                            attempt { connection.reader.logout() }
-                        }
+                        logout(connection)
                         vault.forgetLogin(connection.id)
                     }
                 }

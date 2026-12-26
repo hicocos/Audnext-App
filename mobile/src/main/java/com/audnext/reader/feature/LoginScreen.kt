@@ -82,12 +82,14 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
     val site = target?.rules
     val withConsent = rememberSiteConsent(vm)
     var message by remember { mutableStateOf<String?>(null) }
-    var working by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(false) }
+    val working = connecting || vm.removingProfile != null
     var showTrustSettings by rememberSaveable { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var showCaptcha by remember { mutableStateOf(false) }
     var needCode by remember { mutableStateOf(false) }
     var replace by remember { mutableStateOf(false) }
+    var deviceConflict by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var form by remember { mutableStateOf<String?>(null) }
     var expired by remember { mutableStateOf(false) }
@@ -117,6 +119,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
         password = ""
         needCode = false
         replace = false
+        deviceConflict = false
         expired = false
         form = null
     }
@@ -133,7 +136,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
             showTrustSettings = false
         }
         withConsent(origin) {
-            working = true
+            connecting = true
             scope.launch {
                 attempt {
                     val api = withContext(Dispatchers.IO) { vm.accounts.siteApi(origin, ca) }
@@ -146,7 +149,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                         if (it is javax.net.ssl.SSLException) showTrustSettings = true
                         message = it.explain()
                     }
-                working = false
+                connecting = false
             }
         }
     }
@@ -166,7 +169,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
         if (working || name.isBlank() || password.isEmpty()) return
         val rules = site ?: return
         seePassword = false
-        working = true
+        connecting = true
         message = null
         focus.clearFocus()
         scope.launch {
@@ -189,16 +192,16 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                         if (cause is ApiFailure && cause.code == "TELEGRAM_BINDING_REQUIRED")
                             needCode = true
                         expired = cause is ApiFailure && cause.code == "MEMBERSHIP_EXPIRED"
+                        deviceConflict = cause is ApiFailure && cause.code == "STATE_CONFLICT"
                         message =
                             when {
                                 cause is ApiFailure && cause.status == 401 -> "登录未通过，请核对本站用户名和密码"
-                                cause is ApiFailure && cause.code == "STATE_CONFLICT" ->
-                                    "原设备已失效，请重新登记。"
+                                deviceConflict -> "原设备已失效，请重新登记。"
                                 else -> cause.explain()
                             }
                     }
                 }
-            working = false
+            connecting = false
         }
     }
 
@@ -342,6 +345,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                         name = it
                         message = null
                         replace = false
+                        deviceConflict = false
                     },
                     Modifier.fillMaxWidth(),
                     enabled = !working,
@@ -396,7 +400,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                         },
                     )
                 }
-                if (profiles.any { it.username == name && it.siteUrl == address }) {
+                if (deviceConflict || replace || profiles.any { it.username == name && it.siteUrl == address }) {
                     TextButton({ if (replace) replace = false else confirm = true }) {
                         Text(if (replace) "将登记为新设备，点此取消" else "原设备已撤销？")
                     }
@@ -426,7 +430,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                         else name.isNotBlank() && password.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = if (liquid) 56.dp else 52.dp),
             ) {
-                if (working) {
+                if (connecting) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                 }
@@ -444,19 +448,31 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                     Section("最近使用")
                     profiles.forEach { profile ->
                         val active = vm.accounts.vault.hasLogin(profile.id)
-                        RowItem(
-                            R.drawable.ic_account_circle,
-                            "${profile.site.name} · ${profile.username}",
-                            profile.siteUrl,
-                            if (active) "进入" else "登录",
-                            insecure = profile.siteUrl.isLocalHttp,
-                        ) {
-                            if (active && !working) withConsent(profile.siteUrl) { vm.switch(profile) }
-                            else if (!working) {
-                                address = profile.siteUrl
-                                name = profile.username
-                                ca = profile.ca
-                                connect()
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                RowItem(
+                                    R.drawable.ic_account_circle,
+                                    "${profile.site.name} · ${profile.username}",
+                                    profile.siteUrl,
+                                    if (active) "进入" else "登录",
+                                    insecure = profile.siteUrl.isLocalHttp,
+                                ) {
+                                    if (active && !working) withConsent(profile.siteUrl) { vm.switch(profile) }
+                                    else if (!working) {
+                                        address = profile.siteUrl
+                                        name = profile.username
+                                        ca = profile.ca
+                                        connect()
+                                    }
+                                }
+                            }
+                            RemoveProfileButton(vm, profile, enabled = !working) {
+                                if (address == profile.siteUrl && (name == profile.username || name.isBlank())) {
+                                    changeSite()
+                                    address = ""
+                                    name = ""
+                                    ca = null
+                                }
                             }
                         }
                     }

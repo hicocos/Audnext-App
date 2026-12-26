@@ -41,6 +41,8 @@ constructor(
     var loginCertificate by mutableStateOf<String?>(null)
     internal var loginTarget by mutableStateOf<LoginTarget?>(null)
     var loginProfile by mutableStateOf<Profile?>(null)
+    internal var removingProfile by mutableStateOf<String?>(null)
+        private set
     val destination = MutableStateFlow<String?>(null)
     val voice = MutableStateFlow<String?>(null)
     val incoming = MutableStateFlow<BookLink?>(null)
@@ -125,6 +127,7 @@ constructor(
     }
 
     fun leave(keep: Boolean = false, forLogin: Profile? = null) = launch {
+        if (removingProfile != null) return@launch
         loginProfile = forLogin
         loginCertificate = forLogin?.ca
         loginTarget = null
@@ -133,8 +136,26 @@ constructor(
     }
 
     fun switch(profile: Profile) = launch {
+        if (removingProfile != null) return@launch
         controls.stopAndWait()
         accounts.switchTo(profile)
+    }
+
+    internal fun removeProfile(profile: Profile, onRemoved: () -> Unit) = launch("已删除本机记录") {
+        if (removingProfile != null) return@launch
+        removingProfile = profile.id
+        try {
+            if (accounts.current.value?.id == profile.id) controls.stopAndWait()
+            accounts.removeProfile(profile.id)
+            if (loginProfile?.id == profile.id) {
+                loginProfile = null
+                loginCertificate = null
+                loginTarget = null
+            }
+            onRemoved()
+        } finally {
+            removingProfile = null
+        }
     }
 
     override fun onCleared() {

@@ -119,15 +119,16 @@ fun HomeScreen() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val unread = inbox.value?.unread ?: 0
-            val limits = androidx.compose.ui.platform.LocalDensity.current
-            val screen =
-                androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width /
-                    limits.density
-            val needed = 193 + 140 * limits.fontScale
-            Logo(word = screen >= needed)
-            Spacer(Modifier.weight(1f))
-            if (r.mayDownload) Action(R.drawable.ic_download, "离线下载") { r.go("downloads") }
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                Logo(word = maxWidth >= 49.dp + (94 * scale).dp)
+            }
+            if (r.mayDownload) {
+                HomeIconButton(R.drawable.ic_download, "离线下载") { r.go("downloads") }
+                Spacer(Modifier.width(8.dp))
+            }
             MessageBell(unread)
+            Spacer(Modifier.width(8.dp))
             FilledTonalButton(
                 { r.go("find") },
                 Modifier.liquid(reactive = true),

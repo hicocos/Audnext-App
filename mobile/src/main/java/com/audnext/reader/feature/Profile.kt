@@ -451,6 +451,38 @@ fun PreferenceScreen(startSection: Int = 0) {
 }
 
 @Composable
+internal fun RemoveProfileButton(
+    vm: ReaderModel,
+    profile: Profile,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    onRemoved: () -> Unit = {},
+) {
+    var confirm by remember(profile.id) { mutableStateOf(false) }
+    if (vm.removingProfile == profile.id) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        }
+    } else {
+        Action(
+            R.drawable.ic_delete,
+            "删除 ${profile.site.name} 的账号 ${profile.username}",
+            colors.error,
+            enabled = enabled && vm.removingProfile == null,
+        ) { confirm = true }
+    }
+    if (confirm)
+        Confirm(
+            "删除本机记录？",
+            "${profile.site.name} · ${profile.username}\n${profile.siteUrl}\n\n" +
+                (if (active) "将停止播放并退出当前账号。" else "") +
+                "仅删除本机保存的账号和登录凭据。服务器上的账号、本机下载和待同步记录都会保留。",
+            "删除",
+            { confirm = false },
+        ) { vm.removeProfile(profile, onRemoved) }
+}
+
+@Composable
 fun ServersScreen() {
     val r = reader
     val withConsent = rememberSiteConsent(r.vm)
@@ -471,9 +503,14 @@ fun ServersScreen() {
                 Paper(
                     color = if (active) colors.secondaryContainer else colors.surfaceContainerLowest
                 ) {
-                    if (profile.siteUrl.isLocalHttp) InsecureLabel()
-                    Text(profile.site.name, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Hint(profile.siteUrl)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            if (profile.siteUrl.isLocalHttp) InsecureLabel()
+                            Text(profile.site.name, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Hint(profile.siteUrl)
+                        }
+                        RemoveProfileButton(r.vm, profile, active)
+                    }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(profile.username, Modifier.weight(1f), fontSize = 15.sp)
                         if (active) Hint("当前账号", color = colors.primary)
@@ -488,7 +525,9 @@ fun ServersScreen() {
                         val network by site.network.collectAsStateWithLifecycle()
                         if (network == null)
                             TextButton({ r.requestLocalConsent = true }) { Text("确认连接") }
-                        else TextButton(site::revoke) { Text("暂停局域网连接") }
+                        else TextButton({ r.vm.launch { withContext(Dispatchers.IO) { site.revoke() } } }) {
+                            Text("暂停局域网连接")
+                        }
                     }
                 }
             }

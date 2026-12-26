@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.provider.Settings as AndroidSettings
+import androidx.core.content.edit
+import com.audnext.reader.core.digest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -25,6 +28,30 @@ class Connectivity @Inject constructor(@ApplicationContext context: Context) {
         current.value?.takeIf { localTransport(manager.getNetworkCapabilities(it)) }
     )
     internal val localNetwork = candidate.asStateFlow()
+    private val decisions = context.getSharedPreferences("local_http_wifi", Context.MODE_PRIVATE)
+    private val boot by lazy {
+        runCatching {
+            AndroidSettings.Global.getInt(context.contentResolver, AndroidSettings.Global.BOOT_COUNT, -1)
+        }.getOrDefault(-1)
+    }
+    private fun wifiId(network: Network): String? {
+        val caps = manager.getNetworkCapabilities(network)
+        if (!localTransport(caps) || caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true)
+            return null
+        return wifiConnectionId(boot, network.networkHandle)
+    }
+
+    internal fun canRemember(network: Network) = wifiId(network) != null
+
+    private val consent = WifiConsent(
+        identify = ::wifiId,
+        read = { origin -> decisions.getString(origin.digest(), null) },
+        write = { origin, value ->
+            val key = origin.digest()
+            if (value != null) decisions.edit { putString(key, value) }
+            else if (decisions.contains(key)) decisions.edit(commit = true) { remove(key) }
+        },
+    )
 
     private fun localTransport(caps: NetworkCapabilities?) =
         caps != null &&
@@ -35,8 +62,15 @@ class Connectivity @Inject constructor(@ApplicationContext context: Context) {
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
 
     private fun localChanged(network: Network?) {
+        if (network != candidate.value) decisions.edit { clear() }
         candidate.value = network
         sites.values.forEach { it.onNetworkChanged(network) }
+    }
+
+    internal fun forgetSite(origin: String) {
+        if (!origin.isLocalHttp) return
+        sites.remove(origin)?.revoke()
+        consent.forget(origin)
     }
 
     internal fun localSite(origin: String): LocalHttp<Network>? {
@@ -51,6 +85,7 @@ class Connectivity @Inject constructor(@ApplicationContext context: Context) {
                         actual == candidate.value && localTransport(manager.getNetworkCapabilities(actual))
                     }
                 },
+                consent = consent,
                 openSocket = { it.socketFactory.createSocket() },
             )
         }

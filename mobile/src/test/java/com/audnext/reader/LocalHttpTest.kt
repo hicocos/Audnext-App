@@ -16,6 +16,85 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LocalHttpTest {
+    private val origin = "http://10.0.0.7:8080"
+    private val approvals = mutableMapOf<String, String>()
+    private var boot = 10
+    private var network: Long? = 101
+    private var wifi = true
+
+    private fun restart(site: String = origin, current: () -> Long? = { network }): LocalHttp<Long> {
+        val consent = WifiConsent<Long>(
+            identify = { if (wifi) wifiConnectionId(boot, it) else null },
+            read = approvals::get,
+            write = { key, value ->
+                if (value == null) approvals.remove(key) else approvals[key] = value
+            },
+        )
+        return LocalHttp(site, current, consent) { Socket() }
+    }
+
+    @Test
+    fun onlyTheSameWifiSiteAndPortSurviveProcessRestart() {
+        restart().approve(101)
+        assertEquals(101L, restart().requireNetwork())
+        assertNull(restart("http://10.0.0.8:8080").network.value)
+        val other = "http://10.0.0.7:8081"
+        assertNull(restart(other).network.value)
+        restart(other).approve(101)
+        restart().revoke()
+        assertNull(restart().network.value)
+        assertEquals(101L, restart(other).requireNetwork())
+    }
+
+    @Test
+    fun reconnectOrRebootWhileStoppedInvalidatesOldDecision() {
+        restart().approve(101)
+        network = 102
+        assertNull(restart().network.value)
+        network = 101
+        assertNull(restart().network.value)
+        restart().approve(101)
+        boot++
+        assertNull(restart().network.value)
+        assertTrue(approvals.isEmpty())
+    }
+
+    @Test
+    fun losingTheNetworkOrChangingItDuringRestoreDoesNotLeaveConsentBehind() {
+        val site = restart()
+        site.approve(101)
+        network = null
+        site.onNetworkChanged(null)
+        network = 101
+        assertNull(restart().network.value)
+        restart().approve(101)
+        val snapshot = listOf(101L, 102L).iterator()
+        assertNull(restart { snapshot.next() }.network.value)
+        assertTrue(approvals.isEmpty())
+        restart().approve(101)
+        network = null
+        assertNull(restart().network.value)
+        assertTrue(approvals.isEmpty())
+    }
+
+    @Test
+    fun ethernetOrUnknownConnectionIdentityAllowsOnlyExplicitInProcessConsent() {
+        restart().approve(101)
+        wifi = false
+        assertNull(restart().network.value)
+        val wired = restart()
+        wired.approve(101)
+        assertEquals(101L, wired.requireNetwork())
+        assertNull(restart().network.value)
+        wifi = true
+        boot = -1
+        restart().approve(101)
+        assertNull(restart().network.value)
+        assertNull(wifiConnectionId(0, 101))
+        assertNull(wifiConnectionId(10, 0))
+        assertTrue(approvals.isEmpty())
+    }
+
     @Test
     fun onlyExplicitPrivateLiteralsCanUseHttp() {
         assertEquals("https://192.168.1.2:8080", normalizeOrigin("192.168.1.2:8080"))

@@ -13,6 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -48,17 +50,23 @@ internal fun MessageBell(unread: Int) {
     val r = reader
     val announcement by r.connection.announcement.collectAsStateWithLifecycle()
     val indicator = MessageIndicator(unread, announcement.isNew(r.prefs.readAnnouncement))
-    IconButton(onClick = { r.go("notifications") }) {
-        BadgedBox(
-            badge = {
-                val count = indicator.count
-                if (count != null) Badge { Text(count) }
-                else if (indicator.newAnnouncement) Badge()
-            }
-        ) {
-            ReaderIcon(R.drawable.ic_notifications, indicator.description)
-        }
-    }
+    HomeIconButton(
+        R.drawable.ic_notifications,
+        indicator.description,
+        badge = {
+            val count = indicator.count
+            // The button announces the full count. Keep the small visual badge clear of
+            // the bell even at the largest system font size.
+            val corner = Modifier.align(Alignment.TopEnd).clearAndSetSemantics {}
+            if (count != null) {
+                Badge(corner.offset(x = 3.dp, y = (-4).dp)) {
+                    with(LocalDensity.current) {
+                        Text(count, fontSize = 12.dp.toSp(), lineHeight = 15.dp.toSp(), maxLines = 1)
+                    }
+                }
+            } else if (indicator.newAnnouncement) Badge(corner.padding(4.dp).size(8.dp))
+        },
+    ) { r.go("notifications") }
 }
 
 @Composable

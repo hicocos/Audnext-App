@@ -31,6 +31,11 @@ data class Profile(
         get() = "$siteUrl\n$userId\n$deviceId".digest()
 }
 
+// A later password login can reclaim this device's downloads and queued events. Use the
+// exact name because a site may have two accounts differing only in case.
+internal fun deviceKey(origin: String, username: String) =
+    "device." + "$origin\n${username.trim()}".digest()
+
 /** Persist both rotating tokens in one authenticated blob. No passwords or private keys on disk. */
 @Singleton
 class Vault @Inject constructor(@ApplicationContext context: Context) {
@@ -96,6 +101,7 @@ class Vault @Inject constructor(@ApplicationContext context: Context) {
         val id = profile.id
         persist("保存设备登录状态失败") {
             remove("auth.$id")
+            remove(deviceKey(profile.siteUrl, profile.username))
             putString("current", id)
             putString("profile.$id", json.encodeToString(profile))
             putString("site_session.$id", seal(id, tokens))
@@ -121,6 +127,9 @@ class Vault @Inject constructor(@ApplicationContext context: Context) {
 
     fun hasLogin(id: String): Boolean = storage.contains("site_session.$id")
 
+    internal fun savedDeviceId(origin: String, username: String): String? =
+        storage.getString(deviceKey(origin, username), null)
+
     fun profiles(): List<Profile> =
         storage.all.keys
             .filter { it.startsWith("profile.") }
@@ -129,6 +138,19 @@ class Vault @Inject constructor(@ApplicationContext context: Context) {
                     .getOrNull()
             }
             .sortedByDescending { storage.getLong("seen.${it.id}", 0) }
+
+    @Synchronized
+    internal fun removeProfile(profile: Profile) {
+        val id = profile.id
+        persist("未能删除本机账号记录") {
+            remove("profile.$id")
+            remove("seen.$id")
+            remove("auth.$id")
+            remove("site_session.$id")
+            if (activeId() == id) remove("current")
+            putString(deviceKey(profile.siteUrl, profile.username), profile.deviceId)
+        }
+    }
 
     @Synchronized
     fun forgetLogin(id: String, auth: Tokens? = null) {

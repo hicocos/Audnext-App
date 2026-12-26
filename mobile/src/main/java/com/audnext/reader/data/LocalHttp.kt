@@ -47,10 +47,34 @@ internal class LanPaused : ConnectException("局域网连接已暂停，请在�
 // its sole address and pins every socket to the approved network. No system DNS or proxy.
 private const val ROUTE = "lan.audnext.invalid"
 
-/** One origin, including the port. Grants are deliberately never serialized. */
+/** Android may reuse a network handle across boots. Both pieces must be available. */
+internal fun wifiConnectionId(boot: Int, handle: Long): String? =
+    if (boot > 0 && handle != 0L) "$boot/$handle" else null
+
+/** Only the current Wi-Fi connection can be remembered. A missing identity fails closed. */
+internal class WifiConsent<N : Any>(
+    private val identify: (N) -> String?,
+    private val read: (String) -> String?,
+    private val write: (String, String?) -> Unit,
+) {
+    fun restore(origin: String, activeNetwork: () -> N?): N? {
+        val saved = read(origin) ?: return null
+        val current = activeNetwork()
+        if (current != null && identify(current) == saved && current == activeNetwork()) return current
+        forget(origin)
+        return null
+    }
+
+    fun remember(origin: String, network: N) = write(origin, identify(network))
+
+    fun forget(origin: String) = write(origin, null)
+}
+
+/** One origin, including the port. A restored decision gets a new in-memory grant. */
 internal class LocalHttp<N : Any>(
     val origin: String,
     private val activeNetwork: () -> N?,
+    private val consent: WifiConsent<N>? = null,
     private val openSocket: (N) -> Socket,
 ) {
     private val target = origin.toHttpUrl().also {
@@ -68,11 +92,19 @@ internal class LocalHttp<N : Any>(
     private class Grant
     @Volatile private var grant: Grant? = null
 
+    init {
+        consent?.restore(origin, activeNetwork)?.let { current ->
+            grant = Grant()
+            approved.value = current
+        }
+    }
+
     @Synchronized
     fun approve(expected: N) {
         check(expected == activeNetwork()) { "网络已变化，请重新确认" }
         if (approved.value == expected) return
         revoke()
+        consent?.remember(origin, expected)
         grant = Grant()
         approved.value = expected
     }
@@ -87,6 +119,7 @@ internal class LocalHttp<N : Any>(
         if (grant == null) return
         grant = null
         approved.value = null
+        consent?.forget(origin)
         dispatcher.cancelAll()
         // Streaming callers may keep reading a response after it leaves the dispatcher.
         for (socket in open.keys.toList()) {

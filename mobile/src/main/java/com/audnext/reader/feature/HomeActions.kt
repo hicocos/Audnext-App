@@ -43,6 +43,32 @@ private val homeChoices =
 
 private val preset = listOf("favorites", "lists", "marks", "history")
 
+@Composable
+private fun Modifier.homeIcon() =
+    size(if (glass.enabled) 47.dp else 43.dp)
+        .then(
+            if (glass.enabled) Modifier.liquid(reactive = true)
+            else Modifier.background(colors.secondaryContainer, CircleShape)
+        )
+        .padding(11.dp)
+
+@Composable
+internal fun HomeIconButton(
+    @DrawableRes icon: Int,
+    description: String,
+    badge: @Composable BoxScope.() -> Unit = {},
+    onClick: () -> Unit,
+) {
+    val input = remember { MutableInteractionSource() }
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        IconButton(onClick, Modifier.fillMaxSize(), interactionSource = input) {
+            ReaderIcon(icon, description, Modifier.homeIcon(), tint = colors.primary, input = input)
+        }
+        // Keep the counter outside the clipped button so even "99+" stays visible.
+        badge()
+    }
+}
+
 private fun Reader.options() = homeChoices.filter { it.key != "downloads" || mayDownload }
 
 private fun Reader.links(): List<HomeAction> {
@@ -99,13 +125,7 @@ internal fun HomeActions() {
                     null,
                     input = input,
                     tint = colors.primary,
-                    modifier =
-                        Modifier.size(if (glass.enabled) 47.dp else 43.dp)
-                            .then(
-                                if (glass.enabled) Modifier.liquid(reactive = true)
-                                else Modifier.background(colors.secondaryContainer, CircleShape)
-                            )
-                            .padding(11.dp),
+                    modifier = Modifier.homeIcon(),
                 )
                 Text(link.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
