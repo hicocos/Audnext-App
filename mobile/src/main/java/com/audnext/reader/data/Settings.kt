@@ -65,6 +65,8 @@ data class Preferences(
     val preferLocal: Boolean = true,
     val libraryId: String? = null,
     val listView: Boolean = false,
+    val bookSort: String? = null,
+    val searchByRelevance: Boolean = false,
     val searchHistory: Map<String, List<String>> = emptyMap(),
     val skip: Map<String, SkipSettings> = emptyMap(),
     val automaticNext: Boolean = true,

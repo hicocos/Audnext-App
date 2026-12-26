@@ -76,8 +76,8 @@ constructor(
                                 feed?.cancel()
                                 feed = it
                                 val network = connection.network.value
+                                it.loadHome(network, changes.homeSignal)
                                 it.loadRecent(network, changes.listeningSignal, changes.recent)
-                                it.loadHome(network, changes.listeningSignal)
                             }
                         activeReader.value = ReaderSession(connection, prefs, changes, current)
                     }
@@ -413,6 +413,9 @@ internal class ReaderChanges(val tracks: FavoriteEdits = FavoriteEdits()) {
         get() = listOf(listening, foregroundGeneration)
 
     var recent by mutableIntStateOf(0)
+    val homeSignal
+        get() = listOf(listening, foregroundGeneration, recent)
+
     var sync by mutableIntStateOf(0)
     var notices by mutableIntStateOf(0)
     var lists by mutableIntStateOf(0)

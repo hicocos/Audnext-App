@@ -8,6 +8,8 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -23,7 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,7 +124,16 @@ internal enum class BookSort(val label: String, val query: String) {
     Title("书名", "title"),
     Recent("最近入库", "recent");
 
+    // Relevance exists only for keywords. Clearing the search restores the browsing order.
+    fun save(prefs: Preferences) =
+        if (this == Relevance) prefs.copy(searchByRelevance = true)
+        else prefs.copy(bookSort = query, searchByRelevance = false)
+
     companion object {
+        fun selected(options: List<BookSort>, prefs: Preferences) =
+            if (prefs.searchByRelevance && Relevance in options) Relevance
+            else options.firstOrNull { it.query == prefs.bookSort } ?: options.first()
+
         fun available(searching: Boolean, recentItemSort: Boolean) = buildList {
             if (searching) add(Relevance)
             add(Title)
@@ -136,9 +150,8 @@ fun FindScreen() {
     var debounced by remember { mutableStateOf(query) }
     var selected by rememberSaveable { mutableStateOf(SearchScope.Books) }
     var progress by rememberSaveable { mutableStateOf(ListeningFilter.All) }
-    var preferredSort by rememberSaveable { mutableStateOf(BookSort.Relevance) }
     val sorts = BookSort.available(debounced.isNotBlank(), r.site.recentItemSort)
-    val sort = preferredSort.takeIf { it in sorts } ?: sorts.first()
+    val sort = BookSort.selected(sorts, r.prefs)
     var showLibraries by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
@@ -228,88 +241,221 @@ fun FindScreen() {
         if (offline) {
             DownloadedResults(q) { rememberSearch(debounced) }
         } else if (scope.entityKind == null) {
+            CatalogTools(sorts, sort, progress) { filtering = true }
             val entries =
-                pages(
+                catalogPages(
                     "books",
                     library,
                     q,
                     progress,
                     sort,
-                    refresh = if (progress.query != null) r.listeningSignal else r.foregroundGeneration,
+                    refresh =
+                        if (progress.query != null) r.listeningSignal else r.foregroundGeneration,
                     identity = Book::itemId,
-                ) { cursor ->
+                ) { cursor, includeTotal ->
                     r.api.books(
                         library,
                         q,
                         sort = sort.query,
                         listening = progress.query,
                         cursor = cursor,
+                        limit = CATALOG_PAGE_SIZE,
+                        includeTotal = includeTotal,
                     )
                 }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 5.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton({ filtering = true }, Modifier.weight(1f, fill = false)) {
-                    ReaderIcon(R.drawable.ic_tune, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("${progress.label} · " + if (sort == BookSort.Title) "书名排序" else sort.label)
+            if (entries.error != null && entries.items.isEmpty() && hasLocal) {
+                RowItem(R.drawable.ic_offline_pin, "在本机下载中查找", entries.error) {
+                    selected = SearchScope.Local
                 }
-                ViewMode()
             }
             key(library, q, progress, sort) {
-                if (entries.error != null && entries.items.isEmpty() && hasLocal) {
-                    RowItem(R.drawable.ic_offline_pin, "在本机下载中查找", entries.error) {
-                        selected = SearchScope.Local
-                    }
+                CatalogResults(entries, "没有找到符合条件的书") {
+                    BookGrid(entries.items, onChoose = { rememberSearch(debounced) })
                 }
-                BookResults(entries, onChoose = { rememberSearch(debounced) })
             }
         } else {
             val type = scope.entityKind
             val people =
-                pages("people", type, library, q, identity = EntityRow::entityId) { cursor ->
-                    r.api.entities(type, q, library, cursor)
+                catalogPages(
+                    "people",
+                    type,
+                    library,
+                    q,
+                    refresh = r.foregroundGeneration,
+                    identity = EntityRow::entityId,
+                ) { cursor, includeTotal ->
+                    r.api.entities(type, q, library, cursor, CATALOG_PAGE_SIZE, includeTotal)
                 }
             key(type, library, q) {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = indent, vertical = 8.dp),
-                ) {
-                    items(people.items, key = { it.entityId }) { entity ->
-                        EntityLine(type, entity) { rememberSearch(debounced) }
+                CatalogResults(people, "没有找到${scope.label}") {
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = indent, vertical = 8.dp),
+                    ) {
+                        items(people.items, key = { it.entityId }) { entity ->
+                            EntityLine(type, entity) { rememberSearch(debounced) }
+                        }
                     }
-                    item { people.Tail("没有找到${scope.label}") }
                 }
             }
         }
     }
     if (showLibraries) LibraryPicker { showLibraries = false }
     if (filtering)
-        Sheet("筛选与排序", { filtering = false }) {
-            var draftProgress by remember { mutableStateOf(progress) }
-            var draftSort by remember { mutableStateOf(preferredSort) }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                Section("收听进度")
-                ChipLine(ListeningFilter.entries.map { it.label }, draftProgress.ordinal) {
-                    draftProgress = ListeningFilter.entries[it]
-                }
-                if (sorts.size > 1) {
-                    Section("排序方式")
-                    ChipLine(sorts.map { it.label }, sorts.indexOf(draftSort).coerceAtLeast(0)) {
-                        draftSort = sorts[it]
+        Sheet("收听进度", { filtering = false }) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ListeningFilter.entries.forEach { option ->
+                    LibraryChoice(option.label, progress == option) {
+                        progress = option
+                        filtering = false
                     }
                 }
             }
-            ReaderButton({
-                progress = draftProgress
-                preferredSort = draftSort
-                filtering = false
-            }, Modifier.padding(top = 14.dp).fillMaxWidth()) {
-                Text("查看结果")
+        }
+}
+
+@Composable
+private fun CatalogTools(
+    sorts: List<BookSort>,
+    sort: BookSort,
+    progress: ListeningFilter,
+    filter: () -> Unit,
+) {
+    val r = reader
+    Row(
+        Modifier.fillMaxWidth().padding(start = indent, end = 6.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        BoxWithConstraints(Modifier.weight(1f)) {
+            // Prefer one line. Give up the decorative icon before wrapping at larger font scales.
+            val em = with(LocalDensity.current) { 14.sp.toDp() }
+            val regular =
+                sorts.fold(20.dp) { width, option ->
+                    width + maxOf(48.dp, em * option.label.length + 20.dp) + 3.dp
+                }
+            val compact = maxWidth < regular
+            FlowRow(
+                Modifier.fillMaxWidth().selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                sorts.forEach { option ->
+                    SortOption(option, active = sort == option, compact = compact) {
+                        if (option != sort) r.preferences(option::save)
+                    }
+                }
             }
         }
+        val filtered = progress != ListeningFilter.All
+        val tint = if (filtered) colors.primary else muted
+        TextButton(filter, contentPadding = PaddingValues(horizontal = 6.dp)) {
+            ReaderIcon(R.drawable.ic_tune, null, Modifier.size(18.dp), tint)
+            Spacer(Modifier.width(4.dp))
+            Text(if (filtered) progress.label else "筛选", color = tint)
+        }
+        ViewMode()
+    }
+}
+
+@Composable
+private fun SortOption(option: BookSort, active: Boolean, compact: Boolean, select: () -> Unit) {
+    Box(
+        Modifier.clip(CircleShape)
+            .selectable(active, role = Role.RadioButton, onClick = select)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.background(
+                    if (active) colors.primaryContainer else Color.Transparent,
+                    CircleShape,
+                )
+                .padding(horizontal = if (compact) 5.dp else 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (active && !compact) {
+                ReaderIcon(R.drawable.ic_sort, null, Modifier.size(16.dp), colors.primary)
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                option.label,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = if (active) colors.primary else colors.onSurface,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.CatalogResults(
+    pages: CatalogPages<*>,
+    empty: String,
+    content: @Composable () -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    val error = pages.error
+    val populated = pages.items.isNotEmpty()
+    if (populated && error != null && !pages.busy)
+        Row(
+            Modifier.fillMaxWidth().padding(start = indent, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Hint(error, Modifier.weight(1f), color = colors.error, maxLines = 2)
+            TextButton(pages::retry) { Text("重试") }
+        }
+    PullToRefreshBox(
+        isRefreshing = pages.refreshing,
+        onRefresh = pages::refresh,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+    ) {
+        when {
+            populated -> key(pages.number) { content() }
+            pages.busy -> Pending()
+            error != null ->
+                StatusPanel("加载未完成", error, R.drawable.ic_cloud_off, "重试", pages::retry)
+            else -> StatusPanel(empty)
+        }
+    }
+    if (pages.canGoBack || pages.canGoForward) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = indent),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TextButton(
+                {
+                    focus.clearFocus()
+                    pages.previous()
+                },
+                enabled = !pages.busy && pages.canGoBack,
+                contentPadding = PaddingValues(horizontal = 4.dp),
+            ) {
+                ReaderIcon(R.drawable.ic_chevron_left, null, Modifier.size(18.dp))
+                Text("上一页")
+            }
+            if (pages.busy && !pages.refreshing)
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else
+                Text(
+                    pages.total?.let { "${pages.number} / $it" } ?: "第 ${pages.number} 页",
+                    color = muted,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                )
+            TextButton(
+                {
+                    focus.clearFocus()
+                    pages.next()
+                },
+                enabled = !pages.busy && pages.canGoForward,
+                contentPadding = PaddingValues(horizontal = 4.dp),
+            ) {
+                Text("下一页")
+                ReaderIcon(R.drawable.ic_chevron_right, null, Modifier.size(18.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -386,52 +532,56 @@ fun BookResults(
     empty: String = "没有找到符合条件的书",
     localOnly: Boolean = false,
 ) {
+    PullToRefreshBox(
+        isRefreshing = results.refreshing && results.items.isNotEmpty(),
+        onRefresh = results::refresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        BookGrid(results.items, onChoose, localOnly) { results.Tail(empty) }
+    }
+}
+
+@Composable
+private fun BookGrid(
+    books: List<Book>,
+    onChoose: () -> Unit,
+    localOnly: Boolean = false,
+    tail: (@Composable () -> Unit)? = null,
+) {
     val r = reader
     val list = r.prefs.listView
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = indent)) {
-        val minColumns =
-            if (
-                maxWidth < 300.dp &&
-                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.17f
-            )
-                2
-            else 3
+        val minColumns = if (maxWidth < 300.dp && LocalDensity.current.fontScale > 1.17f) 2 else 3
         val columns = if (list) 1 else (maxWidth / 109.dp).toInt().coerceIn(minColumns, 6)
-        PullToRefreshBox(
-            isRefreshing = results.refreshing && results.items.isNotEmpty(),
-            onRefresh = results::refresh,
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            state = sectionGrid("shelf"),
             modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (list) 2.dp else 18.dp),
+            contentPadding = PaddingValues(top = 5.dp, bottom = 28.dp + LocalDockInset.current),
         ) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                state = sectionGrid("shelf"),
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(if (list) 2.dp else 18.dp),
-                contentPadding = PaddingValues(top = 5.dp, bottom = 28.dp + LocalDockInset.current),
-            ) {
-                items(results.items.size, key = { results.items[it].itemId }) { index ->
-                    val book = results.items[index]
-                    val sub = book.card?.seriesVolume?.let { "第 $it 卷" }
-                    if (list)
-                        BookRow(
-                            book,
-                            play =
-                                if (!book.canListen) null
-                                else
-                                    ({
-                                        onChoose()
-                                        r.play(book.itemId, offline = true.takeIf { localOnly })
-                                    }),
-                            onOpen = {
-                                onChoose()
-                                r.book(book.itemId)
-                            },
-                        )
-                    else BookTile(book, Modifier.fillMaxWidth(), sub, onChoose)
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) { results.Tail(empty) }
+            items(books.size, key = { books[it].itemId }) { index ->
+                val book = books[index]
+                val sub = book.card?.seriesVolume?.let { "第 $it 卷" }
+                if (list)
+                    BookRow(
+                        book,
+                        play =
+                            if (!book.canListen) null
+                            else
+                                ({
+                                    onChoose()
+                                    r.play(book.itemId, offline = true.takeIf { localOnly })
+                                }),
+                        onOpen = {
+                            onChoose()
+                            r.book(book.itemId)
+                        },
+                    )
+                else BookTile(book, Modifier.fillMaxWidth(), sub, onChoose)
             }
+            if (tail != null) item(span = { GridItemSpan(maxLineSpan) }) { tail() }
         }
     }
 }

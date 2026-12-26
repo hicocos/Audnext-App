@@ -525,7 +525,7 @@ fun BookTile(
 }
 
 @Composable
-fun BookStrip(books: List<Book>) {
+fun BookStrip(books: List<Book>, loading: Boolean = false) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val minColumns =
             if (
@@ -536,6 +536,19 @@ fun BookStrip(books: List<Book>) {
             else 3
         val columns = (maxWidth / 109.dp).toInt().coerceIn(minColumns, 6)
         val width = (maxWidth - 12.dp * (columns - 1)) / columns
+        if (loading) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(columns) {
+                    val tint = colors.onSurface.copy(alpha = .07f)
+                    Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Spacer(Modifier.size(width).background(tint, RoundedCornerShape(11.dp)))
+                        Spacer(Modifier.fillMaxWidth(.9f).height(13.dp).background(tint, CircleShape))
+                        Spacer(Modifier.fillMaxWidth(.55f).height(11.dp).background(tint, CircleShape))
+                    }
+                }
+            }
+            return@BoxWithConstraints
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(books, key = { it.itemId }) { BookTile(it, Modifier.width(width)) }
         }

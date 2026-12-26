@@ -218,6 +218,7 @@ interface ReaderApi {
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int = 36,
         @Query("cards") cards: Boolean = true,
+        @Query("include_total") includeTotal: Boolean? = null,
     ): Page<Book>
 
     @GET("discovery/entities")
@@ -227,6 +228,7 @@ interface ReaderApi {
         @Query("library_id") library: String? = null,
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int = 48,
+        @Query("include_total") includeTotal: Boolean? = null,
     ): Page<EntityRow>
 
     @GET("items/{id}") suspend fun book(@Path("id") id: String): Book

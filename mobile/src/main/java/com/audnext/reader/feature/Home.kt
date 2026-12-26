@@ -20,7 +20,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
-import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -33,8 +32,9 @@ fun HomeScreen() {
     val home = feed.home
     val recent = feed.recent
     val listening = r.listeningSignal
-    LaunchedEffect(feed, network, listening, home.nonce) {
-        feed.loadHome(network, listening)
+    val overviewSignal = r.changes.homeSignal
+    LaunchedEffect(feed, network, overviewSignal, home.nonce) {
+        feed.loadHome(network, overviewSignal)
     }
     LaunchedEffect(feed) {
         if (recent.value != null) feed.loadRecent(network, listening, r.changes.recent)
@@ -67,6 +67,14 @@ fun HomeScreen() {
     val data = home.value
     val highlight = data?.recentlyAdded?.firstOrNull { it.itemId != beside && it.canListen }
     val offline = network == null || (home.error != null && recent.error != null && data == null)
+    val preview = if (!offline && data == null) feed.preview else null
+    val counts = data?.counts ?: preview?.counts
+    val featuredId = lead?.itemId ?: highlight?.itemId
+    val added = remember(data, preview, featuredId, beside) {
+        (data?.recentlyAdded ?: preview?.recentlyAdded).orEmpty().filter {
+            it.itemId != featuredId && it.itemId != beside
+        }
+    }
     val suggested =
         if (offline) r.availableInLibrary.firstOrNull()?.book()
         else data?.recentlyAdded?.firstOrNull { it.canListen }
@@ -92,16 +100,9 @@ fun HomeScreen() {
     LaunchedEffect(home.busy, recent.busy) {
         if (!home.busy && !recent.busy) pulling = false
     }
-    // Show the first two responses together when they arrive close to each other.
-    // A slow endpoint must not hold up the other one or hide data during refresh.
     val waitingHome = home.busy && data == null
     val waitingRecent = recent.busy && recent.value == null
-    var revealed by remember(feed) { mutableStateOf(false) }
-    val loading = !revealed && !offline && (waitingHome || waitingRecent)
-    LaunchedEffect(feed, loading, waitingHome, waitingRecent, lead != null) {
-        if (loading) delay(if (waitingHome && waitingRecent && lead == null) 450L else 100L)
-        revealed = true
-    }
+    val waitingOverview = !offline && waitingHome && counts == null
     fun refresh() {
         if (r.connection.localPaused) {
             pulling = false
@@ -155,12 +156,6 @@ fun HomeScreen() {
             },
             modifier = Modifier.weight(1f),
         ) {
-            if (loading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Pending("正在读取书库")
-                }
-                return@PullToRefreshBox
-            }
             LazyColumn(
                 Modifier.fillMaxSize(),
                 state = sectionList("home"),
@@ -263,17 +258,16 @@ fun HomeScreen() {
                         BookRow(book, play = { r.play(book.itemId) })
                     }
                 }
-                if (data != null) {
-                    val featuredId = lead?.itemId ?: highlight?.itemId
-                    val added =
-                        data.recentlyAdded.filter { it.itemId != featuredId && it.itemId != beside }
-                    if (added.isNotEmpty())
-                        item {
+                if (counts != null || waitingOverview) {
+                    if (added.isNotEmpty() || waitingOverview)
+                        item(key = "recently-added") {
                             Spacer(Modifier.height(12.dp))
                             Section("最近入库", "更多书目") { r.go("find") }
-                            BookStrip(added)
+                            // A keyed LazyRow otherwise anchors to the old leading book
+                            // and hides new arrivals to its left when the preview is replaced.
+                            key(added.firstOrNull()?.itemId) { BookStrip(added, waitingOverview) }
                         }
-                    if (data.continueSeries.isNotEmpty()) {
+                    if (data != null && data.continueSeries.isNotEmpty()) {
                         item {
                             Spacer(Modifier.height(11.dp))
                             Section("系列下一卷")
@@ -287,7 +281,7 @@ fun HomeScreen() {
                             )
                         }
                     }
-                    if (data.recentlyAdded.isEmpty() && lead == null)
+                    if (data != null && data.recentlyAdded.isEmpty() && lead == null)
                         item {
                             StatusPanel(
                                 if (data.counts.readableItems == 0) "当前书库暂无书籍" else "暂时没有可续听的书",
@@ -298,7 +292,7 @@ fun HomeScreen() {
                                 r.go("find")
                             }
                         }
-                    item {
+                    item(key = "library-counts") {
                         Spacer(Modifier.height(18.dp))
                         Paper(color = colors.surfaceContainerLow) {
                             Row(
@@ -306,9 +300,9 @@ fun HomeScreen() {
                                 horizontalArrangement = Arrangement.SpaceAround,
                             ) {
                                 listOf(
-                                        "馆藏" to data.counts.readableItems,
-                                        "在听" to data.counts.inProgressItems,
-                                        "已听完" to data.counts.completedItems,
+                                        "馆藏" to counts?.readableItems,
+                                        "在听" to counts?.inProgressItems,
+                                        "已听完" to counts?.completedItems,
                                     )
                                     .forEachIndexed { index, (label, value) ->
                                         Column(
@@ -325,7 +319,7 @@ fun HomeScreen() {
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {
                                             Text(
-                                                value.toString(),
+                                                value?.toString() ?: "—",
                                                 fontSize = 20.sp,
                                                 fontWeight = FontWeight.Bold,
                                             )
@@ -335,7 +329,8 @@ fun HomeScreen() {
                             }
                         }
                     }
-                } else if (home.error != null && !offline)
+                }
+                if (home.error != null && data == null && !offline && !home.busy)
                     item {
                         StatusPanel(
                             "读取书库失败",

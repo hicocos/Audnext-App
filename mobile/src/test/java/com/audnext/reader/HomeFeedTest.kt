@@ -2,6 +2,7 @@ package com.audnext.reader
 
 import com.audnext.reader.data.ApiFailure
 import com.audnext.reader.feature.HomeRead
+import com.audnext.reader.feature.ReaderChanges
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -66,5 +67,33 @@ class HomeFeedTest {
         finishReads()
         assertEquals("restored", read.data.value)
         assertFalse(read.data.busy)
+    }
+
+    @Test
+    fun onlyAcceptedHomeResultsReachThePreviewCache() = runBlocking {
+        val observed = mutableListOf<Int?>()
+        val read = HomeRead<Int>(this) { observed += it.value }
+        val first = CompletableDeferred<Int>()
+        read.read(0) { first.await() }
+        read.data.reload()
+        first.complete(1)
+        finishReads()
+        assertTrue(observed.isEmpty())
+        read.read(0) { 2 }
+        finishReads()
+        read.read(0) { error("Fresh data should not be written again") }
+        read.read(1) { throw ApiFailure(404, "MISSING") }
+        finishReads()
+        assertEquals(listOf(2, null), observed)
+    }
+
+    @Test
+    fun removingRecentBooksRefreshesCountsWithoutInvalidatingUnrelatedLists() {
+        val changes = ReaderChanges()
+        val overview = changes.homeSignal
+        val listening = changes.listeningSignal
+        changes.recent++
+        assertNotEquals(overview, changes.homeSignal)
+        assertEquals(listening, changes.listeningSignal)
     }
 }

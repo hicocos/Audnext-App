@@ -7,6 +7,7 @@ data class Page<T>(
     val items: List<T>,
     val nextCursor: String? = null,
     val totalPages: Int? = null,
+    val currentPage: Int? = null,
 )
 
 @Serializable

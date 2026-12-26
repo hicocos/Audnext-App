@@ -5,8 +5,10 @@ import android.net.Network
 import android.os.Build
 import coil.ImageLoader
 import coil.disk.DiskCache
+import coil.intercept.Interceptor
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.request.ImageResult
 import com.audnext.reader.artwork.PlaybackCovers
 import com.audnext.reader.core.digest
 import com.audnext.reader.domain.Account
@@ -14,10 +16,12 @@ import com.audnext.reader.domain.Book
 import com.audnext.reader.domain.Site
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +34,28 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
+
+// Coil 2 can start a second network fetch if a tile becomes visible during prefetch.
+// Wait only for the identical thumbnail on this connection, then use Coil's normal caches.
+private class ThumbnailRequests : Interceptor {
+    private val pending = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val url = chain.request.data as? String
+        if (url == null || !url.endsWith("/240")) return chain.proceed(chain.request)
+        val done = CompletableDeferred<Unit>()
+        while (true) {
+            val first = pending.putIfAbsent(url, done) ?: break
+            first.await()
+        }
+        try {
+            return chain.proceed(chain.request)
+        } finally {
+            pending.remove(url, done)
+            done.complete(Unit)
+        }
+    }
+}
 
 /** A public site announcement is separate from server-managed inbox messages. */
 internal data class SiteAnnouncement(
@@ -52,6 +78,8 @@ internal constructor(
 ) {
     val id = profile.id
     val site = profile.siteUrl
+    internal val homeCache = HomeCache(context.cacheDir, id)
+    private val metered = connectivity.metered
     internal val downloadAccess = DownloadAccess()
     internal val trackEdits = FavoriteEdits()
     val status = MutableStateFlow<Account?>(null)
@@ -67,6 +95,7 @@ internal constructor(
     val images =
         ImageLoader.Builder(context)
             .okHttpClient(http)
+            .components { add(ThumbnailRequests()) }
             .respectCacheHeaders(false)
             .diskCache {
                 DiskCache.Builder()
@@ -83,15 +112,15 @@ internal constructor(
     internal fun coverUrl(path: String, large: Boolean) =
         resourceUrl(site, path + if (large) "/480" else "/240")
 
-    // Decode only this account's existing thumbnails while Compose builds the first page.
-    // The visible Image owns any network miss, including on metered connections.
-    internal suspend fun warmCover(path: String, large: Boolean) {
+    // On metered connections and for large covers only the visible image can fetch a miss.
+    internal suspend fun warmCover(path: String, large: Boolean, prefetch: Boolean = false) {
         attempt {
+            val fetch = prefetch && !large && network.value != null && !metered.value
             images.execute(
                 ImageRequest.Builder(context)
                     .data(coverUrl(path, large))
                     .size(if (large) 480 else 240)
-                    .networkCachePolicy(CachePolicy.DISABLED)
+                    .networkCachePolicy(if (fetch) CachePolicy.ENABLED else CachePolicy.DISABLED)
                     .build()
             )
         }
@@ -140,6 +169,7 @@ internal constructor(
     internal fun dispose() {
         downloadAccess.clear()
         credentials.invalidate()
+        homeCache.close()
         playbackCovers.clear()
         images.shutdown()
         http.dispatcher.cancelAll()
@@ -219,7 +249,7 @@ constructor(
     internal fun siteApi(origin: String, ca: String?) =
         publicApi(origin, ca, connectivity.localSite(origin))
 
-    private fun attach(profile: Profile, tokens: Tokens) {
+    private fun attach(profile: Profile, tokens: Tokens, newLogin: Boolean = false) {
         check(tokens.matchesSite(profile.siteUrl))
         val public = siteApi(profile.siteUrl, profile.ca)
         lateinit var credentials: Credentials
@@ -233,6 +263,7 @@ constructor(
             }
         val connection = Connection(context, profile, credentials, public, connectivity)
         sessions.value?.dispose()
+        if (newLogin) connection.homeCache.clear()
         previousLogin = null
         sessions.value = connection
         profiles.value = vault.profiles()
@@ -291,7 +322,7 @@ constructor(
                             ca,
                         )
                 vault.activate(profile, auth)
-                attach(profile, auth)
+                attach(profile, auth, newLogin = true)
             }
         }
 
@@ -335,7 +366,11 @@ constructor(
                 if (active != null) logout(active)
                 vault.removeProfile(profile)
                 if (previousLogin?.id == id) previousLogin = null
-                if (active != null) detach() else profiles.value = vault.profiles()
+                if (active != null) detach()
+                else {
+                    HomeCache(context.cacheDir, id).clear()
+                    profiles.value = vault.profiles()
+                }
                 if (profiles.value.none { it.siteUrl == profile.siteUrl })
                     connectivity.forgetSite(profile.siteUrl)
             }
