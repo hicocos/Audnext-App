@@ -1,6 +1,7 @@
 package com.audnext.reader.data
 
 import android.content.Context
+import android.net.Network
 import android.os.Build
 import coil.ImageLoader
 import coil.disk.DiskCache
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -46,6 +48,7 @@ internal constructor(
     val profile: Profile,
     private val credentials: Credentials,
     val public: PublicApi,
+    connectivity: Connectivity,
 ) {
     val id = profile.id
     val site = profile.siteUrl
@@ -56,7 +59,10 @@ internal constructor(
     private val siteLock = Mutex()
     private val currentAnnouncement = MutableStateFlow(SiteAnnouncement(loading = true))
     internal val announcement = currentAnnouncement.asStateFlow()
-    val http = http(site, profile.ca, credentials)
+    internal val localHttp = connectivity.localSite(site)
+    val network: StateFlow<Network?> = localHttp?.network ?: connectivity.network
+    val localPaused get() = localHttp != null && network.value == null
+    val http = http(site, profile.ca, credentials, localHttp)
     val reader = endpoints<ReaderApi>(site, http)
     val images =
         ImageLoader.Builder(context)
@@ -157,6 +163,7 @@ class Accounts
 constructor(
     @param:ApplicationContext private val context: Context,
     val vault: Vault,
+    private val connectivity: Connectivity,
 ) {
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -209,8 +216,12 @@ constructor(
         return current.value?.takeIf { it.id == id }
     }
 
+    internal fun siteApi(origin: String, ca: String?) =
+        publicApi(origin, ca, connectivity.localSite(origin))
+
     private fun attach(profile: Profile, tokens: Tokens) {
-        val public = publicApi(profile.siteUrl, profile.ca)
+        check(tokens.matchesSite(profile.siteUrl))
+        val public = siteApi(profile.siteUrl, profile.ca)
         lateinit var credentials: Credentials
         credentials =
             Credentials(tokens, profile.id, profile.siteUrl, vault, public) {
@@ -220,13 +231,15 @@ constructor(
                     }
                 }
             }
-        val connection = Connection(context, profile, credentials, public)
+        val connection = Connection(context, profile, credentials, public, connectivity)
         sessions.value?.dispose()
         previousLogin = null
         sessions.value = connection
         profiles.value = vault.profiles()
-        work.launch { attempt { connection.refreshAccount() } }
-        work.launch { attempt { connection.refreshSite() } }
+        if (connection.localHttp == null) {
+            work.launch { attempt { connection.refreshAccount() } }
+            work.launch { attempt { connection.refreshSite() } }
+        }
     }
 
     private fun detach() {
@@ -263,7 +276,7 @@ constructor(
                         code.trim().takeIf(String::isNotEmpty)?.let { mapOf("code" to it) },
                         proof,
                     )
-                val auth = publicApi(host, ca).login(host, request).siteCredentials()
+                val auth = siteApi(host, ca).login(host, request).siteCredentials(host)
                 val prior = old?.takeIf {
                     it.userId == auth.userId && it.deviceId == auth.device.deviceId
                 }

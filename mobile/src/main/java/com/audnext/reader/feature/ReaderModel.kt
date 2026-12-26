@@ -39,7 +39,7 @@ constructor(
     // Hold public onboarding information across rotation. Passwords and codes remain in the form.
     internal var noteDraft by mutableStateOf<NoteDraft?>(null)
     var loginCertificate by mutableStateOf<String?>(null)
-    var loginRules by mutableStateOf<Site?>(null)
+    internal var loginTarget by mutableStateOf<LoginTarget?>(null)
     var loginProfile by mutableStateOf<Profile?>(null)
     val destination = MutableStateFlow<String?>(null)
     val voice = MutableStateFlow<String?>(null)
@@ -54,7 +54,7 @@ constructor(
                 if (noteDraft?.owner != connection?.id) noteDraft = null
                 if (connection != null) {
                     loginCertificate = null
-                    loginRules = null
+                    loginTarget = null
                     loginProfile = null
                 }
             }
@@ -73,7 +73,7 @@ constructor(
                             ?: HomeFeed(viewModelScope, connection, prefs.libraryId).also {
                                 feed?.cancel()
                                 feed = it
-                                val network = connectivity.network.value
+                                val network = connection.network.value
                                 it.loadRecent(network, changes.listeningSignal, changes.recent)
                                 it.loadHome(network, changes.listeningSignal)
                             }
@@ -127,7 +127,7 @@ constructor(
     fun leave(keep: Boolean = false, forLogin: Profile? = null) = launch {
         loginProfile = forLogin
         loginCertificate = forLogin?.ca
-        loginRules = null
+        loginTarget = null
         controls.stopAndWait()
         accounts.signOut(keep)
     }
@@ -199,7 +199,8 @@ class Reader internal constructor(
     var suggestedTitle by mutableStateOf<Book?>(null)
     val resumeFeed
         get() = session.feed.recent
-    var online by mutableStateOf(true)
+    internal var requestLocalConsent by mutableStateOf(false)
+    var online by mutableStateOf(connection.network.value != null)
     val usingDownloads
         get() =
             !online ||

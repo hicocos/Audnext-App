@@ -134,7 +134,7 @@ fun FindScreen() {
     val scopes = SearchScope.available(hasLocal)
     val scope = selected.takeIf { it in scopes } ?: SearchScope.Books
     LaunchedEffect(hasLocal) { if (selected !in scopes) selected = SearchScope.Books }
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val offline = hasLocal && (network == null || scope == SearchScope.Local)
     fun rememberSearch(q: String) {
         if (q.isNotBlank()) r.vm.launch { r.vm.settings.remember(r.id, library, q) }

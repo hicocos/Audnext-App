@@ -57,7 +57,6 @@ class ReadingLists
 constructor(
     @param:ApplicationContext private val context: Context,
     private val dao: ReaderDao,
-    private val connectivity: Connectivity,
 ) {
     private val io = Mutex()
 
@@ -130,8 +129,8 @@ constructor(
             }
         }
 
-    private suspend fun <T : Any> request(block: suspend () -> T): T? {
-        if (connectivity.network.value == null) return null
+    private suspend fun <T : Any> request(c: Connection, block: suspend () -> T): T? {
+        if (c.network.value == null) return null
         return try {
             withTimeoutOrNull(8_000L) { block() }
         } catch (e: IOException) {
@@ -142,7 +141,7 @@ constructor(
 
     suspend fun overview(c: Connection): ListResult<List<BookList>> {
         val summaries =
-            request { c.reader.collections(summary = true).items.filter(BookList::isNamed) }
+            request(c) { c.reader.collections(summary = true).items.filter(BookList::isNamed) }
                 ?: return ListResult(cached(c), true)
         val valid = summaries.map { it.collectionId }.toSet()
         withContext(Dispatchers.IO) {
@@ -161,7 +160,7 @@ constructor(
         require(isBookListId(id)) { "这份书单已失效" }
         val list =
             try {
-                request {
+                request(c) {
                     c.reader.collections(id = id, preview = true).items.singleOrNull {
                         it.collectionId == id && it.isNamed
                     } ?: error("这份书单已失效")

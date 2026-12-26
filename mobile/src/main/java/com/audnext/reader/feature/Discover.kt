@@ -69,7 +69,7 @@ internal fun discoverSelection(items: List<Book>, seed: Int): DiscoverSelection 
 @Composable
 fun DiscoverScreen() {
     val r = reader
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val library = r.prefs.libraryId
     val name = r.libraries.firstOrNull { it.libraryId == library }?.name ?: "全部书库"
     var chooseLibrary by remember { mutableStateOf(false) }

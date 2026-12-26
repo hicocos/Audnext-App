@@ -34,18 +34,56 @@ class SiteAccessTest {
 
     @Test
     fun loginAndRefreshUseSeparateCookies() {
-        val tokens = response(access, refresh).siteCredentials()
+        val tokens = response(access, refresh).siteCredentials(origin)
         assertEquals("web", Login("name", "sample", "device").transport)
         assertEquals("reader", tokens.device.deviceId)
         val read =
             Request.Builder().url("$origin/api/v1/me").build().withSiteSession(origin, tokens)
         assertEquals("__Secure-audiobook-access=sample-a", read.header("Cookie"))
         assertNull(read.header("Authorization"))
-        assertEquals("__Secure-audiobook-refresh=sample-r", tokens.refreshCookie())
+        assertEquals("__Secure-audiobook-refresh=sample-r", tokens.refreshCookie(origin))
         val write =
             read.newBuilder().post("".toRequestBody()).build().withSiteSession(origin, tokens)
         assertEquals(origin, write.header("Origin"))
         assertEquals(read.header("Cookie"), write.header("Cookie"))
+    }
+
+    @Test
+    fun localCookiesRequireExactTransportHostAndPort() {
+        val local = "http://192.168.1.7:8080"
+        val tls = "https://192.168.1.7:8080"
+        val plainAccess = access.removePrefix("__Secure-").replace("; Secure", "")
+        val plainRefresh = refresh.removePrefix("__Secure-").replace("; Secure", "")
+        val tokens = response(plainAccess, plainRefresh, url = local).siteCredentials(local)
+        assertEquals("audiobook-refresh=sample-r", tokens.refreshCookie(local))
+        val write = Request.Builder().url("$local/api/v1/sync/batches")
+            .post("".toRequestBody()).build().withSiteSession(local, tokens)
+        assertEquals("audiobook-access=sample-a", write.header("Cookie"))
+        assertEquals(local, write.header("Origin"))
+        assertNull(write.header("Authorization"))
+        for (other in listOf(tls, "http://192.168.1.7:8081", "http://192.168.1.8:8080")) {
+            val request = Request.Builder().url("$other/api/v1/me").build()
+            assertThrows(Exception::class.java) { request.withSiteSession(other, tokens) }
+            assertThrows(Exception::class.java) { tokens.refreshCookie(other) }
+        }
+        val old = response(access, refresh, url = tls).siteCredentials(tls).copy(siteOrigin = null)
+        assertTrue(old.matchesSite(tls))
+        assertFalse(old.matchesSite(local))
+        assertThrows(Exception::class.java) { write.withSiteSession(local, old) }
+        assertThrows(Exception::class.java) { old.refreshCookie(local) }
+        assertThrows(Exception::class.java) {
+            response(plainAccess, plainRefresh, url = tls).siteCredentials(tls)
+        }
+        for (invalid in listOf(
+            response(access, refresh, url = local),
+            response(plainAccess, plainRefresh + "; Secure", url = local),
+            response(plainAccess, plainRefresh + "; Domain=192.168.1.7", url = local),
+            response(plainAccess.replace("; HttpOnly", ""), plainRefresh, url = local),
+            response(plainAccess, plainRefresh, url = "http://192.168.1.7:8081"),
+            response(plainAccess, plainRefresh, url = "http://example.org"),
+        )) {
+            assertThrows(Exception::class.java) { invalid.siteCredentials(local) }
+        }
     }
 
     @Test
@@ -63,12 +101,12 @@ class SiteAccessTest {
                 response(access, refresh, url = "http://books.example.org"),
                 response(access, refresh, body = session.copy(transport = "bearer")),
             )
-        invalid.forEach { assertTrue(runCatching { it.siteCredentials() }.isFailure) }
+        invalid.forEach { assertTrue(runCatching { it.siteCredentials(origin) }.isFailure) }
     }
 
     @Test
     fun siteSessionCanOnlyBeSentToTheCurrentApi() {
-        val tokens = response(access, refresh).siteCredentials()
+        val tokens = response(access, refresh).siteCredentials(origin)
         listOf(
                 "https://other.example.org/api/v1/me",
                 "$origin:8443/api/v1/me",

@@ -96,6 +96,12 @@ fun NotificationsScreen() {
 private fun AnnouncementPage(announcement: SiteAnnouncement) {
     val r = reader
     val id = announcement.id
+    if (r.connection.localHttp != null && !r.online) {
+        StatusPanel("局域网 HTTP 已暂停", icon = R.drawable.ic_shield, action = "确认连接") {
+            r.requestLocalConsent = true
+        }
+        return
+    }
     if (id != null && announcement.isNew(r.prefs.readAnnouncement)) {
         LifecycleResumeEffect(id) {
             r.preferences { it.copy(readAnnouncement = id) }

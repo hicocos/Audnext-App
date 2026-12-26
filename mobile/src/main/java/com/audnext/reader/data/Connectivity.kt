@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,22 +20,60 @@ class Connectivity @Inject constructor(@ApplicationContext context: Context) {
     val network = current.asStateFlow()
     private val costsData = MutableStateFlow(current.value != null && manager.isActiveNetworkMetered)
     val metered = costsData.asStateFlow()
+    private val sites = ConcurrentHashMap<String, LocalHttp<Network>>()
+    private val candidate = MutableStateFlow(
+        current.value?.takeIf { localTransport(manager.getNetworkCapabilities(it)) }
+    )
+    internal val localNetwork = candidate.asStateFlow()
+
+    private fun localTransport(caps: NetworkCapabilities?) =
+        caps != null &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+            (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+
+    private fun localChanged(network: Network?) {
+        candidate.value = network
+        sites.values.forEach { it.onNetworkChanged(network) }
+    }
+
+    internal fun localSite(origin: String): LocalHttp<Network>? {
+        if (!origin.isLocalHttp) return null
+        return sites.computeIfAbsent(origin) {
+            LocalHttp(
+                origin,
+                activeNetwork = {
+                    // Recheck at use time as well as observing callbacks. Do not use the
+                    // default socket factory if the user changes networks during a call.
+                    manager.activeNetwork?.takeIf { actual ->
+                        actual == candidate.value && localTransport(manager.getNetworkCapabilities(actual))
+                    }
+                },
+                openSocket = { it.socketFactory.createSocket() },
+            )
+        }
+    }
 
     init {
         manager.registerDefaultNetworkCallback(
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
+                    if (network != current.value) localChanged(null)
                     costsData.value = manager.isActiveNetworkMetered
                     current.value = network
                 }
 
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                     if (current.value == network) {
+                        localChanged(network.takeIf { localTransport(capabilities) })
                         costsData.value = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                     }
                 }
 
                 override fun onLost(network: Network) {
+                    if (network == candidate.value) localChanged(null)
                     current.update { old -> if (old == network) null else old }
                     if (current.value == null) costsData.value = false
                 }

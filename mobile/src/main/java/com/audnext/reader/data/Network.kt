@@ -23,22 +23,33 @@ import okhttp3.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
+private val lanAuthority = Regex("""(?:[0-9.]+|\[[0-9a-fA-F:]+])(?::[0-9]{1,5})?/?""")
+
 fun normalizeOrigin(input: String): String {
     val raw = input.trim()
     require(raw.isNotEmpty()) { "请输入站点地址" }
     val candidate = if ("://" in raw) raw else "https://$raw"
     val url = candidate.toHttpUrlOrNull() ?: error("站点地址格式有误")
     require(
-        url.isHttps &&
-            url.username.isEmpty() &&
+        url.username.isEmpty() &&
             url.password.isEmpty() &&
             url.encodedPath == "/" &&
             url.query == null &&
             url.fragment == null &&
+            candidate.none { it.isWhitespace() || it.isISOControl() } &&
             '@' !in candidate &&
             '\\' !in candidate
     ) {
-        "请使用 HTTPS 站点地址，只填写域名和端口"
+        "请只填写站点地址和端口"
+    }
+    if (!url.isHttps) {
+        val authority = candidate.substringAfter("://")
+        require(
+            lanAuthority.matches(authority) && url.isLanAddress() &&
+                (':' in url.host || authority.removeSuffix("/").substringBefore(':') == url.host)
+        ) {
+            "HTTP 仅支持局域网私有 IP 地址，域名和公网地址请使用 HTTPS"
+        }
     }
     return url.toString().removeSuffix("/")
 }
@@ -51,7 +62,7 @@ fun resourceUrl(origin: String, path: String): String {
 }
 
 internal fun HttpUrl.belongsTo(origin: String): Boolean =
-    isHttps &&
+    (isHttps || isLanAddress()) &&
         username.isEmpty() &&
         password.isEmpty() &&
         encodedPath.startsWith("/api/v1/") &&
@@ -116,7 +127,8 @@ fun Throwable.explain(): String =
                     }
             }
         is SSLPeerUnverifiedException -> "站点地址与证书不匹配，请检查域名"
-        is SSLException -> "无法建立安全连接，请检查站点 HTTPS 证书和系统时间"
+        is SSLException -> "无法建立安全连接，请检查 HTTPS 端口、证书和系统时间"
+        is LanPaused -> message.orEmpty()
         is CertificateException -> "证书无效或已过期，请检查证书文件"
         is UnknownHostException,
         is ConnectException -> "无法连接服务器，请检查网络和站点地址"
@@ -179,7 +191,7 @@ internal class Credentials(
         if (closed) throw ApiFailure(401, "LOCAL_SIGN_IN")
         if (current != old) return current
         try {
-            val new = publicApi.refresh(origin, old.refreshCookie()).execute().siteCredentials()
+            val new = publicApi.refresh(origin, old.refreshCookie(origin)).execute().siteCredentials(origin)
             if (closed) throw ApiFailure(401, "LOCAL_SIGN_IN")
             vault.replace(id, old, new)
             current = new
@@ -190,6 +202,8 @@ internal class Credentials(
                 vault.forgetLogin(id, old)
                 onExpired()
             }
+            throw e
+        } catch (e: LanPaused) {
             throw e
         } catch (e: Exception) {
             throw IOException("Refresh unavailable", e)
@@ -214,7 +228,10 @@ internal fun http(
     origin: String,
     ca: String?,
     credentials: Credentials? = null,
+    local: LocalHttp<*>? = null,
 ): OkHttpClient {
+    require(normalizeOrigin(origin) == origin)
+    require(if (origin.isLocalHttp) local?.origin == origin && ca == null else local == null)
     val builder =
         OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
@@ -226,6 +243,7 @@ internal fun http(
             .addInterceptor { chain ->
                 val request = chain.request()
                 if (!request.url.belongsTo(origin)) throw IOException("Invalid origin")
+                local?.requireNetwork()
                 val response =
                     try {
                         chain.proceed(request)
@@ -237,6 +255,7 @@ internal fun http(
                             request.method !in setOf("GET", "HEAD") ||
                                 chain.call().isCanceled() ||
                                 e is ApiFailure ||
+                                e is LanPaused ||
                                 e is SSLException ||
                                 e is UnknownHostException
                         )
@@ -246,6 +265,7 @@ internal fun http(
                 response.checked()
             }
     if (credentials != null) builder.addInterceptor(credentials)
+    local?.install(builder)
     if (ca != null) {
         val trust = trustedRoots(ca)
         val ssl = SSLContext.getInstance("TLS")
@@ -265,4 +285,5 @@ internal inline fun <reified T> endpoints(origin: String, client: OkHttpClient):
         .build()
         .create(T::class.java)
 
-fun publicApi(origin: String, ca: String?) = endpoints<PublicApi>(origin, http(origin, ca))
+internal fun publicApi(origin: String, ca: String?, local: LocalHttp<*>? = null) =
+    endpoints<PublicApi>(origin, http(origin, ca, local = local))

@@ -29,7 +29,7 @@ fun HomeScreen() {
     val r = reader
     val library = r.prefs.libraryId
     val feed = r.session.feed
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val home = feed.home
     val recent = feed.recent
     val listening = r.listeningSignal
@@ -103,6 +103,11 @@ fun HomeScreen() {
         revealed = true
     }
     fun refresh() {
+        if (r.connection.localPaused) {
+            pulling = false
+            r.requestLocalConsent = true
+            return
+        }
         home.reload()
         recent.reload()
         inbox.reload()
@@ -172,21 +177,25 @@ fun HomeScreen() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        "暂时无法连接书库",
+                                        if (r.connection.localPaused) "局域网 HTTP 已暂停" else "暂时无法连接书库",
                                         fontWeight = FontWeight.SemiBold,
                                         color = colors.onTertiaryContainer,
                                     )
                                     Hint(
-                                        if (r.availableInLibrary.isEmpty()) "请检查网络和服务器状态"
+                                        if (r.connection.localPaused) "请在可信网络上重新确认连接"
+                                        else if (r.availableInLibrary.isEmpty()) "请检查网络和服务器状态"
                                         else "已下载的书仍可离线收听",
                                         color = colors.onTertiaryContainer,
                                     )
                                 }
                                 if (r.downloads.isNotEmpty())
                                     TextButton({ r.go("downloads") }) { Text("下载") }
-                                Action(R.drawable.ic_refresh, "重新连接", colors.onTertiaryContainer) {
-                                    refresh()
-                                }
+                                if (r.connection.localPaused)
+                                    TextButton({ refresh() }) { Text("确认连接") }
+                                else
+                                    Action(R.drawable.ic_refresh, "重新连接", colors.onTertiaryContainer) {
+                                        refresh()
+                                    }
                             }
                         }
                     }

@@ -38,21 +38,21 @@ internal fun captchaPage(template: String, options: JsonObject): String =
 @Composable
 fun CaptchaDialog(
     host: String,
-    ca: String?,
+    api: PublicApi,
     scene: String,
     dismiss: () -> Unit,
     incompatible: (() -> Unit)? = null,
     success: (JsonObject) -> Unit,
 ) {
     val context = LocalContext.current
-    var attempt by remember(host, ca, scene) { mutableIntStateOf(0) }
+    var attempt by remember(host, api, scene) { mutableIntStateOf(0) }
     // A retry must not recreate the previous WebView with an expired challenge.
     val challenge =
-        fetch(host, ca, scene, attempt) {
+        fetch(host, api, scene, attempt) {
             withContext(Dispatchers.IO) {
                 val template =
                     context.assets.open("geetest.html").bufferedReader().use { it.readText() }
-                captchaPage(template, publicApi(host, ca).captchaOptions(host, scene))
+                captchaPage(template, api.captchaOptions(host, scene))
             }
         }
     Dialog(dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

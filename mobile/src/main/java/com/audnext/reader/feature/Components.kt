@@ -210,6 +210,7 @@ fun RowItem(
     subtitle: String? = null,
     value: String? = null,
     colored: Boolean = false,
+    insecure: Boolean = false,
     onClick: () -> Unit,
 ) {
     val input = remember { MutableInteractionSource() }
@@ -230,6 +231,7 @@ fun RowItem(
             input = input,
         )
         Column(Modifier.weight(1f)) {
+            if (insecure) InsecureLabel()
             Text(
                 label,
                 color = if (colored) colors.error else colors.onSurface,

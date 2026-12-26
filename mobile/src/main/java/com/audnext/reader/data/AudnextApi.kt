@@ -28,6 +28,8 @@ data class Tokens(
     val refreshToken: String,
     val accessExpiresAt: String,
     val refreshExpiresAt: String,
+    // Earlier installations have HTTPS-only credentials with no recorded origin.
+    val siteOrigin: String? = null,
 ) {
     @kotlinx.serialization.Transient val accessUntilMillis = accessExpiresAt.epochMillis()
 

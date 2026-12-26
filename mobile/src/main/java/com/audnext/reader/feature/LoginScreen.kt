@@ -36,6 +36,7 @@ import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 
 internal suspend fun readCertificate(context: Context, uri: Uri): ByteArray =
@@ -53,6 +54,8 @@ internal suspend fun readCertificate(context: Context, uri: Uri): ByteArray =
             buffer.copyOf(count)
         }
     }
+
+internal class LoginTarget(val origin: String, val rules: Site, val api: PublicApi)
 
 @Composable
 fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
@@ -74,7 +77,10 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
     var seePassword by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var ca by vm::loginCertificate
-    var site by vm::loginRules
+    var loginTarget by vm::loginTarget
+    val target = loginTarget?.takeIf { it.origin == address }
+    val site = target?.rules
+    val withConsent = rememberSiteConsent(vm)
     var message by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     var showTrustSettings by rememberSaveable { mutableStateOf(false) }
@@ -104,7 +110,8 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
     fun changeSite() {
         upgrade = false
         seePassword = false
-        site = null
+        loginTarget = null
+        showCaptcha = false
         message = null
         code = ""
         password = ""
@@ -116,23 +123,38 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
     fun connect() {
         if (working || address.isBlank()) return
         focus.clearFocus()
-        working = true
         message = null
-        scope.launch {
-            attempt {
-                val origin = normalizeOrigin(address)
-                val api = withContext(Dispatchers.IO) { publicApi(origin, ca) }
-                val rules = api.site()
-                check(!rules.setupRequired) { "站点尚未初始化，请在网页完成初始设置" }
-                address = origin
-                site = rules
-            }
-                .onFailure {
-                    if (it is javax.net.ssl.SSLException) showTrustSettings = true
-                    message = it.explain()
-                }
-            working = false
+        val origin = runCatching { normalizeOrigin(address) }.getOrElse {
+            message = it.explain()
+            return
         }
+        if (origin.isLocalHttp) {
+            ca = null
+            showTrustSettings = false
+        }
+        withConsent(origin) {
+            working = true
+            scope.launch {
+                attempt {
+                    val api = withContext(Dispatchers.IO) { vm.accounts.siteApi(origin, ca) }
+                    val rules = api.site()
+                    check(!rules.setupRequired) { "站点尚未初始化，请在网页完成初始设置" }
+                    address = origin
+                    loginTarget = LoginTarget(origin, rules, api)
+                }
+                    .onFailure {
+                        if (it is javax.net.ssl.SSLException) showTrustSettings = true
+                        message = it.explain()
+                    }
+                working = false
+            }
+        }
+    }
+    LaunchedEffect(target) {
+        val local = target?.let { vm.connectivity.localSite(it.origin) } ?: return@LaunchedEffect
+        local.network.first { it == null }
+        changeSite()
+        message = "网络已变化，请重新确认局域网连接"
     }
     LaunchedEffect(previous) {
         if (upgrade && previous != null && site == null && address == previous.siteUrl) {
@@ -288,7 +310,7 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                         ),
                     keyboardActions = KeyboardActions(onNext = { connect() }),
                 )
-                if (showTrustSettings || ca != null) {
+                if (!address.startsWith("http://", ignoreCase = true) && (showTrustSettings || ca != null)) {
                     Spacer(Modifier.height(7.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton({ caPicker.launch(arrayOf("*/*")) }, enabled = !working) {
@@ -306,7 +328,8 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ReaderIcon(R.drawable.ic_lock, null, Modifier.size(15.dp), tint = colors.primary)
+                    if (address.isLocalHttp) InsecureLabel()
+                    else ReaderIcon(R.drawable.ic_lock, null, Modifier.size(15.dp), tint = colors.primary)
                     Hint(address, Modifier.weight(1f).padding(start = 7.dp), maxLines = 2)
                     TextButton({ changeSite() }, enabled = !working) { Text("更换站点") }
                 }
@@ -380,6 +403,11 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                 }
             }
             message?.let { Hint(it, Modifier.padding(top = 14.dp), colors.error) }
+            if (rules == null && showTrustSettings && "://" !in address &&
+                remember(address) { runCatching { normalizeOrigin("http://$address") }.isSuccess }
+            ) {
+                Hint("如果内网站点只提供 HTTP，请手动在地址前加 http://。", Modifier.padding(top = 8.dp))
+            }
             Spacer(Modifier.height(if (liquid) 14.dp else 21.dp))
             ReaderButton(
                 onClick = {
@@ -421,8 +449,9 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
                             "${profile.site.name} · ${profile.username}",
                             profile.siteUrl,
                             if (active) "进入" else "登录",
+                            insecure = profile.siteUrl.isLocalHttp,
                         ) {
-                            if (active) vm.switch(profile)
+                            if (active && !working) withConsent(profile.siteUrl) { vm.switch(profile) }
                             else if (!working) {
                                 address = profile.siteUrl
                                 name = profile.username
@@ -449,17 +478,17 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
             }
         }
     }
-    if (rules != null)
+    if (target != null && rules != null)
         form?.let { mode ->
             if (mode == "renew")
-                ExpiredMembership(address, ca, name, password, { form = null }) {
+                ExpiredMembership(address, target.api, name, password, { form = null }) {
                     form = null
                     expired = false
                     message = null
                     vm.notice("会员已续期，请重新登录")
                 }
             else
-                AccountForms(mode, address, ca, rules, name, { form = null }) { user, text ->
+                AccountForms(mode, address, target.api, rules, name, { form = null }) { user, text ->
                     form = null
                     name = user
                     password = ""
@@ -484,8 +513,8 @@ fun LoginScreen(vm: ReaderModel, about: () -> Unit) {
         ) {
             replace = true
         }
-    if (showCaptcha && rules != null) {
-        CaptchaDialog(address, ca, "login", { showCaptcha = false }) { result ->
+    if (showCaptcha && target != null) {
+        CaptchaDialog(address, target.api, "login", { showCaptcha = false }) { result ->
             showCaptcha = false
             login(result)
         }

@@ -40,7 +40,7 @@ internal fun ConnectionCheck(bookId: String? = null) {
     val r = reader
     val c = r.connection
     val current = c.profile
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val metered by r.vm.connectivity.metered.collectAsStateWithLifecycle()
     val queue by remember(r) { r.vm.dao.pendingCount(r.id) }.collectAsStateWithLifecycle(0)
     val problems by remember(r) { r.vm.dao.problems(r.id) }.collectAsStateWithLifecycle(emptyList())
@@ -124,7 +124,9 @@ internal fun ConnectionCheck(bookId: String? = null) {
                     )
                     Hint(current.siteUrl, Modifier.padding(5.dp), color = colors.onPrimaryContainer)
                     Hint(
-                        if (network == null) "未联网  ·  $offline 本可离线收听"
+                        if (c.localPaused) "局域网 HTTP 已暂停  ·  $offline 本可离线收听"
+                        else if (network == null) "未联网  ·  $offline 本可离线收听"
+                        else if (c.localHttp != null) "局域网 HTTP · 未加密"
                         else networkStatus(metered),
                         Modifier.padding(5.dp),
                         color = colors.onPrimaryContainer,

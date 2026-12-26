@@ -138,11 +138,13 @@ constructor(
     }
 
     fun sendSoon(connection: Connection) {
+        if (connection.localPaused) return
         schedule(connection.id, 30)
         background.launch { attempt { flush(connection) } }
     }
 
     suspend fun flush(connection: Connection): Boolean = mutex.withLock {
+        if (connection.localPaused) return@withLock false
         val owner = connection.id
         val waitUntil = notBefore[owner] ?: 0L
         if (waitUntil > android.os.SystemClock.elapsedRealtime()) return@withLock false
@@ -336,6 +338,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val owner = inputData.getString("owner") ?: return Result.failure()
         val app = applicationContext as AudnextApplication
         val connection = app.accounts.get(owner) ?: return Result.success()
+        if (connection.localPaused) return Result.success()
         return attempt { app.sync.flush(connection) }
             .fold(
                 { if (it) Result.success() else Result.retry() },

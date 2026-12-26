@@ -41,7 +41,7 @@ internal fun albumDescription(source: String): String {
 @Composable
 fun DetailScreen(id: String, topInset: Dp) {
     val r = reader
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val row = r.local(id)
     val local =
         fetch(id, row?.version, row?.status, row?.validUntil, slot = "local-book") {

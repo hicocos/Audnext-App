@@ -80,7 +80,6 @@ internal class PlaybackFavorites {
 
     suspend fun observe(
         accounts: Accounts,
-        connectivity: Connectivity,
         playback: StateFlow<PlayState>,
     ) {
         accounts.current.collectLatest { connection ->
@@ -88,7 +87,7 @@ internal class PlaybackFavorites {
             if (connection == null) return@collectLatest
             val albums = playback.map { it.favoriteAlbum(connection.id) }.distinctUntilChanged()
             val enabled = connection.rules.map { it.trackFavorites }.distinctUntilChanged()
-            combine(albums, enabled, connectivity.network, refresh) { album, supported, network, _
+            combine(albums, enabled, connection.network, refresh) { album, supported, network, _
                     ->
                     album?.takeIf { supported && network != null }
                 }

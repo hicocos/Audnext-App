@@ -246,7 +246,7 @@ internal fun AvatarScreen() {
     if (captcha)
         CaptchaDialog(
             r.connection.site,
-            r.connection.profile.ca,
+            r.connection.public,
             "avatar",
             dismiss = { captcha = false },
             incompatible = {

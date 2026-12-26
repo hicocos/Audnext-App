@@ -2,7 +2,6 @@ package com.audnext.reader
 
 import android.app.Application
 import com.audnext.reader.data.Accounts
-import com.audnext.reader.data.Connectivity
 import com.audnext.reader.data.ReaderDao
 import com.audnext.reader.data.attempt
 import com.audnext.reader.download.Downloads
@@ -17,7 +16,6 @@ import kotlinx.coroutines.flow.collectLatest
 @HiltAndroidApp
 class AudnextApplication : Application() {
     @Inject lateinit var accounts: Accounts
-    @Inject lateinit var connectivity: Connectivity
     @Inject lateinit var sync: SyncEngine
     @Inject lateinit var downloads: Downloads
     @Inject lateinit var dao: ReaderDao
@@ -31,8 +29,18 @@ class AudnextApplication : Application() {
             accounts.current.collectLatest { connection ->
                 if (connection != null) {
                     try {
-                        downloads.resumeWaiting(connection)
-                        connectivity.network.collectLatest { network ->
+                        if (connection.localHttp == null) downloads.resumeWaiting(connection)
+                        connection.network.collectLatest { network ->
+                            if (connection.localHttp != null) {
+                                if (network == null) {
+                                    connection.downloadAccess.clear()
+                                    downloads.suspendAccount(connection.id)
+                                } else {
+                                    launch { attempt { connection.refreshAccount() } }
+                                    launch { attempt { connection.refreshSite() } }
+                                    downloads.resumeWaiting(connection)
+                                }
+                            }
                             if (network != null) {
                                 launch { attempt { sessions.recover(connection) } }
                                 if (sync.hasWork(connection.id)) sync.sendSoon(connection)

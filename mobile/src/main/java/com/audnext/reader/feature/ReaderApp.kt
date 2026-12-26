@@ -187,7 +187,8 @@ private fun Connected(
         remember(vm, connection, nav) {
             Reader(vm, connection, session, nav, shelf, section, shared, panel)
         }
-    val network by vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by connection.network.collectAsStateWithLifecycle()
+    ReconnectLocalSite(r)
     val feed = session.feed
     val listening = r.listeningSignal
     val recentRevision = r.changes.recent
@@ -215,7 +216,7 @@ private fun Connected(
         onPauseOrDispose { r.enteredBackground = SystemClock.elapsedRealtime() }
     }
     LaunchedEffect(r.foregroundGeneration) {
-        if (r.foregroundGeneration > 0) {
+        if (r.foregroundGeneration > 0 && !connection.localPaused) {
             vm.controls.hub.audioFavorites.reload()
             vm.controls.refreshPaused()
             r.currentTitleId?.let { item ->
@@ -316,7 +317,8 @@ private fun Connected(
                     .toMap()
             }
     }
-    LaunchedEffect(r, r.foregroundGeneration) {
+    LaunchedEffect(r, r.foregroundGeneration, connection.localHttp != null && network != null) {
+        if (connection.localPaused) return@LaunchedEffect
         launch {
             attempt {
                 val results = mutableListOf<Library>()

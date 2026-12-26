@@ -99,7 +99,7 @@ internal fun PickListBooks(picker: ListPicker) {
     var discard by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<Book?>(null) }
     var q by remember { mutableStateOf(picker.query.trim()) }
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val tabs = if (r.availableInLibrary.isNotEmpty()) listOf(0, 1, 2, 3) else listOf(0, 1, 3)
     val keys = listOf("书库", "在听", "已下载", "已选")
     val library = r.prefs.libraryId

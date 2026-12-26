@@ -96,7 +96,6 @@ class PlayerEngine
 constructor(
     @param:ApplicationContext private val context: Context,
     private val accounts: Accounts,
-    private val connectivity: Connectivity,
     private val dao: ReaderDao,
     private val sessions: SessionApi,
     private val downloads: Downloads,
@@ -143,7 +142,7 @@ constructor(
             }
 
     init {
-        scope.launch { hub.audioFavorites.observe(accounts, connectivity, hub.state) }
+        scope.launch { hub.audioFavorites.observe(accounts, hub.state) }
         scope.launch {
             accounts.current.collectLatest { connection ->
                 if (output.value.owner.isNotEmpty() && output.value.owner != connection?.id) stop()
@@ -164,20 +163,23 @@ constructor(
             }
         }
         scope.launch {
-            connectivity.network.drop(1).collectLatest { network ->
-                if (network == null) return@collectLatest
-                delay(650)
-                val item = active ?: return@collectLatest
-                launch { attempt { skips.refresh(item.connection, item.book.itemId) } }
-                val copy = item.local ?: return@collectLatest
-                val result = attempt { downloads.checkPermission(item.connection, copy) }
-                if (active !== item) return@collectLatest
-                result
-                    .onSuccess { item.local = copy.copy(row = it) }
-                    .onFailure { error ->
-                        if (error is ApiFailure && error.status in listOf(401, 403, 404))
-                            fail("此书的下载资格已变更，离线播放已停止")
-                    }
+            accounts.current.collectLatest { connection ->
+                if (connection == null) return@collectLatest
+                connection.network.drop(1).collectLatest changed@{ network ->
+                    if (network == null) return@changed
+                    delay(650)
+                    val item = active ?: return@changed
+                    launch { attempt { skips.refresh(item.connection, item.book.itemId) } }
+                    val copy = item.local ?: return@changed
+                    val result = attempt { downloads.checkPermission(item.connection, copy) }
+                    if (active !== item) return@changed
+                    result
+                        .onSuccess { item.local = copy.copy(row = it) }
+                        .onFailure { error ->
+                            if (error is ApiFailure && error.status in listOf(401, 403, 404))
+                                fail("此书的下载资格已变更，离线播放已停止")
+                        }
+                }
             }
         }
         scope.launch {
@@ -243,7 +245,7 @@ constructor(
 
     private fun ActiveBook.favoriteAlbum(): FavoriteAlbum? {
         if (connection !== accounts.current.value || !connection.rules.value.trackFavorites ||
-            connectivity.network.value == null || output.value.error != null) return null
+            connection.network.value == null || output.value.error != null) return null
         return output.value.favoriteAlbum(connection.id)?.takeIf {
             it.item == book.itemId && it.timeline.mediaVersionId == layout.mediaVersionId
         }
@@ -659,7 +661,7 @@ constructor(
             // Read rules in parallel with releasing the prior session. A missing
             // endpoint or slow network must not prevent local playback.
             coroutineScope {
-                if (connectivity.network.value != null)
+                if (connection.network.value != null)
                     launch {
                         withTimeoutOrNull(1500L) {
                             attempt { skips.refresh(connection, request.item) }
@@ -685,7 +687,7 @@ constructor(
                 it.status == DownloadRow.READY &&
                     (request.source == "local" ||
                         (request.source == "auto" &&
-                            (preferences.preferLocal || connectivity.network.value == null) &&
+                            (preferences.preferLocal || connection.network.value == null) &&
                             it.valid() &&
                             (request.version == null || it.version == request.version)))
             }
@@ -1619,7 +1621,7 @@ constructor(
                 wants ||
                 old.finished ||
                 old.error != null ||
-                connectivity.network.value == null
+                connection.network.value == null
         )
             return
         scope.launch {
@@ -1911,7 +1913,7 @@ constructor(
         }
         if (markCompleted) {
             attempt { sync.finished(connection, item.book) }
-            if (connectivity.network.value != null) {
+            if (connection.network.value != null) {
                 withTimeoutOrNull(3_500L) { attempt { sync.flush(connection) } }
             }
         }
@@ -1925,7 +1927,7 @@ constructor(
                     if (series == null) null
                     else {
                         val online =
-                            if (connectivity.network.value != null)
+                            if (connection.network.value != null)
                                 withTimeoutOrNull(4_000L) {
                                     attempt { api.home(item.book.libraryId).continueSeries }
                                         .getOrNull()
@@ -1973,7 +1975,7 @@ constructor(
         transition {
             val request = lastOpen
             if (
-                (transportLost || connectivity.network.value == null) && request?.source == "auto"
+                (transportLost || item.connection.network.value == null) && request?.source == "auto"
             ) {
                 val saved = dao.download(item.connection.id, item.book.itemId)
                 if (
@@ -1990,10 +1992,10 @@ constructor(
                     return@transition
                 }
             }
-            if (connectivity.network.value == null) {
-                output.update { it.copy(preparing = "等待网络恢复") }
+            if (item.connection.network.value == null) {
+                output.update { it.copy(preparing = if (item.connection.localPaused) "等待确认局域网连接" else "等待网络恢复") }
                 val network =
-                    withTimeoutOrNull(90_000) { connectivity.network.first { it != null } }
+                    withTimeoutOrNull(90_000) { item.connection.network.first { it != null } }
                 if (network == null) error("网络连接中断，请联网后继续收听")
             }
             delay(waitMs)

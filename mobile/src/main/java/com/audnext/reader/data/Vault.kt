@@ -91,6 +91,7 @@ class Vault @Inject constructor(@ApplicationContext context: Context) {
 
     @Synchronized
     fun activate(profile: Profile, tokens: Tokens) {
+        check(tokens.matchesSite(profile.siteUrl))
         check(tokens.device.deviceId == profile.deviceId && tokens.userId == profile.userId)
         val id = profile.id
         persist("保存设备登录状态失败") {
@@ -104,6 +105,7 @@ class Vault @Inject constructor(@ApplicationContext context: Context) {
 
     @Synchronized
     fun replace(id: String, old: Tokens, tokens: Tokens) {
+        check(tokens.siteOrigin?.let(old::matchesSite) == true)
         check(old.userId == tokens.userId && old.device.deviceId == tokens.device.deviceId)
         check(load(id)?.refreshToken == old.refreshToken) { "登录信息已更新" }
         persist("无法保存登录状态") { putString("site_session.$id", seal(id, tokens)) }

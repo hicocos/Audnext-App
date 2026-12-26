@@ -400,7 +400,7 @@ fun Marks(
     val local by
         remember(r, book.itemId) { r.vm.dao.marks(r.id, book.itemId) }
             .collectAsStateWithLifecycle(emptyList())
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val status =
         fetch(book.itemId, refresh = network) {
             if (network != null) store.refresh(r.connection, book)

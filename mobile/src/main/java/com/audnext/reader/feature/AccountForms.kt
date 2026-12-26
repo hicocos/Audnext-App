@@ -62,7 +62,7 @@ fun FormInput(
 fun AccountForms(
     mode: String,
     address: String,
-    ca: String?,
+    api: PublicApi,
     rules: Site,
     startName: String,
     close: () -> Unit,
@@ -92,7 +92,6 @@ fun AccountForms(
         problem = null
         scope.launch {
             attempt {
-                val api = withContext(Dispatchers.IO) { publicApi(address, ca) }
                 val request = buildJsonObject {
                     if (action != "registration_code") {
                         val user = username.trim()
@@ -226,7 +225,7 @@ fun AccountForms(
         }
     }
     captcha?.let { scene ->
-        CaptchaDialog(address, ca, scene, { captcha = null }) {
+        CaptchaDialog(address, api, scene, { captcha = null }) {
             captcha = null
             submit(scene, it)
         }
@@ -236,7 +235,7 @@ fun AccountForms(
 @Composable
 fun ExpiredMembership(
     address: String,
-    ca: String?,
+    api: PublicApi,
     username: String,
     password: String,
     close: () -> Unit,
@@ -255,7 +254,6 @@ fun ExpiredMembership(
         busy = true
         scope.launch {
             attempt {
-                val api = withContext(Dispatchers.IO) { publicApi(address, ca) }
                 val body = buildJsonObject {
                     put("username", username.trim())
                     put("password", password)
@@ -308,7 +306,7 @@ fun ExpiredMembership(
         }
     }
     if (captcha)
-        CaptchaDialog(address, ca, "login", { captcha = false }) {
+        CaptchaDialog(address, api, "login", { captcha = false }) {
             captcha = false
             request(checkout, it)
         }

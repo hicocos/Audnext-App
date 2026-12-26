@@ -484,7 +484,12 @@ private fun playbackIslandHelp(system: MediaSystem): String {
 @Composable
 private fun HelpSheet(r: Reader?, close: () -> Unit) {
     val items = buildList {
-        add("连接站点" to "输入 Audnext 站点地址或扫码，使用站点账号登录。")
+        add("连接站点" to "输入站点地址或扫描 HTTPS 站点二维码。省略协议时使用 HTTPS，私有证书可导入对应的 CA。")
+        add(
+            "局域网 HTTP" to
+                "仅在可信的 Wi-Fi 或有线网络中，手动输入完整地址，例如 http://192.168.1.20:8080。HTTP 会明文传输密码和登录凭据，请优先使用 HTTPS。" +
+                    "授权仅对当前网络和站点端口有效。切换网络或应用进程结束后，需要重新确认。可在「我的 → 服务器与账号」暂停或恢复连接。"
+        )
         add("播放与跳转" to "轻点底栏封面展开播放器，播放中保持播放，暂停时继续收听。长按或上滑只展开。双击播放器封面左右侧可快退或快进。")
         add("播放器底栏" to "从左到右依次是目录、倍速、定时、音效、书签和更多。点「更多 → 本书收听明细」可查看记录或回听片段。")
         add(

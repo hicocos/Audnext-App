@@ -236,7 +236,7 @@ fun DownloadsScreen(header: Boolean = true) {
         }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val visible =
         remember(filter, query, rows, now, r.prefs.downloadSort) {
             val matched = rows.filter { row ->

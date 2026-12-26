@@ -47,7 +47,10 @@ fun ShareBook(book: Book, at: Long?, close: () -> Unit) {
                 }
                 CopyBookLink(link.address())
             }
-            Hint("仅本站有权限的账号可打开。")
+            Hint(
+                if (r.connection.localHttp != null) "链接包含内网地址，仅在可信局域网中用浏览器打开。"
+                else "仅本站有权限的账号可打开。"
+            )
             ReaderButton(
                 {
                     val intent =

@@ -453,12 +453,14 @@ fun PreferenceScreen(startSection: Int = 0) {
 @Composable
 fun ServersScreen() {
     val r = reader
+    val withConsent = rememberSiteConsent(r.vm)
     val saved by r.vm.accounts.profiles.collectAsStateWithLifecycle()
     var showCode by remember { mutableStateOf(false) }
     if (showCode) PublicSiteCode(r.connection.site) { showCode = false }
     Column {
         Header("服务器与账号") {
-            Action(R.drawable.ic_qr_code_2, "显示站点二维码") { showCode = true }
+            if (r.connection.localHttp == null)
+                Action(R.drawable.ic_qr_code_2, "显示站点二维码") { showCode = true }
         }
         LazyColumn(
             contentPadding = PaddingValues(horizontal = indent, vertical = 10.dp),
@@ -469,14 +471,24 @@ fun ServersScreen() {
                 Paper(
                     color = if (active) colors.secondaryContainer else colors.surfaceContainerLowest
                 ) {
+                    if (profile.siteUrl.isLocalHttp) InsecureLabel()
                     Text(profile.site.name, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Hint(profile.siteUrl)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(profile.username, Modifier.weight(1f), fontSize = 15.sp)
                         if (active) Hint("当前账号", color = colors.primary)
                         else if (r.vm.accounts.vault.hasLogin(profile.id))
-                            TextButton({ r.vm.switch(profile) }) { Text("切换") }
+                            TextButton({ withConsent(profile.siteUrl) { r.vm.switch(profile) } }) {
+                                Text("切换")
+                            }
                         else TextButton({ r.vm.leave(true, forLogin = profile) }) { Text("重新登录") }
+                    }
+                    if (active && r.connection.localHttp != null) {
+                        val site = r.connection.localHttp
+                        val network by site.network.collectAsStateWithLifecycle()
+                        if (network == null)
+                            TextButton({ r.requestLocalConsent = true }) { Text("确认连接") }
+                        else TextButton(site::revoke) { Text("暂停局域网连接") }
                     }
                 }
             }

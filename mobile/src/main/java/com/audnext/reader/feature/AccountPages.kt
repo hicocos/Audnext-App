@@ -173,7 +173,7 @@ fun PointsScreen() {
                     if (captcha)
                         CaptchaDialog(
                             r.connection.site,
-                            r.profile().ca,
+                            r.connection.public,
                             "checkin",
                             { captcha = false },
                         ) {

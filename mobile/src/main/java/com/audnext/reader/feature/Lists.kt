@@ -29,7 +29,7 @@ internal suspend fun Reader.changeList(
 fun Collections() {
     val r = reader
     var creating by remember { mutableStateOf(false) }
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val data =
         fetch(refresh = listOf(r.changes.lists, network), slot = "collections") {
             r.vm.lists.overview(r.connection)
@@ -208,7 +208,7 @@ fun ListScreen(id: String) {
         }
         return
     }
-    val network by r.vm.connectivity.network.collectAsStateWithLifecycle()
+    val network by r.connection.network.collectAsStateWithLifecycle()
     val data =
         fetch(id, refresh = listOf(r.changes.listVersion(id), network), slot = "collection") {
             r.vm.lists.load(r.connection, id)

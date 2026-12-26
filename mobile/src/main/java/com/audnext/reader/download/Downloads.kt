@@ -39,7 +39,6 @@ constructor(
     private val db: ReaderDb,
     private val sessions: SessionApi,
     private val settings: Settings,
-    private val connectivity: Connectivity,
     private val sync: com.audnext.reader.sync.SyncEngine,
     private val marks: com.audnext.reader.sync.BookmarkStore,
     val storage: OfflineStorage,
@@ -337,7 +336,7 @@ constructor(
                         throw e
                     } catch (e: Exception) {
                         val again =
-                            retry < 5 &&
+                            connection.localPaused || retry < 5 &&
                                 when (e) {
                                     is ApiFailure -> e.temporary || e.code == "DOWNLOAD_NOT_READY"
                                     else -> e is IOException
@@ -371,7 +370,7 @@ constructor(
             lock(original).withLock {
                 var row = dao.download(connection.id, original.bookId) ?: error("离线文件已移除")
                 check(row.status == DownloadRow.READY) { "请先完成下载" }
-                if (connectivity.network.value == null) return@withLock storage.open(row)
+                if (connection.network.value == null) return@withLock storage.open(row)
                 var confirmed: Position? = null
                 val remote =
                     withTimeoutOrNull(if (row.valid()) 2300L else 10000L) {
@@ -481,6 +480,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
 
     override suspend fun doWork(): Result {
         val connection = owner?.let { app.accounts.get(it) } ?: return Result.success()
+        if (connection.localPaused) return Result.success()
         val book = item ?: return Result.failure()
         var promoted = false
         var foregroundAllowed = true
@@ -502,7 +502,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                 if (!promoted && SystemClock.elapsedRealtime() - started > 8 * 60_000L)
                     throw IOException("Background transfer checkpoint")
             }
-        if (app.accounts.current.value === connection) {
+        if (app.accounts.current.value === connection && !connection.localPaused) {
             app.downloads.scheduleNext(connection.id, exceptBook = book)
         }
         return if (finished) Result.success() else Result.retry()
