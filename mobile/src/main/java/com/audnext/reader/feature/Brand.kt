@@ -8,7 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -24,7 +24,6 @@ import coil.compose.AsyncImage
 import com.audnext.reader.R
 import com.audnext.reader.artwork.*
 import com.audnext.reader.domain.Book
-import kotlin.math.roundToInt
 
 private val day =
     lightColorScheme(
@@ -87,52 +86,6 @@ private val night =
         inversePrimary = Color(0xFF006857),
     )
 
-// Desktop v0.3 pairs the tide with blue ink and mint glass. Explicit theme
-// colours, true black and the warm night player keep their own palettes.
-private fun coastalColors(base: ColorScheme, dark: Boolean): ColorScheme =
-    if (dark)
-        base.copy(
-            primary = Color(0xFF6BE5CF),
-            onPrimary = Color(0xFF003932),
-            primaryContainer = Color(0xFF124D4B),
-            onPrimaryContainer = Color(0xFFBCF9EC),
-            secondaryContainer = Color(0xFF21465A),
-            onSecondaryContainer = Color(0xFFD9F3FF),
-            surface = Color(0xFF0B1C2D),
-            background = Color(0xFF0B1C2D),
-            onSurface = Color(0xFFF0F8FF),
-            onBackground = Color(0xFFF0F8FF),
-            onSurfaceVariant = Color(0xFFA8C4D6),
-            surfaceVariant = Color(0xFF213549),
-            surfaceContainerLowest = Color(0xFF102134),
-            surfaceContainerLow = Color(0xFF13283A),
-            surfaceContainer = Color(0xFF192F43),
-            surfaceContainerHigh = Color(0xFF1C364B),
-            surfaceContainerHighest = Color(0xFF294459),
-            outline = Color(0xFF8CA9BA),
-            outlineVariant = Color(0xFF36566C),
-        )
-    else
-        base.copy(
-            primary = Color(0xFF007569),
-            primaryContainer = Color(0xFFB1F4E5),
-            onPrimaryContainer = Color(0xFF00433B),
-            secondaryContainer = Color(0xFFDCF3FA),
-            onSecondaryContainer = Color(0xFF183D52),
-            surface = Color(0xFFF2F9FC),
-            background = Color(0xFFF2F9FC),
-            onSurface = Color(0xFF112D3C),
-            onBackground = Color(0xFF112D3C),
-            onSurfaceVariant = Color(0xFF49677B),
-            surfaceVariant = Color(0xFFDEEAF0),
-            surfaceContainerLow = Color(0xFFEEF7FB),
-            surfaceContainer = Color(0xFFE7F2F7),
-            surfaceContainerHigh = Color(0xFFDCEBF3),
-            surfaceContainerHighest = Color(0xFFCEE1EC),
-            outline = Color(0xFF668898),
-            outlineVariant = Color(0xFFCADFE9),
-        )
-
 val colors: ColorScheme
     @Composable get() = MaterialTheme.colorScheme
 val muted: Color
@@ -177,10 +130,7 @@ fun ReaderTheme(
         } else base
     val scheme =
         remember(source, dark, accent, black, bedtime, liquid) {
-            val baseColors =
-                if (liquid && accent == "forest" && !bedtime) coastalColors(source, dark)
-                else source
-            val palette = readingColors(baseColors, accent, dark, black, bedtime)
+            val palette = readingColors(source, accent, dark, black, bedtime)
             if (liquid && !bedtime)
                 palette.copy(
                     onSurfaceVariant =
@@ -195,7 +145,7 @@ fun ReaderTheme(
 }
 
 @Composable
-fun Logo(size: Dp = 35.dp, word: Boolean = true, ink: Color = wordmarkColor) {
+fun Logo(size: Dp = 35.dp, word: Boolean = true) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -208,7 +158,7 @@ fun Logo(size: Dp = 35.dp, word: Boolean = true, ink: Color = wordmarkColor) {
         if (word)
             Text(
                 "Audnext",
-                color = ink,
+                color = wordmarkColor,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-.7).sp,
@@ -239,96 +189,48 @@ fun BookArt(
     modifier: Modifier = Modifier,
     large: Boolean = false,
     onInk: ((Color) -> Unit)? = null,
-    fitJacket: Boolean = false,
-    aspect: Float = 1f,
 ) {
     val r = reader
     val source = coverSource(book, large)
-    val target =
-        LocalJacket.current?.takeIf {
-            it.item == book.itemId && it.version == book.mediaVersionId && it.model == source
-        }
-    val fitted = fitJacket && glass.clear
-    key(r.connection, book.itemId, book.mediaVersionId, source) {
-        var failed by remember { mutableStateOf(false) }
-        var ratio by remember { mutableFloatStateOf(aspect) }
-        val shelf = aspect != 1f && !fitted
-        var print by remember { mutableStateOf<ImageBitmap?>(null) }
-        Box(
-            modifier
-                .then(if (fitted) Modifier.wrapContentSize() else Modifier)
-                .aspectRatio(if (fitted) ratio else aspect)
-                .glassJacket(large, target)
-                .background(colors.surfaceContainerHigh)
-        ) {
-            if (source == null || failed) {
-                if (target != null) LaunchedEffect(target) { target.fallback(book.title) }
-                IllustratedBookTitle(book, Modifier.matchParentSize())
-            } else {
-                // Only a visible cover that lights its surroundings needs readable pixels.
-                val context = androidx.compose.ui.platform.LocalContext.current
-                val request =
-                    if (onInk == null && target == null) source
-                    else
-                        remember(context, source) {
-                            coil.request.ImageRequest.Builder(context)
-                                .data(source)
-                                .allowHardware(false)
-                                .build()
-                        }
-                AsyncImage(
-                    model = request,
-                    contentDescription = book.title,
-                    onError = { failed = true },
-                    imageLoader = r.connection.images,
-                    onSuccess = { result ->
-                        val bitmap =
-                            (result.result.drawable as? android.graphics.drawable.BitmapDrawable)
-                                ?.bitmap
-                        if (bitmap != null) {
-                            if (shelf) print = bitmap.asImageBitmap()
-                            if (fitted)
-                                ratio = (bitmap.width.toFloat() / bitmap.height).coerceIn(.25f, 4f)
-                            onInk?.invoke(coverInk(bitmap))
-                            target?.sample(bitmap, if (fitted) ratio else aspect)
-                        }
-                    },
-                    modifier = Modifier.matchParentSize().extendPrint(print),
-                    contentScale = if (shelf) ContentScale.Fit else ContentScale.Crop,
-                )
-            }
-        }
-    }
-}
-
-// Keep a fixed grid baseline without clipping lettering on square or unusually
-// tall books. Only the empty margins use the outermost texels of this decode.
-private fun Modifier.extendPrint(image: ImageBitmap?): Modifier {
-    if (image == null) return this
-    return drawWithCache {
-        val w = size.width.roundToInt()
-        val h = size.height.roundToInt()
-        val scale = minOf(size.width / image.width, size.height / image.height)
-        val x = ((size.width - image.width * scale) / 2).roundToInt()
-        val y = ((size.height - image.height * scale) / 2).roundToInt()
-        onDrawBehind {
-            if (y > 0) {
-                val edge = IntSize(image.width, 1)
-                val band = IntSize(w, y + 1)
-                drawImage(image, srcSize = edge, dstSize = band)
-                drawImage(
-                    image,
-                    IntOffset(0, image.height - 1),
-                    edge,
-                    IntOffset(0, h - y - 1),
-                    band,
-                )
-            } else if (x > 0) {
-                val edge = IntSize(1, image.height)
-                val band = IntSize(x + 1, h)
-                drawImage(image, srcSize = edge, dstSize = band)
-                drawImage(image, IntOffset(image.width - 1, 0), edge, IntOffset(w - x - 1, 0), band)
-            }
+    var failed by remember(r.connection, source) { mutableStateOf(false) }
+    Box(
+        modifier.aspectRatio(1f)
+            .clip(RoundedCornerShape(if (large) 21.dp else 11.dp))
+            .background(colors.surfaceContainerHigh)
+    ) {
+        // The illustrated cover includes text measurement and many paths. Only build it
+        // when the book actually needs a fallback.
+        if (source == null || failed) {
+            IllustratedBookTitle(book, Modifier.matchParentSize())
+        } else {
+            // Only the two backgrounds that sample the thumbnail need CPU-readable pixels.
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val request =
+                if (onInk == null) source
+                else
+                    remember(context, source) {
+                        coil.request.ImageRequest.Builder(context)
+                            .data(source)
+                            .allowHardware(false)
+                            .build()
+                    }
+            AsyncImage(
+                model = request,
+                contentDescription = book.title,
+                onError = { failed = true },
+                imageLoader = r.connection.images,
+                onSuccess = { result ->
+                    if (onInk != null) {
+                        (result.result.drawable as? android.graphics.drawable.BitmapDrawable)
+                            ?.bitmap
+                            ?.let {
+                                onInk(coverInk(it))
+                            }
+                    }
+                },
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+            )
         }
     }
 }

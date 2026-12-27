@@ -103,7 +103,7 @@ internal fun CoverFeedback() {
 @Composable
 internal fun TransitionArt(book: Book, large: Boolean) {
     if (!glass.motion) {
-        BookArt(book, Modifier.fillMaxSize(), large, fitJacket = large)
+        BookArt(book, Modifier.fillMaxSize(), large)
         return
     }
     AnimatedContent(
@@ -116,6 +116,6 @@ internal fun TransitionArt(book: Book, large: Boolean) {
         },
         label = "book artwork",
     ) { current ->
-        BookArt(current, Modifier.fillMaxSize(), large, fitJacket = large)
+        BookArt(current, Modifier.fillMaxSize(), large)
     }
 }

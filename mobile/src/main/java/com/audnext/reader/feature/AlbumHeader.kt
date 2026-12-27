@@ -17,7 +17,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
@@ -37,9 +36,6 @@ import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
 
 private val nightInk = Color(0xff17161f)
-
-internal val albumInk: Color
-    @Composable get() = if (glass.clear) colors.onSurface else Color.White
 
 // Sample the decoded thumbnail once. Ignore extreme highlights and leave a dark
 // enough floor for the white title, even for a completely white or yellow cover.
@@ -78,6 +74,7 @@ internal fun AlbumPane(
     val r = reader
     val barHeight = status + 56.dp
     val density = LocalDensity.current
+    val layer = rememberGlassSource()
     val narrator = book.narrators.firstOrNull()
     val lead = narrator ?: book.authors.firstOrNull()
     val kind = if (narrator == null) "authors" else "narrators"
@@ -93,14 +90,7 @@ internal fun AlbumPane(
         }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val minimum = 84.dp + 96.dp * density.fontScale.coerceAtMost(3f)
-        val hero =
-            if (glass.clear)
-                (maxWidth * .42f).coerceIn(122.dp, 224.dp) +
-                    (if (lead == null) 58.dp else 94.dp) * density.fontScale.coerceIn(1f, 3f)
-            else (maxWidth * .57f).coerceIn(minimum, maxOf(minimum, 270.dp))
-        var space by remember(book.itemId, hero) { mutableStateOf(hero - 95.dp) }
-        val touch =
-            if (glass.clear && glass.motion) remember(book.itemId) { TouchLight() } else null
+        val hero = (maxWidth * .57f).coerceIn(minimum, maxOf(minimum, 270.dp))
         val distance = with(density) { hero.toPx() }
         val fadeHeight = with(density) { 44.dp.toPx() }
         val collapsed by
@@ -118,46 +108,22 @@ internal fun AlbumPane(
             )
         // The cover is a sibling of the list. Updating playback or changing tabs
         // never detaches it or restarts image loading.
-        val scroll = Modifier.graphicsLayer {
-            translationY =
-                if (list.firstVisibleItemIndex > 0) -distance
-                else -list.firstVisibleItemScrollOffset.toFloat().coerceAtMost(distance)
-        }
-        if (glass.clear) {
-            // Leave the title and crew their measured space, including a two-line
-            // title at large font sizes. Scrolling never changes the list height.
-            Box(Modifier.fillMaxSize().padding(top = barHeight).clipToBounds()) {
-                Box(
-                    Modifier.fillMaxWidth()
-                        .wrapContentHeight(Alignment.Top, unbounded = true)
-                        .height(space.coerceAtLeast(1.dp))
-                        .then(scroll)
-                        .padding(horizontal = indent, vertical = 7.dp)
-                        .clearAndSetSemantics {},
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CompositionLocalProvider(LocalAlbumTouch provides touch) {
-                        BookArt(book, Modifier.fillMaxSize(), large = true, fitJacket = true)
-                    }
-                }
-            }
-        } else {
-            AlbumArt(
-                book,
-                Modifier.fillMaxWidth()
-                    .wrapContentHeight(Alignment.Top, unbounded = true)
-                    .height(barHeight + hero + 44.dp)
-                    .then(scroll),
-                fade = {
-                    if (list.firstVisibleItemIndex > 0) 0f
-                    else
-                        ((distance - list.firstVisibleItemScrollOffset) / fadeHeight).coerceIn(
-                            0f,
-                            1f,
-                        )
+        AlbumArt(
+            book,
+            layer,
+            Modifier.fillMaxWidth()
+                .wrapContentHeight(Alignment.Top, unbounded = true)
+                .height(barHeight + hero + 44.dp)
+                .graphicsLayer {
+                    translationY =
+                        if (list.firstVisibleItemIndex > 0) -distance
+                        else -list.firstVisibleItemScrollOffset.toFloat().coerceAtMost(distance)
                 },
-            )
-        }
+            fade = {
+                if (list.firstVisibleItemIndex > 0) 0f
+                else ((distance - list.firstVisibleItemScrollOffset) / fadeHeight).coerceIn(0f, 1f)
+            },
+        )
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth()
@@ -167,42 +133,41 @@ internal fun AlbumPane(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                AlbumGlass {
-                    Action(R.drawable.ic_arrow_back, "返回", albumInk) { r.back() }
+                AlbumGlass(layer) {
+                    Action(R.drawable.ic_arrow_back, "返回", Color.White) { r.back() }
                 }
                 Text(
                     book.title,
                     Modifier.weight(1f)
                         .graphicsLayer { alpha = showName }
                         .then(if (!collapsed) Modifier.clearAndSetSemantics {} else Modifier),
-                    color = albumInk,
+                    color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                AlbumGlass(actions)
+                AlbumGlass(layer, actions)
             }
             Box(Modifier.weight(1f)) {
-                content {
-                    AlbumTitle(book, portrait.value, hero, touch) { pixels ->
-                        space = with(density) { pixels.toDp() }
-                    }
-                }
+                content { AlbumTitle(book, portrait.value, hero) }
             }
         }
     }
 }
 
 @Composable
-private fun AlbumGlass(content: @Composable RowScope.() -> Unit) {
+private fun AlbumGlass(source: GlassSource?, content: @Composable RowScope.() -> Unit) {
     val material =
-        when {
-            glass.clear -> Modifier.liquid(GlassKind.Control, reactive = true)
-            glass.enabled ->
-                Modifier.liquid(GlassKind.Tinted, tint = Color(0xff191920), reactive = true)
-            else -> Modifier.background(Color.Black.copy(alpha = .42f), CircleShape)
-        }
+        if (glass.enabled)
+            Modifier.liquid(
+                GlassKind.Tinted,
+                24.dp,
+                tint = Color(0xff191920).copy(alpha = if (glass.clear) .5f else 1f),
+                reactive = true,
+                source = source,
+            )
+        else Modifier.background(Color.Black.copy(alpha = .42f), CircleShape)
     Row(
         Modifier.height(48.dp).padding(vertical = 2.dp).then(material),
         verticalAlignment = Alignment.CenterVertically,
@@ -230,18 +195,13 @@ internal fun AlbumHeart(liked: Boolean, click: () -> Unit) {
                 scaleX = pulse.value
                 scaleY = pulse.value
             },
-            tint =
-                when {
-                    !liked -> albumInk
-                    glass.clear && !glass.dark -> Color(0xFFBC274F)
-                    else -> Color(0xffff8495)
-                },
+            tint = if (liked) Color(0xffff8495) else Color.White,
         )
     }
 }
 
 @Composable
-private fun AlbumArt(book: Book, modifier: Modifier, fade: () -> Float) {
+private fun AlbumArt(book: Book, layer: GlassSource?, modifier: Modifier, fade: () -> Float) {
     val r = reader
     val model = coverSource(book, true)
     val context = LocalContext.current
@@ -252,7 +212,7 @@ private fun AlbumArt(book: Book, modifier: Modifier, fade: () -> Float) {
         remember(context, model) {
             model?.let { ImageRequest.Builder(context).data(it).allowHardware(false).build() }
         }
-    Box(modifier) {
+    Box(modifier.glassSource(layer)) {
         Box(Modifier.fillMaxSize().padding(bottom = 44.dp).clipToBounds()) {
             if (request == null) IllustratedCover(seed, Modifier.matchParentSize())
             else {
@@ -305,13 +265,7 @@ private fun AlbumArt(book: Book, modifier: Modifier, fade: () -> Float) {
 }
 
 @Composable
-private fun AlbumTitle(
-    book: Book,
-    avatar: Avatar?,
-    height: Dp,
-    touch: TouchLight?,
-    artworkSpace: (Int) -> Unit,
-) {
+private fun AlbumTitle(book: Book, avatar: Avatar?, height: Dp) {
     val r = reader
     var showInfo by remember(book.itemId) { mutableStateOf(false) }
     val narrator = book.narrators.firstOrNull()
@@ -328,16 +282,6 @@ private fun AlbumTitle(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Bottom,
     ) {
-        if (glass.clear)
-            Spacer(
-                Modifier.fillMaxWidth()
-                    .weight(1f)
-                    .onSizeChanged { artworkSpace(it.height) }
-                    .then(
-                        if (touch != null) Modifier.observeLight(touch, centered = true)
-                        else Modifier
-                    )
-            )
         AlbumHeading(book.title)
         if (lead != null) {
             Row(
@@ -365,7 +309,7 @@ private fun AlbumTitle(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         lead.name + if (narrator == null) " 著" else " 演播",
-                        color = albumInk.copy(alpha = .9f),
+                        color = Color.White.copy(alpha = .9f),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -373,7 +317,7 @@ private fun AlbumTitle(
                     )
                 }
                 if (narrator != null && author != null) {
-                    Text(" · ", color = albumInk.copy(alpha = .6f))
+                    Text(" · ", color = Color.White.copy(alpha = .6f))
                     Text(
                         author.name + " 著",
                         Modifier.weight(1f, fill = false)
@@ -383,7 +327,7 @@ private fun AlbumTitle(
                                 else r.entity("authors", author.id, author.name)
                             }
                             .padding(horizontal = 6.dp, vertical = 8.dp),
-                        color = albumInk.copy(alpha = .8f),
+                        color = Color.White.copy(alpha = .8f),
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -409,7 +353,7 @@ private fun AlbumTitle(
                         imageLoader = r.connection.images,
                         modifier =
                             Modifier.sizeIn(maxWidth = 360.dp, maxHeight = 320.dp)
-                                .glassJacket(large = true),
+                                .clip(RoundedCornerShape(18.dp)),
                         contentScale = ContentScale.Fit,
                         onError = { failed = true },
                     )
@@ -447,9 +391,7 @@ private fun AlbumHeading(title: String) {
             fontWeight = FontWeight.Bold,
             lineBreak = LineBreak.Heading,
             letterSpacing = .1.sp,
-            shadow =
-                if (glass.clear) null
-                else Shadow(Color.Black.copy(alpha = .35f), Offset(0f, 2f), 8f),
+            shadow = Shadow(Color.Black.copy(alpha = .35f), Offset(0f, 2f), 8f),
         )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val available = constraints.maxWidth
@@ -481,7 +423,7 @@ private fun AlbumHeading(title: String) {
             fontSize = size.sp,
             lineHeight = (size * 1.35f).sp,
             style = style,
-            color = albumInk,
+            color = Color.White,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -495,9 +437,7 @@ private fun Portrait(person: Person, avatar: Avatar?) {
     Box(
         Modifier.size(22.dp)
             .clip(CircleShape)
-            .background(
-                if (glass.clear) colors.secondaryContainer else Color.White.copy(alpha = .22f)
-            )
+            .background(Color.White.copy(alpha = .22f))
             .border(.7.dp, Color.White.copy(alpha = .5f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
@@ -507,7 +447,7 @@ private fun Portrait(person: Person, avatar: Avatar?) {
             ),
             fontSize = 11.sp,
             lineHeight = 13.sp,
-            color = albumInk,
+            color = Color.White,
         )
         if (avatar != null) {
             if (avatar.url == null)

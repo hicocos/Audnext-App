@@ -42,9 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
-import com.audnext.reader.domain.Book
 import com.audnext.reader.domain.fraction
-import com.audnext.reader.playback.PlayState
 import kotlinx.coroutines.flow.collectLatest
 
 internal val mainSections = setOf("home", "discover", "shelf", "me")
@@ -54,11 +52,6 @@ internal fun ReaderBottomBar(route: String) {
     val r = reader
     val selected = if (route in mainSections) route else r.section
     val fold = LocalHinge.current
-    val snapshot = r.controls.state.collectAsStateWithLifecycle()
-    val cover by
-        remember(r, snapshot) {
-            derivedStateOf { r.dockBook(snapshot.value) }
-        }
     val buttons: @Composable RowScope.() -> Unit = {
         Destination(0, "首页", selected == "home", R.drawable.ic_home, R.drawable.ic_home_filled) {
             r.selectBottomItem("home")
@@ -72,7 +65,7 @@ internal fun ReaderBottomBar(route: String) {
         ) {
             r.selectBottomItem("discover")
         }
-        PlaybackButton(fold, snapshot)
+        PlaybackButton(fold)
         Destination(
             3,
             "书架",
@@ -108,7 +101,6 @@ internal fun ReaderBottomBar(route: String) {
                                 .40f to fade.copy(alpha = .03f),
                                 .68f to fade.copy(alpha = .91f),
                                 1f to fade,
-                                endY = minOf(size.height, 84.dp.toPx()),
                             )
                         )
                 }
@@ -120,27 +112,23 @@ internal fun ReaderBottomBar(route: String) {
                 .padding(start = 13.dp, end = 13.dp, top = 7.dp, bottom = 11.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val jacket = rememberJacket(cover, large = false)
-            CompositionLocalProvider(LocalJacket provides jacket) {
-                GlassTrack(
-                    selectedSlot,
-                    5,
-                    Modifier.widthIn(
-                            max = if (fold.split) androidx.compose.ui.unit.Dp.Infinity else 600.dp
-                        )
-                        .fillMaxWidth()
-                        .dockReflection(snapshot),
-                    dock = true,
-                    live = overlay,
-                    onDragSelect =
-                        if (fold.split) null
-                        else
-                            { index ->
-                                dockRoute(index)?.let { r.selectBottomItem(it) }
-                            },
-                    content = buttons,
-                )
-            }
+            GlassTrack(
+                selectedSlot,
+                5,
+                Modifier.widthIn(
+                        max = if (fold.split) androidx.compose.ui.unit.Dp.Infinity else 600.dp
+                    )
+                    .fillMaxWidth(),
+                dock = true,
+                live = overlay,
+                onDragSelect =
+                    if (fold.split) null
+                    else
+                        { index ->
+                            dockRoute(index)?.let { r.selectBottomItem(it) }
+                        },
+                content = buttons,
+            )
         }
     } else {
         Column(
@@ -284,20 +272,16 @@ private fun RowScope.Destination(
     }
 }
 
-private fun Reader.dockBook(snapshot: PlayState): Book? {
-    val state = snapshot.takeIf { it.owner == id && it.itemId != null }
-    return state?.book ?: firstPlay?.takeIf { state == null || it.itemId == state.itemId }
-}
-
 /** The middle slot belongs to playback. The active destination never changes on play/pause. */
 @Composable
-private fun RowScope.PlaybackButton(fold: Hinge, reading: State<PlayState>) {
+private fun RowScope.PlaybackButton(fold: Hinge) {
     val r = reader
-    val snapshot by reading
+    val snapshot by r.controls.state.collectAsStateWithLifecycle()
     val state = snapshot.takeIf { it.owner == r.id && it.itemId != null }
     val motion = LocalPlayerMotion.current
     val lens = LocalDockLens.current
-    val book = r.dockBook(snapshot)
+    val fallback = r.firstPlay
+    val book = state?.book ?: fallback?.takeIf { state == null || it.itemId == state.itemId }
     val playing = state?.playRequested == true
     val position = state?.positionMs ?: book?.card?.progressMs
     val progress = fraction(position ?: 0L, state?.timeline?.durationMs ?: book?.durationMs)

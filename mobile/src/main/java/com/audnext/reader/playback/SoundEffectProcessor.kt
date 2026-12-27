@@ -13,8 +13,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import com.audnext.reader.domain.SoundEffect
 import java.nio.ByteBuffer
 
-internal class SoundRenderersFactory(context: Context, private val levels: OutputLevels) :
-    DefaultRenderersFactory(context) {
+internal class SoundRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
     @Volatile var effect = SoundEffect.ORIGINAL
 
     override fun buildAudioSink(
@@ -25,15 +24,13 @@ internal class SoundRenderersFactory(context: Context, private val levels: Outpu
         DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
-            .setAudioProcessors(arrayOf(SoundEffectProcessor(levels) { effect }))
+            .setAudioProcessors(arrayOf(SoundEffectProcessor { effect }))
             .build()
 }
 
 /** Keep the PCM stage available for live changes. Only the playback thread owns its history. */
-internal class SoundEffectProcessor(
-    private val levels: OutputLevels? = null,
-    private val selection: () -> SoundEffect,
-) : BaseAudioProcessor() {
+internal class SoundEffectProcessor(private val selection: () -> SoundEffect) :
+    BaseAudioProcessor() {
     private var effects: PcmEffects? = null
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
@@ -47,14 +44,12 @@ internal class SoundEffectProcessor(
 
     override fun onFlush(streamMetadata: StreamMetadata) {
         // A seek, track boundary or format change must discard all echoes and level estimates.
-        levels?.observer?.reset()
         effects =
             if (isActive) PcmEffects(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
             else null
     }
 
     override fun onReset() {
-        levels?.observer?.reset()
         effects = null
     }
 
@@ -64,14 +59,5 @@ internal class SoundEffectProcessor(
         val output = replaceOutputBuffer(inputBuffer.remaining())
         requireNotNull(effects).process(inputBuffer, output, selection())
         output.flip()
-        levels
-            ?.observer
-            ?.read(
-                output,
-                inputAudioFormat.sampleRate,
-                inputAudioFormat.channelCount,
-                levels.gain,
-                System.nanoTime(),
-            )
     }
 }

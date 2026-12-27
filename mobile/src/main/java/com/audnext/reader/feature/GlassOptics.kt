@@ -19,14 +19,13 @@ internal object GlassOptics {
         blur: Float,
         depth: Float,
         zoom: Float,
-        jacket: Boolean = false,
     ): RenderEffect? {
         val frost =
             if (blur > 0f) AndroidEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP)
             else null
         val result =
             if (Build.VERSION.SDK_INT >= 33) {
-                val effect = Refractor.lens(size, inset, radius, depth, zoom, jacket)
+                val effect = Refractor.lens(size, inset, radius, depth, zoom)
                 when {
                     effect == null -> frost
                     frost == null -> effect
@@ -50,7 +49,6 @@ private object Refractor {
         uniform float corner;
         uniform float depth;
         uniform float zoom;
-        uniform float jacket;
 
         half4 main(float2 pixel) {
             float2 p = pixel - inset - halfSize;
@@ -61,13 +59,7 @@ private object Refractor {
             float2 axes = q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
             float2 normal = sign(p) * (len > 0.0001 ? outside / max(len, 0.0001) : axes);
             float side = min(halfSize.x, halfSize.y);
-            // An album sleeve returns rays from the adjacent print. The centre
-            // is unmodified, including its lettering and original saturation.
             float bevel = max(1.0, min(corner, side * 0.68));
-            if (jacket > 0.5) {
-                bevel = max(1.0, min(depth * 1.42, side * 0.068));
-                if (inside >= bevel) return behind.eval(pixel);
-            }
             float sine = clamp(1.0 - inside / bevel, 0.0, 0.999);
             float cosine = sqrt(1.0 - sine * sine);
             float transmitted = sine / 1.48;
@@ -82,9 +74,7 @@ private object Refractor {
             light.r = behind.eval(at + dispersion).r;
             light.b = behind.eval(at - dispersion).b;
             half luma = dot(light.rgb, half3(0.2126, 0.7152, 0.0722));
-            if (jacket < 0.5) {
-                light.rgb = clamp(mix(half3(luma), light.rgb, 1.20), half3(0.0), half3(light.a));
-            }
+            light.rgb = clamp(mix(half3(luma), light.rgb, 1.20), half3(0.0), half3(light.a));
 
             // Two soft lights reflect from opposite sides of the curved shoulder.
             // The caustic sits inside the rim, separate from the fine surface stroke.
@@ -104,14 +94,7 @@ private object Refractor {
     private val program by lazy(LazyThreadSafetyMode.NONE) { RuntimeShader(OPTICS) }
     private var failed = false
 
-    fun lens(
-        size: IntSize,
-        inset: Int,
-        radius: Float,
-        depth: Float,
-        zoom: Float,
-        jacket: Boolean,
-    ): AndroidEffect? {
+    fun lens(size: IntSize, inset: Int, radius: Float, depth: Float, zoom: Float): AndroidEffect? {
         if (failed) return null
         return try {
             val shader = program
@@ -120,7 +103,6 @@ private object Refractor {
             shader.setFloatUniform("corner", radius)
             shader.setFloatUniform("depth", depth)
             shader.setFloatUniform("zoom", zoom)
-            shader.setFloatUniform("jacket", if (jacket) 1f else 0f)
             AndroidEffect.createRuntimeShaderEffect(shader, "behind")
         } catch (error: IllegalArgumentException) {
             // Some vendor shader compilers reject valid AGSL. Preserve the live blur in that case.

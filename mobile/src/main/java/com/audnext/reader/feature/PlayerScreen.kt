@@ -68,7 +68,7 @@ fun PlayerScreen() {
     val layout = state.timeline
     val jumpFeedback = remember(book?.itemId) { JumpFeedback() }
     CompositionLocalProvider(LocalJumpFeedback provides jumpFeedback) {
-        ArtworkBackdrop(book ?: r.firstPlay) {
+        PlayerBackdrop(book) {
             Column(
                 Modifier.fillMaxSize()
                     .then(
@@ -403,8 +403,7 @@ private fun PlayerCover(book: Book, width: Dp) {
             }
             .movingCover()
             .then(
-                if (glass.clear) Modifier
-                else if (glass.enabled)
+                if (glass.enabled)
                     Modifier.liquid(GlassKind.Banner, 29.dp, reactive = true).padding(6.dp)
                 else
                     Modifier.shadow(
@@ -685,12 +684,7 @@ private fun PlaybackControls(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val mainSize = if (short) 54.dp else if (compact || maxWidth < 280.dp) 62.dp else 74.dp
         Row(
-            Modifier.fillMaxWidth()
-                .then(
-                    if (glass.clear) Modifier.liquid(GlassKind.Control)
-                        .padding(horizontal = if (maxWidth > 294.dp) 10.dp else 3.dp, vertical = 4.dp)
-                    else Modifier
-                ),
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

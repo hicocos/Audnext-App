@@ -5,7 +5,6 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -70,20 +69,12 @@ fun HomeScreen() {
     val offline = network == null || (home.error != null && recent.error != null && data == null)
     val preview = if (!offline && data == null) feed.preview else null
     val counts = data?.counts ?: preview?.counts
-    val pager =
-        if (glass.clear && !offline && candidates.size > 1)
-            key(library, lead?.itemId) { rememberPagerState { candidates.size } }
-        else null
-    // Wait for a completed swipe before changing the rows below the card.
-    // The dock, permission probe and playback still follow the real lead.
-    val featuredId =
-        candidates.getOrNull(pager?.settledPage ?: 0)?.itemId ?: lead?.itemId ?: highlight?.itemId
-    val added =
-        remember(data, preview, featuredId, beside) {
-            (data?.recentlyAdded ?: preview?.recentlyAdded).orEmpty().filter {
-                it.itemId != featuredId && it.itemId != beside
-            }
+    val featuredId = lead?.itemId ?: highlight?.itemId
+    val added = remember(data, preview, featuredId, beside) {
+        (data?.recentlyAdded ?: preview?.recentlyAdded).orEmpty().filter {
+            it.itemId != featuredId && it.itemId != beside
         }
+    }
     val suggested =
         if (offline) r.availableInLibrary.firstOrNull()?.book()
         else data?.recentlyAdded?.firstOrNull { it.canListen }
@@ -182,8 +173,7 @@ fun HomeScreen() {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        if (r.connection.localPaused) "局域网 HTTP 已暂停"
-                                        else "暂时无法连接书库",
+                                        if (r.connection.localPaused) "局域网 HTTP 已暂停" else "暂时无法连接书库",
                                         fontWeight = FontWeight.SemiBold,
                                         color = colors.onTertiaryContainer,
                                     )
@@ -199,11 +189,7 @@ fun HomeScreen() {
                                 if (r.connection.localPaused)
                                     TextButton({ refresh() }) { Text("确认连接") }
                                 else
-                                    Action(
-                                        R.drawable.ic_refresh,
-                                        "重新连接",
-                                        colors.onTertiaryContainer,
-                                    ) {
+                                    Action(R.drawable.ic_refresh, "重新连接", colors.onTertiaryContainer) {
                                         refresh()
                                     }
                             }
@@ -223,17 +209,11 @@ fun HomeScreen() {
                     lead != null &&
                         (!offline || r.local(lead.itemId)?.valid() == true || playing != null)
                 ) {
-                    item {
-                        if (pager != null) ContinueCarousel(candidates, pager)
-                        else ContinueCard(lead)
-                    }
+                    item { ContinueCard(lead) }
                 } else if (!offline && data == null && (waitingHome || waitingRecent)) {
                     item {
                         Banner { width ->
-                            Box(
-                                Modifier.fillMaxWidth().height(if (glass.clear) 150.dp else width),
-                                contentAlignment = Alignment.Center,
-                            ) {
+                            Box(Modifier.fillMaxWidth().height(width), contentAlignment = Alignment.Center) {
                                 Pending("正在读取书库")
                             }
                         }
@@ -269,7 +249,12 @@ fun HomeScreen() {
                             r.tab("shelf")
                         }
                     }
-                    items(candidates.filterNot { it.itemId == featuredId }.take(3)) { book ->
+                    items(
+                        candidates
+                            .drop(1)
+                            .filter { !offline || r.local(it.itemId)?.valid() == true }
+                            .take(3)
+                    ) { book ->
                         BookRow(book, play = { r.play(book.itemId) })
                     }
                 }
@@ -361,11 +346,7 @@ fun HomeScreen() {
 }
 
 @Composable
-private fun Banner(book: Book? = null, content: @Composable RowScope.(Dp) -> Unit) {
-    if (book != null && glass.clear) {
-        HarborBanner(book, content)
-        return
-    }
+private fun Banner(content: @Composable RowScope.(Dp) -> Unit) {
     BoxWithConstraints(
         Modifier.fillMaxWidth()
             .then(
@@ -393,19 +374,7 @@ private fun Banner(book: Book? = null, content: @Composable RowScope.(Dp) -> Uni
 }
 
 @Composable
-private fun FeaturedJacket(book: Book, width: Dp) {
-    val r = reader
-    val size = if (glass.clear) Modifier.size(width, width * 1.25f) else Modifier.size(width)
-    BookArt(
-        book,
-        size.clickable(onClickLabel = "查看专辑") { r.book(book.itemId) },
-        large = true,
-        fitJacket = true,
-    )
-}
-
-@Composable
-internal fun ContinueCard(book: Book, titleLines: Int = 1) {
+internal fun ContinueCard(book: Book) {
     val r = reader
     val state by r.controls.state.collectAsStateWithLifecycle()
     val same = state.owner == r.id && state.itemId == book.itemId && !state.finished
@@ -413,27 +382,27 @@ internal fun ContinueCard(book: Book, titleLines: Int = 1) {
     val layout = if (same) state.timeline else null
     val duration = layout?.durationMs ?: book.durationMs
     val small = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.18f
-    val percent = if (duration == null) "" else "  ·  ${listeningPercent(ms, duration)}"
+    val percent =
+        if (duration == null) "" else "  ·  ${listeningPercent(ms, duration)}"
     val chapter = layout?.chapter(ms)
-    val live = same && state.playRequested
     val text =
         if (chapter == null || chapter.title.isBlank() || chapter.title == book.title)
             "听至 ${clock(ms)}$percent"
         else "${chapter.title}  ·  ${clock(ms - chapter.startMs)}"
-    Banner(book) { width ->
-        FeaturedJacket(book, width)
+    Banner { width ->
+        Box(
+            Modifier.width(width).clip(RoundedCornerShape(14.dp)).clickable { r.book(book.itemId) }
+        ) {
+            BookArt(book, Modifier.fillMaxWidth(), large = true)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val light = LocalSoundLight.current
-                if (same && light != null && light.item == book.itemId)
-                    SoundBars(light, colors.primary)
-                else
-                    ReaderIcon(
-                        R.drawable.ic_graphic_eq,
-                        null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(17.dp),
-                    )
+                ReaderIcon(
+                    R.drawable.ic_graphic_eq,
+                    null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(17.dp),
+                )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     if (same && state.playing) "正在收听" else "上次听到",
@@ -448,22 +417,11 @@ internal fun ContinueCard(book: Book, titleLines: Int = 1) {
                 fontSize = 21.sp,
                 lineHeight = 27.sp,
                 fontWeight = FontWeight.Bold,
-                minLines = titleLines,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = colors.onPrimaryContainer,
             )
-            if (
-                glass.clear &&
-                    chapter != null &&
-                    chapter.title.isNotBlank() &&
-                    chapter.title != book.title
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Hint(chapter.title, Modifier.weight(1f, fill = false), maxLines = 1)
-                    Hint(" · ${clock(ms - chapter.startMs)}", maxLines = 1)
-                }
-            } else Hint(text, maxLines = if (glass.clear && !small) 1 else 2)
+            Hint(text, maxLines = 2)
             if (duration != null) ProgressLine(ms, duration, Modifier.padding(vertical = 3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ReaderButton(
@@ -474,20 +432,18 @@ internal fun ContinueCard(book: Book, titleLines: Int = 1) {
                         } else r.play(book.itemId)
                     },
                     Modifier.weight(1f, fill = false),
-                    contentPadding =
-                        PaddingValues(horizontal = if (live) 8.dp else 13.dp, vertical = 10.dp),
+                    contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp),
                 ) {
-                    if (!live || !small) {
-                        ReaderIcon(
-                            if (live) R.drawable.ic_headphones_filled else R.drawable.ic_play_arrow,
-                            null,
-                            Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(5.dp))
-                    }
+                    ReaderIcon(
+                        if (same && state.playRequested) R.drawable.ic_headphones_filled
+                        else R.drawable.ic_play_arrow,
+                        null,
+                        Modifier.size(17.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         when {
-                            live -> "播放器"
+                            same && state.playRequested -> "播放器"
                             small -> "续听"
                             else -> "继续收听"
                         },
@@ -495,7 +451,8 @@ internal fun ContinueCard(book: Book, titleLines: Int = 1) {
                         maxLines = 1,
                     )
                 }
-                if (live) Action(R.drawable.ic_pause, "暂停", colors.primary) { r.controls.toggle() }
+                if (same && state.playRequested)
+                    Action(R.drawable.ic_pause, "暂停", colors.primary) { r.controls.toggle() }
             }
         }
     }
@@ -504,8 +461,10 @@ internal fun ContinueCard(book: Book, titleLines: Int = 1) {
 @Composable
 internal fun NewBookCard(book: Book) {
     val r = reader
-    Banner(book) { width ->
-        FeaturedJacket(book, width)
+    Banner { width ->
+        Box(Modifier.width(width).clickable { r.book(book.itemId) }) {
+            BookArt(book, Modifier.fillMaxWidth(), large = true)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 "新书上架",

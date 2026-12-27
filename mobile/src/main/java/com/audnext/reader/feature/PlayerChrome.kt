@@ -87,21 +87,15 @@ internal fun GlassPlayerHeader(state: PlayState) {
                 },
                 label = "player status",
             ) { title ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    LocalSoundLight.current?.let { SoundBars(it, colors.primary) }
-                    Text(
-                        title,
-                        fontSize = 14.sp,
-                        lineHeight = 19.sp,
-                        textAlign = TextAlign.Center,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    title,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    textAlign = TextAlign.Center,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         PlayerTrackHeart(state, Modifier.align(Alignment.CenterEnd).size(small).liquid(reactive = true))

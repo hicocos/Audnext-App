@@ -76,7 +76,6 @@ data class PlayState(
 class PlaybackHub @Inject constructor() {
     internal val mutable = MutableStateFlow(PlayState())
     internal val audioFavorites = PlaybackFavorites()
-    internal val levels = OutputLevels()
     val state = mutable.asStateFlow()
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 }

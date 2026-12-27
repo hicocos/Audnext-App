@@ -119,7 +119,7 @@ constructor(
     private var preferences = Preferences()
     private var pausedSince = 0L
     private var rewindOnResume = false
-    private val renderers = SoundRenderersFactory(context, hub.levels)
+    private val renderers = SoundRenderersFactory(context)
     val player: ExoPlayer =
         ExoPlayer.Builder(context, renderers)
             .setAudioAttributes(
@@ -1822,10 +1822,6 @@ constructor(
         }
     }
 
-    override fun onVolumeChanged(volume: Float) {
-        hub.levels.gain = volume
-    }
-
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         val item = active?.takeIf { it.loaded } ?: return
         val at = item.now(player)
@@ -2099,7 +2095,6 @@ constructor(
         hub.audioFavorites.clear()
         player.removeListener(this)
         player.release()
-        hub.levels.gain = 1f
         if (old != null && at != null) {
             old.journal.close(at)
             CoroutineScope(Dispatchers.IO).launch {

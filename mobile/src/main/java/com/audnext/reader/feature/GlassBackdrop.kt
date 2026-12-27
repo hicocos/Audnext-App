@@ -9,7 +9,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -71,10 +70,7 @@ internal fun Modifier.glassSource(source: GlassSource?, background: GlassSource?
     return onGloballyPositioned { source.origin = it.positionInRoot() }
         .drawWithContent {
             source.layer.record {
-                if (background != null && !background.layer.isReleased) {
-                    val offset = background.origin - source.origin
-                    translate(offset.x, offset.y) { drawLayer(background.layer) }
-                }
+                if (background != null && !background.layer.isReleased) drawLayer(background.layer)
                 this@drawWithContent.drawContent()
             }
             drawLayer(source.layer)
@@ -88,29 +84,11 @@ internal fun GlassBackdrop(
     player: Boolean,
     black: Boolean,
     bedtime: Boolean,
-    login: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val connected = accountId != null
     val dark = colors.surface.luminance() < .4f
     val active = options.liquidGlass && !options.reduceTransparency
-    val parent = glass
-    val tide = parent.wallpaper
-    // An expanded player shares the same window and tide as the library.
-    // Avoid decoding/recording another full-screen wallpaper for the overlay.
-    if (player && active && !bedtime && parent.dark == dark && tide != null) {
-        CompositionLocalProvider(LocalGlass provides parent.copy(page = null)) {
-            Box(
-                Modifier.fillMaxSize().drawWithContent {
-                    if (!tide.layer.isReleased) drawLayer(tide.layer)
-                    drawContent()
-                }
-            ) {
-                content()
-            }
-        }
-        return
-    }
     val scene = rememberGlassSource(active)
     // The live dock samples this page again for its blur and moving lens. Composite it
     // once, so animating a small control doesn't replay the entire list and its filters.
@@ -121,22 +99,22 @@ internal fun GlassBackdrop(
                 offscreen = true,
             )
         }
-    val paper = colors.surface
     val bitmap =
         if (active && !(dark && (black || bedtime))) {
-            ImageBitmap.imageResource(
-                when {
-                    login -> R.drawable.harbor
-                    dark -> R.drawable.tide_night
-                    else -> R.drawable.tide_day
-                }
-            )
+            ImageBitmap.imageResource(if (dark) R.drawable.tide_night else R.drawable.tide_day)
         } else null
-    // The tide artwork already has separate, contrast-balanced day and night versions.
-    val wash = if (login && dark) Color(0x5504172C) else Color.Transparent
+    val wash =
+        when {
+            !connected -> 0f
+            player -> if (dark) .40f else .62f
+            else -> if (dark) .59f else .68f
+        }
+    val paper = colors.surface
+    val accent = colors.primary
     val compat =
-        remember(bitmap, wash, login) {
-            if (Build.VERSION.SDK_INT < 33 && bitmap != null) SoftWallpaper(bitmap, wash, login)
+        remember(bitmap, paper, wash) {
+            if (Build.VERSION.SDK_INT < 33 && bitmap != null)
+                SoftWallpaper(bitmap, paper.copy(alpha = wash))
             else null
         }
     val context =
@@ -147,19 +125,15 @@ internal fun GlassBackdrop(
         Box(
             Modifier.fillMaxSize().drawWithContent {
                 fun DrawScope.paint(image: ImageBitmap?) {
-                    if (image == null) drawRect(paper)
-                    else {
-                        val viewport = IntSize(size.width.toInt(), size.height.toInt())
-                        val crop =
-                            wallpaperCrop(IntSize(image.width, image.height), viewport, login)
+                    drawRect(paper)
+                    if (image != null) {
                         drawImage(
                             image,
-                            srcOffset = crop.topLeft,
-                            srcSize = crop.size,
-                            dstSize = viewport,
+                            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
                             filterQuality = FilterQuality.Low,
                         )
-                        if (wash.alpha > 0f) drawRect(wash)
+                        if (wash > 0) drawRect(paper.copy(alpha = wash))
+                        if (connected) drawRect(accent.copy(alpha = .025f))
                     }
                 }
                 if (scene != null) {
