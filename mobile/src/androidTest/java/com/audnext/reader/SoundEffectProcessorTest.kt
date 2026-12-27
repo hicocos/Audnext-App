@@ -8,6 +8,8 @@ import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.AudioProcessor.StreamMetadata
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.audnext.reader.domain.SoundEffect
+import com.audnext.reader.playback.LevelHistory
+import com.audnext.reader.playback.OutputLevels
 import com.audnext.reader.playback.SoundEffectProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -18,6 +20,38 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SoundEffectProcessorTest {
     private val format = AudioFormat(48000, 1, C.ENCODING_PCM_16BIT)
+
+    @Test
+    fun lightReadsThePostEffectBufferWithoutChangingItAndClearsOnSeek() {
+        val levels = OutputLevels()
+        val history = LevelHistory()
+        val observed = SoundEffectProcessor(levels) { SoundEffect.BASS }
+        val reference = SoundEffectProcessor { SoundEffect.BASS }
+        for (processor in listOf(reference, observed)) {
+            processor.configure(format)
+            processor.flush(StreamMetadata.DEFAULT)
+        }
+        fun render() {
+            val pcm = ByteBuffer.allocateDirect(4800).order(ByteOrder.nativeOrder())
+            while (pcm.hasRemaining()) pcm.putShort(4800)
+            pcm.flip()
+            reference.queueInput(pcm)
+            pcm.rewind()
+            observed.queueInput(pcm)
+            assertEquals(reference.output, observed.output)
+        }
+        render()
+        assertEquals(0L, history.current(System.nanoTime()))
+        levels.observer = history
+        render()
+        assertTrue(history.current(System.nanoTime()) > 0)
+        observed.flush(StreamMetadata.DEFAULT)
+        assertEquals(0L, history.current(System.nanoTime()))
+        levels.observer = null
+        reference.flush(StreamMetadata.DEFAULT)
+        render()
+        assertEquals(0L, history.current(System.nanoTime()))
+    }
 
     @Test
     fun emptyPollBeforeFirstFrameAndLiveSelection() {

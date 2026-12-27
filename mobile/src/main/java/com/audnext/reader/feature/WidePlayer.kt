@@ -96,102 +96,110 @@ private fun WidePlayer() {
         }
         return
     }
-    BoxWithConstraints(
-        Modifier.fillMaxSize()
-            .then(
-                if (glass.enabled) Modifier.liquid(GlassKind.Panel, 26.dp)
-                else
-                    Modifier.background(
-                        Brush.verticalGradient(listOf(colors.surfaceContainerLow, colors.surface))
-                    )
-            )
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         val splitDirectory = maxHeight >= 720.dp && density.fontScale <= 1.2f && state.error == null
         val panelWidth = maxWidth
         val artSize =
             if (splitDirectory) (maxHeight * .14f).coerceIn(90.dp, 164.dp)
             else (maxHeight - 375.dp).coerceIn(72.dp, minOf(248.dp, maxWidth * .7f))
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 58.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    if (state.finished) "播放完毕" else if (state.playRequested) "正在收听" else "播放器",
-                    Modifier.weight(1f),
-                    color = colors.primary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Action(R.drawable.ic_open_in_full, "展开播放器") { r.go("player") }
-            }
-            val sizeModifier =
-                if (splitDirectory) Modifier.fillMaxWidth()
-                else Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            Column(
-                sizeModifier,
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                if (splitDirectory || artSize < 145.dp) {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(round)
-                            .background(colors.secondaryContainer)
-                            .clickable { r.book(book.itemId) }
-                            .padding(11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(13.dp),
-                    ) {
-                        BookArt(book, Modifier.width(artSize.coerceAtMost(panelWidth * .31f)))
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                book.title,
-                                fontSize = 19.sp,
-                                lineHeight = 25.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onSecondaryContainer,
-                            )
-                            val byline = book.authorLine.ifBlank { book.narratorLine }
-                            if (byline.isNotEmpty())
-                                Hint(byline, maxLines = 1, color = colors.onSecondaryContainer)
-                            ProgressLine(
-                                state.positionMs,
-                                timeline.durationMs,
-                                Modifier.padding(top = 5.dp),
-                            )
-                        }
-                    }
-                } else {
-                    BookArt(
-                        book,
-                        Modifier.width(artSize).clip(round).clickable { r.book(book.itemId) },
-                        large = true,
+        val compactArt = splitDirectory || artSize < 145.dp
+        ArtworkBackdrop(book, large = !compactArt) {
+            val background =
+                if (glass.enabled) Modifier.liquid(GlassKind.Panel, 26.dp)
+                else
+                    Modifier.background(
+                        Brush.verticalGradient(listOf(colors.surfaceContainerLow, colors.surface))
                     )
-                    val line =
-                        if (state.chapterTitle == book.title) {
-                            listOf(book.authorLine, book.narratorLine)
-                                .filter(String::isNotBlank)
-                                .joinToString(" · ")
-                        } else book.title
-                    if (line.isNotBlank()) Hint(line, Modifier.padding(top = 13.dp), maxLines = 1)
+            Column(Modifier.fillMaxSize().then(background).padding(horizontal = 20.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 58.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (state.finished) "播放完毕" else if (state.playRequested) "正在收听" else "播放器",
+                        Modifier.weight(1f),
+                        color = colors.primary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Action(R.drawable.ic_open_in_full, "展开播放器") { r.go("player") }
                 }
-                Spacer(Modifier.height(16.dp))
-                PlayerControls(state, book, timeline, true)
-                Spacer(Modifier.height(10.dp))
-            }
-            if (splitDirectory) {
-                HorizontalDivider(color = colors.outlineVariant)
-                Box(Modifier.weight(1f)) {
-                    ChapterDirectory(book, book.chapterPosition(r.id, state), inPlayer = true)
+                val sizeModifier =
+                    if (splitDirectory) Modifier.fillMaxWidth()
+                    else Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                Column(
+                    sizeModifier,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    if (compactArt) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .then(
+                                    if (glass.clear) Modifier.liquid(GlassKind.Banner, 20.dp)
+                                    else Modifier.clip(round).background(colors.secondaryContainer)
+                                )
+                                .clickable { r.book(book.itemId) }
+                                .padding(11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(13.dp),
+                        ) {
+                            BookArt(
+                                book,
+                                Modifier.size(artSize.coerceAtMost(panelWidth * .31f)),
+                                fitJacket = true,
+                            )
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    book.title,
+                                    fontSize = 19.sp,
+                                    lineHeight = 25.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.onSecondaryContainer,
+                                )
+                                val byline = book.authorLine.ifBlank { book.narratorLine }
+                                if (byline.isNotEmpty())
+                                    Hint(byline, maxLines = 1, color = colors.onSecondaryContainer)
+                                ProgressLine(
+                                    state.positionMs,
+                                    timeline.durationMs,
+                                    Modifier.padding(top = 5.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        BookArt(
+                            book,
+                            Modifier.size(artSize).clickable { r.book(book.itemId) },
+                            large = true,
+                            fitJacket = true,
+                        )
+                        val line =
+                            if (state.chapterTitle == book.title) {
+                                listOf(book.authorLine, book.narratorLine)
+                                    .filter(String::isNotBlank)
+                                    .joinToString(" · ")
+                            } else book.title
+                        if (line.isNotBlank())
+                            Hint(line, Modifier.padding(top = 13.dp), maxLines = 1)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    PlayerControls(state, book, timeline, true)
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (splitDirectory) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                    Box(Modifier.weight(1f)) {
+                        ChapterDirectory(book, book.chapterPosition(r.id, state), inPlayer = true)
+                    }
                 }
             }
         }

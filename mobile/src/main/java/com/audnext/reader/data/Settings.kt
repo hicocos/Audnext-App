@@ -20,12 +20,17 @@ import kotlinx.serialization.encodeToString
 
 private val Context.settingsStore by preferencesDataStore(name = "preferences")
 
+@Serializable
+enum class GlassBackground { GRID, DOTS, WAVE }
+
 /** Device-wide UI preferences. Keep these out of the site's Appearance request. */
 @Serializable
 data class MaterialPreferences(
     val liquidGlass: Boolean = true,
     val reduceTransparency: Boolean = false,
     val reduceMotion: Boolean = false,
+    val soundLight: Boolean = true,
+    val background: GlassBackground = GlassBackground.GRID,
 )
 
 internal fun readMaterial(value: String?): MaterialPreferences =

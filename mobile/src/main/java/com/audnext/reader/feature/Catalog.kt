@@ -550,6 +550,7 @@ private fun BookGrid(
 ) {
     val r = reader
     val list = r.prefs.listView
+    val cards = remember(books) { distinctCards(books) }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = indent)) {
         val minColumns = if (maxWidth < 300.dp && LocalDensity.current.fontScale > 1.17f) 2 else 3
         val columns = if (list) 1 else (maxWidth / 109.dp).toInt().coerceIn(minColumns, 6)
@@ -561,8 +562,8 @@ private fun BookGrid(
             verticalArrangement = Arrangement.spacedBy(if (list) 2.dp else 18.dp),
             contentPadding = PaddingValues(top = 5.dp, bottom = 28.dp + LocalDockInset.current),
         ) {
-            items(books.size, key = { books[it].itemId }) { index ->
-                val book = books[index]
+            items(cards.size, key = { cards[it].itemId }) { index ->
+                val book = cards[index]
                 val sub = book.card?.seriesVolume?.let { "第 $it 卷" }
                 if (list)
                     BookRow(

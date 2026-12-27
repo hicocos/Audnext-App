@@ -16,6 +16,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -99,35 +101,66 @@ internal fun HomeActions() {
     val links = r.links()
     if (links.isEmpty()) return
     var editing by rememberSaveable { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        links.forEach { link ->
-            val input = remember(link.key) { MutableInteractionSource() }
-            Column(
-                Modifier.weight(1f, fill = false)
-                    .widthIn(min = 65.dp, max = 116.dp)
-                    .clip(round)
-                    .combinedClickable(
-                        interactionSource = input,
-                        indication = LocalIndication.current,
-                        onClick = { r.openLink(link.key) },
-                        onLongClickLabel = "编辑首页快捷方式",
-                        onLongClick = { editing = true },
+    val font = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 4.dp)) {
+        val inline = glass.clear && maxWidth / links.size >= 42.dp + 28.dp * font
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement =
+                if (inline) Arrangement.spacedBy(7.dp) else Arrangement.SpaceEvenly,
+        ) {
+            links.forEach { link ->
+                val input = remember(link.key) { MutableInteractionSource() }
+                val action =
+                    Modifier.weight(1f, fill = inline)
+                        .then(
+                            if (inline) Modifier.heightIn(min = 46.dp).liquid(reactive = true)
+                            else Modifier.widthIn(min = 65.dp, max = 116.dp).clip(round)
+                        )
+                        .combinedClickable(
+                            interactionSource = input,
+                            indication = LocalIndication.current,
+                            onClick = { r.openLink(link.key) },
+                            onLongClickLabel = "编辑首页快捷方式",
+                            onLongClick = { editing = true },
+                        )
+                val ink =
+                    if (!glass.clear) colors.primary
+                    else
+                        when (link.key) {
+                            "favorites" -> if (glass.dark) Color(0xFFFF8098) else Color(0xFFC52750)
+                            "lists" -> if (glass.dark) Color(0xFF91B3FF) else Color(0xFF3F62CC)
+                            "marks" -> if (glass.dark) Color(0xFFFFBC63) else Color(0xFFAC5906)
+                            else -> colors.primary
+                        }
+                val label: @Composable () -> Unit = {
+                    ReaderIcon(
+                        link.icon,
+                        null,
+                        input = input,
+                        tint = ink,
+                        modifier = if (inline) Modifier.size(19.dp) else Modifier.homeIcon(),
                     )
-                    .padding(vertical = 5.dp, horizontal = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ReaderIcon(
-                    link.icon,
-                    null,
-                    input = input,
-                    tint = colors.primary,
-                    modifier = Modifier.homeIcon(),
-                )
-                Text(link.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text(link.label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
+                if (inline) {
+                    Row(
+                        action.padding(horizontal = 4.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement =
+                            Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                    ) {
+                        label()
+                    }
+                } else {
+                    Column(
+                        action.padding(5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        label()
+                    }
+                }
             }
         }
     }

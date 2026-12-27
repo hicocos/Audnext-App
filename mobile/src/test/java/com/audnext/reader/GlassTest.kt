@@ -17,6 +17,8 @@ class GlassTest {
     @Test
     fun defaultsAndUnusablePreferencesNeverBlockSignIn() {
         assertTrue(readMaterial(null).liquidGlass)
+        assertTrue(readMaterial("""{"liquid_glass":true}""").soundLight)
+        assertFalse(readMaterial("""{"sound_light":false}""").soundLight)
         assertEquals(MaterialPreferences(), readMaterial("{invalid"))
         assertEquals(
             MaterialPreferences(liquidGlass = false),

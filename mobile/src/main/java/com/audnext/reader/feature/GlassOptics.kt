@@ -94,7 +94,13 @@ private object Refractor {
     private val program by lazy(LazyThreadSafetyMode.NONE) { RuntimeShader(OPTICS) }
     private var failed = false
 
-    fun lens(size: IntSize, inset: Int, radius: Float, depth: Float, zoom: Float): AndroidEffect? {
+    fun lens(
+        size: IntSize,
+        inset: Int,
+        radius: Float,
+        depth: Float,
+        zoom: Float,
+    ): AndroidEffect? {
         if (failed) return null
         return try {
             val shader = program

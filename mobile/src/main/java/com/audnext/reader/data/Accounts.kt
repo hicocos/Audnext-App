@@ -119,6 +119,8 @@ internal constructor(
             images.execute(
                 ImageRequest.Builder(context)
                     .data(coverUrl(path, large))
+                    // Preloaded thumbnails must also be usable by the software cover lens.
+                    .allowHardware(false)
                     .size(if (large) 480 else 240)
                     .networkCachePolicy(if (fetch) CachePolicy.ENABLED else CachePolicy.DISABLED)
                     .build()

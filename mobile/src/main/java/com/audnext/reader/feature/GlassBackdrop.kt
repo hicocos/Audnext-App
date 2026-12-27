@@ -8,16 +8,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.*
-import com.audnext.reader.R
+import com.audnext.reader.data.GlassBackground
 import com.audnext.reader.data.MaterialPreferences
 
 internal class GlassSource(val layer: GraphicsLayer) {
@@ -30,6 +30,7 @@ internal data class GlassContext(
     val wallpaper: GlassSource? = null,
     val page: GlassSource? = null,
     val softWallpaper: SoftWallpaper? = null,
+    val field: ImageBitmap? = null,
 ) {
     val enabled
         get() = options.liquidGlass
@@ -66,16 +67,27 @@ internal fun rememberGlassSource(
 
 /** Record only layers below a control. Never draw a layer into itself. */
 internal fun Modifier.glassSource(source: GlassSource?, background: GlassSource? = null): Modifier {
-    if (source == null) return this
+    if (source == null || source === background) return this
     return onGloballyPositioned { source.origin = it.positionInRoot() }
         .drawWithContent {
+            if (source.layer.isReleased || size.isEmpty()) {
+                drawContent()
+                return@drawWithContent
+            }
             source.layer.record {
-                if (background != null && !background.layer.isReleased) drawLayer(background.layer)
+                if (background != null && !background.layer.isReleased) {
+                    val offset = background.origin - source.origin
+                    translate(offset.x, offset.y) { drawLayer(background.layer) }
+                }
                 this@drawWithContent.drawContent()
             }
             drawLayer(source.layer)
         }
 }
+
+// The bitmap path samples only the background. It avoids chains of nested graphics layers
+// and vendor RuntimeShader compilers on Android 17, while preserving curved edge refraction.
+internal fun useRasterGlass(sdk: Int): Boolean = sdk < 33 || sdk >= 37
 
 @Composable
 internal fun GlassBackdrop(
@@ -86,63 +98,50 @@ internal fun GlassBackdrop(
     bedtime: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val connected = accountId != null
     val dark = colors.surface.luminance() < .4f
-    val active = options.liquidGlass && !options.reduceTransparency
-    val scene = rememberGlassSource(active)
-    // The live dock samples this page again for its blur and moving lens. Composite it
-    // once, so animating a small control doesn't replay the entire list and its filters.
+    val active = options.liquidGlass && !options.reduceTransparency && !(dark && (black || bedtime))
+    val parent = glass
+    val viewport = LocalWindowInfo.current.containerSize
+    val shared = player && parent.dark == dark && parent.options.background == options.background
+    val field =
+        if (active && viewport.width > 0 && viewport.height > 0)
+            parent.field?.takeIf { shared } ?: fieldImage(viewport, options.background, dark)
+        else null
+    val raster = useRasterGlass(Build.VERSION.SDK_INT) || !LocalView.current.isHardwareAccelerated
+    val scene = rememberGlassSource(!raster && field != null)
     val page =
         key(accountId) {
             rememberGlassSource(
-                active && connected && !player && Build.VERSION.SDK_INT >= 31,
+                !raster && scene != null && accountId != null && !player,
                 offscreen = true,
             )
         }
-    val bitmap =
-        if (active && !(dark && (black || bedtime))) {
-            ImageBitmap.imageResource(if (dark) R.drawable.tide_night else R.drawable.tide_day)
+    val background = options.background
+    val soft =
+        if (raster && field != null) {
+            parent.softWallpaper?.takeIf { shared && it.viewport == viewport }
+                ?: remember(field, viewport, dark, background) {
+                    val wash =
+                        if (background != GlassBackground.WAVE) Color.Transparent
+                        else if (dark) Color(0x8c0b1826) else Color(0xa9f7ffff)
+                    SoftWallpaper(field, wash, viewport)
+                }
         } else null
-    val wash =
-        when {
-            !connected -> 0f
-            player -> if (dark) .40f else .62f
-            else -> if (dark) .59f else .68f
-        }
-    val paper = colors.surface
-    val accent = colors.primary
-    val compat =
-        remember(bitmap, paper, wash) {
-            if (Build.VERSION.SDK_INT < 33 && bitmap != null)
-                SoftWallpaper(bitmap, paper.copy(alpha = wash))
-            else null
-        }
     val context =
-        remember(options, dark, scene, page, compat) {
-            GlassContext(options, dark, scene, page, compat)
+        remember(options, dark, scene, page, soft, field) {
+            GlassContext(options, dark, scene, page, soft, field)
         }
+    val light =
+        if (field != null && context.motion && background != GlassBackground.WAVE)
+            remember { TouchLight() }
+        else null
     CompositionLocalProvider(LocalGlass provides context) {
         Box(
-            Modifier.fillMaxSize().drawWithContent {
-                fun DrawScope.paint(image: ImageBitmap?) {
-                    drawRect(paper)
-                    if (image != null) {
-                        drawImage(
-                            image,
-                            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                            filterQuality = FilterQuality.Low,
-                        )
-                        if (wash > 0) drawRect(paper.copy(alpha = wash))
-                        if (connected) drawRect(accent.copy(alpha = .025f))
-                    }
-                }
-                if (scene != null) {
-                    scene.layer.record { paint(bitmap) }
-                    drawLayer(scene.layer)
-                } else paint(bitmap)
-                drawContent()
-            }
+            Modifier.fillMaxSize()
+                .then(if (light != null) Modifier.observeLight(light) else Modifier)
         ) {
+            if (field != null)
+                FieldLayer(field, background, dark, scene, light, Modifier.matchParentSize())
             content()
         }
     }

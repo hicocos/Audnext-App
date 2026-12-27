@@ -395,15 +395,20 @@ fun BookRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val r = reader
+    val anchor = rememberJacketAnchor(book)
+    val input = remember(book.itemId) { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             Modifier.weight(1f)
+                .shelfLight(input, r.currentTitleId == book.itemId, tile = false)
                 .clip(RoundedCornerShape(12.dp))
                 .combinedClickable(
-                    onClick = { onOpen?.invoke() ?: r.book(book.itemId) },
+                    interactionSource = input,
+                    indication = if (glass.clear) null else LocalIndication.current,
+                    onClick = { anchor?.open(); onOpen?.invoke() ?: r.book(book.itemId) },
                     onLongClickLabel = "更多书籍操作",
                     onLongClick = { r.shortcuts = BookShortcuts(book, recentRevision) },
                 )
@@ -411,7 +416,7 @@ fun BookRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(13.dp),
         ) {
-            BookArt(book, Modifier.width(58.dp))
+            BookArt(book, Modifier.width(58.dp), anchor = anchor)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     title,
@@ -448,20 +453,27 @@ fun BookTile(
     chosen: () -> Unit = {},
 ) {
     val r = reader
+    val anchor = rememberJacketAnchor(book)
+    val input = remember(book.itemId) { MutableInteractionSource() }
     Column(
         modifier
+            .shelfLight(input, r.currentTitleId == book.itemId, tile = true)
             .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
+                    interactionSource = input,
+                    indication = if (glass.clear) null else LocalIndication.current,
                 onClick = {
+                    anchor?.open()
                     chosen()
                     r.book(book.itemId)
                 },
                 onLongClickLabel = "更多书籍操作",
                 onLongClick = { r.shortcuts = BookShortcuts(book) },
             )
+            .then(if (glass.clear) Modifier.padding(3.dp) else Modifier)
     ) {
         Box(Modifier.fillMaxWidth()) {
-            BookArt(book, Modifier.fillMaxWidth())
+            BookArt(book, Modifier.fillMaxWidth(), aspect = if (glass.clear) .82f else 1f, anchor = anchor)
             val playing = activeBookState(book)
             val position = playing?.positionMs ?: book.card?.progressMs ?: 0L
             val duration = playing?.timeline?.durationMs ?: book.durationMs
@@ -524,6 +536,11 @@ fun BookTile(
     }
 }
 
+// Both cached previews and fresh responses can reach a keyed lazy layout.
+// A duplicate must never be composed twice or replace the first card's metadata.
+internal fun distinctCards(books: List<Book>): List<Book> =
+    books.filter { it.itemId.isNotBlank() }.distinctBy { it.itemId }
+
 @Composable
 fun BookStrip(books: List<Book>, loading: Boolean = false) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -541,7 +558,8 @@ fun BookStrip(books: List<Book>, loading: Boolean = false) {
                 repeat(columns) {
                     val tint = colors.onSurface.copy(alpha = .07f)
                     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Spacer(Modifier.size(width).background(tint, RoundedCornerShape(11.dp)))
+                        Spacer(Modifier.width(width).aspectRatio(if (glass.clear) .82f else 1f)
+                            .background(tint, RoundedCornerShape(11.dp)))
                         Spacer(Modifier.fillMaxWidth(.9f).height(13.dp).background(tint, CircleShape))
                         Spacer(Modifier.fillMaxWidth(.55f).height(11.dp).background(tint, CircleShape))
                     }
@@ -549,8 +567,9 @@ fun BookStrip(books: List<Book>, loading: Boolean = false) {
             }
             return@BoxWithConstraints
         }
+        val cards = remember(books) { distinctCards(books) }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(books, key = { it.itemId }) { BookTile(it, Modifier.width(width)) }
+            items(cards, key = { it.itemId }) { BookTile(it, Modifier.width(width)) }
         }
     }
 }
@@ -568,10 +587,7 @@ fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() 
     ModalBottomSheet(
         onDismissRequest = close,
         sheetState = state,
-        containerColor =
-            colors.surfaceContainerLowest.copy(
-                alpha = if (glass.clear && android.os.Build.VERSION.SDK_INT >= 31) .94f else 1f
-            ),
+        containerColor = sheetPaper(),
         contentColor = colors.onSurface,
         scrimColor = if (glass.enabled) Color(0x4E08141E) else BottomSheetDefaults.ScrimColor,
         shape =
@@ -582,11 +598,13 @@ fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() 
                 )
             else BottomSheetDefaults.ExpandedShape,
         dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                Modifier.graphicsLayer {
-                    scaleX = .58f + .42f * lift.value
-                }
-            )
+            Box(Modifier.fillMaxWidth().sheetReflection(), contentAlignment = Alignment.Center) {
+                BottomSheetDefaults.DragHandle(
+                    Modifier.graphicsLayer {
+                        scaleX = .58f + .42f * lift.value
+                    }
+                )
+            }
         },
     ) {
         BlurBehindSheet()

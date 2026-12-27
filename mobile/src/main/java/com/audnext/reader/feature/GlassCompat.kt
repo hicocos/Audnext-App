@@ -6,16 +6,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.scale
 import kotlin.math.*
 
-/**
- * Android 8–12 have no RuntimeShader. Sample a small, filtered copy of the bundled wallpaper using
- * a precomputed map. No screenshots, scroll captures or private account data are involved.
- */
-internal class SoftWallpaper(image: ImageBitmap, wash: Color) {
-    val width = 68
-    val height = 138
+/** A bounded, filtered reference for stationary surfaces. No UI or account pixels are read. */
+internal class SoftWallpaper(image: ImageBitmap, wash: Color, val viewport: IntSize) {
+    private val scale = min(1f, 480f / max(image.width, image.height))
+    private val width = (image.width * scale).roundToInt().coerceAtLeast(2)
+    private val height = (image.height * scale).roundToInt().coerceAtLeast(2)
     private val pixels = IntArray(width * height)
 
     init {
@@ -23,16 +20,22 @@ internal class SoftWallpaper(image: ImageBitmap, wash: Color) {
         val software =
             if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false)
             else bitmap
-        val reduced = software.scale(2 * width, 2 * height)
-        val soft = reduced.scale(width, height)
-        val result = if (soft.isMutable) soft else soft.copy(Bitmap.Config.ARGB_8888, true)
-        Canvas(result).drawColor(wash.toArgb())
+        val result = createBitmap(width, height)
+        Canvas(result).apply {
+            drawBitmap(
+                software,
+                null,
+                android.graphics.Rect(0, 0, width, height),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+            )
+            if (wash.alpha > 0f) drawColor(wash.toArgb())
+        }
         result.getPixels(pixels, 0, width, 0, 0, width, height)
     }
 
-    fun sample(x: Float, y: Float): Int {
-        val u = (x * width - .5f).coerceIn(0f, width - 1f)
-        val v = (y * height - .5f).coerceIn(0f, height - 1f)
+    fun sample(sx: Float, sy: Float): Int {
+        val u = (sx * width - .5f).coerceIn(0f, width - 1f)
+        val v = (sy * height - .5f).coerceIn(0f, height - 1f)
         val left = u.toInt()
         val right = min(width - 1, left + 1)
         val top = v.toInt() * width
@@ -71,9 +74,7 @@ internal fun refractedPoint(
     val sine = (1f - inside / bevel).coerceIn(0f, .999f)
     val base = p * (1f - zoom)
     if (sine == 0f) return base
-    val through = sine / 1.48f
-    val bend = tan(asin(sine) - asin(through))
-    val travel = bend * min(depth, side * .56f) * (.78f + .22f * sqrt(1f - sine * sine))
+    val travel = glassTravel(sine, min(depth, side * .56f)) * (.78f + .22f * sqrt(1f - sine * sine))
     val nx = if (len > 0) x / len else if (qx > qy) 1f else 0f
     val ny = if (len > 0) y / len else if (qx > qy) 0f else 1f
     return base - Offset(sign(p.x) * nx, sign(p.y) * ny) * travel
@@ -94,7 +95,6 @@ internal class SoftLens(
     private val out = createBitmap(width, height)
     private val image = out.asImageBitmap()
     private var previous = Offset.Unspecified
-    private var area = IntSize.Zero
 
     init {
         val half = Offset(bounds.width * .5f, bounds.height * .5f)
@@ -110,10 +110,10 @@ internal class SoftLens(
         }
     }
 
-    fun at(origin: Offset, viewport: IntSize): ImageBitmap {
-        if (origin == previous && area == viewport) return image
+    fun at(origin: Offset): ImageBitmap {
+        if (origin == previous) return image
         previous = origin
-        area = viewport
+        val viewport = wall.viewport
         for (i in pixels.indices) {
             pixels[i] =
                 wall.sample(

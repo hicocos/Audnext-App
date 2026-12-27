@@ -171,11 +171,15 @@ internal fun SeekTrack(
             for (i in 1 until divisions) {
                 val value = i.toFloat() / divisions
                 val color = if (value <= at) border else accent
-                val tick = (if (i % 5 == 0) 2.6f else 1.3f).dp.toPx()
+                val distance = x(value) - x(at)
+                val normalized = distance / 38.dp.toPx()
+                val focus = contactScale(normalized * normalized) * zoom.coerceIn(0f, 1f)
+                val tick = (if (i % 5 == 0) 2.6f else 1.3f).dp.toPx() * (1f + focus * 3f)
+                val displaced = x(value) + distance * focus
                 drawLine(
-                    color.copy(alpha = .45f * zoom.coerceAtMost(1f)),
-                    Offset(x(value), mid - tick),
-                    Offset(x(value), mid + tick),
+                    color.copy(alpha = (.45f + 2f * focus) * zoom.coerceAtMost(1f)),
+                    Offset(displaced, mid - tick),
+                    Offset(displaced, mid + tick),
                     1.dp.toPx(),
                     StrokeCap.Round,
                 )

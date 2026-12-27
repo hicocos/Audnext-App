@@ -54,8 +54,9 @@ fun Audnext(vm: ReaderModel) {
                     ?: kotlinx.coroutines.flow.MutableStateFlow(false)
             }
             .collectAsStateWithLifecycle()
+    val clearGlass = material?.let { it.liquidGlass && !it.reduceTransparency } == true
     val artworkStatusBar =
-        compactWidth && entry?.destination?.route == "book/{id}" && !playerVisible
+        compactWidth && entry?.destination?.route == "book/{id}" && !playerVisible && !clearGlass
     val bedtime =
         entry?.destination?.route in setOf("player", "captions") && preferences?.nightPlayer == true
     val appearance = preferences?.appearance ?: Appearance(theme)
@@ -337,8 +338,17 @@ private fun Connected(
 
     val fold = hinge()
     val motion = rememberPlayerMotion(r, current)
+    val illuminated =
+        route != "captions" &&
+            !(r.prefs.nightPlayer && (route == "player" || motion?.visible == true))
+    val soundLight = rememberSoundLight(r, illuminated)
+    val viewport = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val jackets = if (glass.clear && glass.motion && !fold.split && compactWidth && viewport.width < viewport.height)
+        remember(r, viewport, r.prefs.libraryId) { JacketTransition() } else null
     CompositionLocalProvider(
+        LocalSoundLight provides soundLight.takeUnless { motion?.visible == true },
         LocalReader provides r,
+        LocalJacketTransition provides jackets,
         LocalHinge provides fold,
         LocalPlayerMotion provides motion,
     ) {
@@ -468,7 +478,10 @@ private fun Connected(
                     }
                 }
             }
-            PlayerStage(motion, snackbar)
+            if (jackets != null) JacketOverlay(jackets, route, current?.arguments?.getString("id"))
+            CompositionLocalProvider(LocalSoundLight provides soundLight) {
+                PlayerStage(motion, snackbar)
+            }
         }
         LinkDestination()
         if (r.sheet != null) PlayerSheets()
