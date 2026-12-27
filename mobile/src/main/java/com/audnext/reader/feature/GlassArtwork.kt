@@ -1,81 +1,153 @@
 package com.audnext.reader.feature
 
-import android.os.Build
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.*
+import androidx.compose.ui.unit.IntSize
 import com.audnext.reader.domain.Book
+import kotlin.math.roundToInt
+
+/** Limit the wash beneath labels, independently of the saturation and lightness of the jacket. */
+internal fun jacketDye(ink: Color, dark: Boolean): Color {
+    fun tint(channel: Float) = if (dark) .018f + .26f * channel else .69f + .31f * channel
+    return Color(tint(ink.red), tint(ink.green), tint(ink.blue), ink.alpha)
+}
+
+private fun DrawScope.paintWash(light: JacketLight, dark: Boolean, dock: Boolean) {
+    val sky = jacketDye(light.upper, dark)
+    val deep = jacketDye(light.lower, dark)
+    val glint = jacketDye(light.accent, dark)
+    val wide = size.width > size.height
+    val x = size.width * if (wide && !dock) .24f else .5f
+    val y = size.height * if (wide) .44f else .29f
+    val radius = size.minDimension.coerceAtLeast(1f)
+    val wash =
+        Brush.linearGradient(
+            colors = listOf(sky, deep),
+            start = Offset.Zero,
+            end =
+                if (dock) Offset(size.width, size.height)
+                else Offset(size.width * .32f, size.height),
+        )
+    fun pool(color: Color, origin: Offset, spread: Float) =
+        Brush.radialGradient(
+            listOf(color, color.copy(alpha = 0f)),
+            origin,
+            (radius * spread).coerceAtLeast(1f),
+        )
+    val top = pool(sky, Offset(x - .28f * radius, y - .24f * radius), .86f)
+    val glow = pool(glint, Offset(x + .30f * radius, y), .68f)
+    val bottom = pool(deep, Offset(x, y + .37f * radius), .76f)
+    drawRect(wash, alpha = if (dock) .32f else .28f)
+    drawRect(top, alpha = .64f)
+    drawRect(glow, alpha = .47f)
+    drawRect(bottom, alpha = .59f)
+    if (!dock) {
+        // The album ends above the navigation bar. Let the unmodified tide
+        // meet it there, and at the edges of an inset wide-screen pane.
+        drawRect(
+            Brush.verticalGradient(
+                0f to if (wide) Color.Transparent else Color.White,
+                .12f to Color.White,
+                .79f to Color.White,
+                .98f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+        if (wide) {
+            drawRect(
+                Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    .07f to Color.White,
+                    .93f to Color.White,
+                    1f to Color.Transparent,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+}
+
+// The cover contributes only low frequencies. Blend the four gradients once
+// on a small canvas. Keep the fine edges of the tide at display resolution.
+@Composable
+internal fun Modifier.jacketWash(
+    source: JacketSource,
+    dark: Boolean,
+    dock: Boolean = false,
+): Modifier {
+    val light = source.light ?: return this
+    val motion = glass.motion
+    val opacity = remember(source) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(opacity, motion) {
+        if (motion) opacity.animateTo(1f, tween(400)) else opacity.snapTo(1f)
+    }
+    val overlay =
+        remember(light, dark, dock, opacity) {
+            Modifier.drawWithCache {
+                val scale = 128f / size.maxDimension.coerceAtLeast(1f)
+                val w = (size.width * scale).roundToInt().coerceAtLeast(1)
+                val h = (size.height * scale).roundToInt().coerceAtLeast(1)
+                val field = ImageBitmap(w, h)
+                CanvasDrawScope().draw(
+                    this,
+                    layoutDirection,
+                    Canvas(field),
+                    Size(w.toFloat(), h.toFloat()),
+                ) {
+                    paintWash(light, dark, dock)
+                }
+                val viewport = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                onDrawBehind {
+                    drawImage(
+                        field,
+                        dstSize = viewport,
+                        alpha = opacity.value,
+                        filterQuality = FilterQuality.Low,
+                    )
+                }
+            }
+        }
+    return then(overlay)
+}
 
 /**
- * Record the wallpaper and a small, heavily defocused version of the reader's cover. Rendering the
- * blur before scaling keeps the filter area bounded on tablets. Nothing is saved and the image
- * loader is still the current connection's.
+ * The visible jacket supplies the colours. Keep a single tint layer above the actual tide, below
+ * the glass controls. Never sample the page or decode a second copy of the book just to generate a
+ * background.
  */
 @Composable
-internal fun PlayerBackdrop(book: Book?, content: @Composable () -> Unit) {
+internal fun ArtworkBackdrop(
+    book: Book?,
+    large: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val ui = glass
-    val tint = colors.surface
-    val active =
-        book != null &&
-            ui.clear &&
-            tint != Color.Black &&
-            Build.VERSION.SDK_INT >= 31 &&
-            !reader.prefs.nightPlayer
-    val canvas = key(book?.itemId) { rememberGlassSource(active) }
+    val jacket = rememberJacket(book, large)
+    val scene = key(jacket) { rememberGlassSource(jacket != null, offscreen = true) }
     Box(Modifier.fillMaxSize()) {
-        if (active && canvas != null) {
-            val wash = if (ui.dark) .33f else .42f
-            var ink by remember(book.itemId, book.cover) { mutableStateOf(tint) }
-            val accent = animateColorAsState(
-                ink, if (ui.animate) tween(480) else snap(), label = "播放器封面渐变",
-            )
-            BoxWithConstraints(
+        if (jacket != null) {
+            Box(
                 Modifier.matchParentSize()
                     .clearAndSetSemantics {}
                     .clipToBounds()
-                    .glassSource(canvas, ui.wallpaper)
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to accent.value.copy(alpha = if (ui.dark) .27f else .11f),
-                                .5f to tint.copy(alpha = .17f),
-                                .93f to tint.copy(alpha = .04f),
-                            )
-                        )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                val side = minOf(158.dp, maxHeight, maxWidth)
-                val zoom = maxOf(maxHeight, maxWidth) / side.coerceAtLeast(1.dp) * 1.26f
-                BookArt(
-                    book,
-                    Modifier.size(side)
-                        .graphicsLayer {
-                            scaleX = zoom
-                            scaleY = zoom
-                            alpha = .43f
-                        }
-                        .graphicsLayer {
-                            val sigma = 24.dp.toPx()
-                            renderEffect = BlurEffect(sigma, sigma, TileMode.Clamp)
-                            colorFilter =
-                                ColorFilter.tint(tint.copy(alpha = wash), BlendMode.SrcAtop)
-                        },
-                    onInk = { ink = it },
-                )
-            }
+                    .glassSource(scene, ui.wallpaper)
+                    .jacketWash(jacket, ui.dark)
+            )
         }
-        val env = if (canvas == null) ui else ui.copy(wallpaper = canvas)
-        CompositionLocalProvider(LocalGlass provides env) { content() }
+        val env = if (scene == null) ui else ui.copy(wallpaper = scene, softWallpaper = null)
+        CompositionLocalProvider(LocalGlass provides env, LocalJacket provides jacket) {
+            content()
+        }
     }
 }

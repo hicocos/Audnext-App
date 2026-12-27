@@ -4,18 +4,38 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import kotlin.math.*
 
+// Keep the sun round, the beacon in view and the portrait skyline above the form.
+// Legacy lenses and the full-resolution wallpaper use exactly the same crop.
+internal fun wallpaperCrop(image: IntSize, view: IntSize, harbor: Boolean): IntRect {
+    val w = image.width
+    val h = image.height
+    if (!harbor || view.width <= 0 || view.height <= 0) return IntRect(0, 0, w, h)
+    val scale = min(w.toFloat() / view.width, h.toFloat() / view.height)
+    val width = (view.width * scale).roundToInt().coerceIn(1, w)
+    val height = (view.height * scale).roundToInt().coerceIn(1, h)
+    val left = ((w - width) * if (w > h) .28f else .5f).roundToInt()
+    // On a portrait tablet, crop some sky instead of hiding the tower
+    // behind the sign-in card. On a tall handset the full sky remains.
+    val top =
+        if (h > w) (h * .39f - height * .44f).roundToInt().coerceIn(0, h - height)
+        else ((h - height) * .41f).roundToInt()
+    return IntRect(left, top, left + width, top + height)
+}
+
 /**
  * Android 8–12 have no RuntimeShader. Sample a small, filtered copy of the bundled wallpaper using
  * a precomputed map. No screenshots, scroll captures or private account data are involved.
  */
-internal class SoftWallpaper(image: ImageBitmap, wash: Color) {
-    val width = 68
-    val height = 138
+internal class SoftWallpaper(image: ImageBitmap, wash: Color, private val harbor: Boolean) {
+    private val original = IntSize(image.width, image.height)
+    private val width = if (image.width > image.height) 138 else 68
+    private val height = if (image.width > image.height) 92 else 138
     private val pixels = IntArray(width * height)
 
     init {
@@ -30,9 +50,13 @@ internal class SoftWallpaper(image: ImageBitmap, wash: Color) {
         result.getPixels(pixels, 0, width, 0, 0, width, height)
     }
 
-    fun sample(x: Float, y: Float): Int {
-        val u = (x * width - .5f).coerceIn(0f, width - 1f)
-        val v = (y * height - .5f).coerceIn(0f, height - 1f)
+    fun crop(viewport: IntSize) = wallpaperCrop(original, viewport, harbor)
+
+    fun sample(x: Float, y: Float, crop: IntRect): Int {
+        val sx = (crop.left + x * crop.width) / original.width
+        val sy = (crop.top + y * crop.height) / original.height
+        val u = (sx * width - .5f).coerceIn(0f, width - 1f)
+        val v = (sy * height - .5f).coerceIn(0f, height - 1f)
         val left = u.toInt()
         val right = min(width - 1, left + 1)
         val top = v.toInt() * width
@@ -114,11 +138,13 @@ internal class SoftLens(
         if (origin == previous && area == viewport) return image
         previous = origin
         area = viewport
+        val crop = wall.crop(viewport)
         for (i in pixels.indices) {
             pixels[i] =
                 wall.sample(
                     (origin.x + map[2 * i]) / viewport.width.coerceAtLeast(1),
                     (origin.y + map[2 * i + 1]) / viewport.height.coerceAtLeast(1),
+                    crop,
                 )
         }
         out.setPixels(pixels, 0, width, 0, 0, width, height)

@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.*
@@ -61,33 +63,70 @@ internal fun TransportButton(
     preparing: Boolean,
     content: @Composable () -> Unit,
 ) {
+    val material = glass
+    val enamel = if (material.clear && material.dark) colors.primaryContainer else colors.primary
+    val foreground = if (material.clear) Color.White else colors.onPrimary
     val style =
-        if (glass.enabled)
+        if (material.enabled)
             IconButtonDefaults.filledIconButtonColors(
                 containerColor = Color.Transparent,
-                contentColor = colors.onPrimary,
+                contentColor = foreground,
             )
         else IconButtonDefaults.filledIconButtonColors()
     FilledIconButton(
         action,
         Modifier.size(size)
             .transportReflection(pause, colors.primary)
-            .liquid(GlassKind.Tinted, tint = colors.primary, reactive = true),
+            .liquid(GlassKind.Tinted, tint = enamel, reactive = true, source = null)
+            .then(
+                if (material.clear) Modifier.transportGlass(colors.primary, material.dark)
+                else Modifier
+            ),
         colors = style,
     ) {
         content()
         if (glass.enabled && preparing) {
             val indicator = Modifier.size(size - 9.dp).clearAndSetSemantics {}
             if (glass.motion)
-                CircularProgressIndicator(indicator, colors.onPrimary.copy(alpha = .82f), 2.dp)
+                CircularProgressIndicator(indicator, foreground.copy(alpha = .82f), 2.dp)
             else
                 CircularProgressIndicator(
                     { .25f },
                     indicator,
-                    colors.onPrimary.copy(alpha = .82f),
+                    foreground.copy(alpha = .82f),
                     2.dp,
                 )
         }
+    }
+}
+
+private fun Modifier.transportGlass(accent: Color, dark: Boolean) = drawWithCache {
+    val ink =
+        if (dark) {
+            val floor = minOf(accent.red, accent.green, accent.blue) * .82f
+            fun channel(c: Float) = (c - floor) * .78f
+            Color(channel(accent.red), channel(accent.green), channel(accent.blue))
+        } else accent
+    val shoulder =
+        Brush.radialGradient(
+            0f to lerp(ink, Color.White, .24f),
+            .39f to ink,
+            .77f to lerp(ink, Color.Black, .26f),
+            .94f to lerp(ink, Color.White, .16f),
+            1f to Color.White.copy(.69f),
+            center = Offset(size.width * .39f, size.height * .31f),
+            radius = size.minDimension * .71f,
+        )
+    val edge =
+        Brush.radialGradient(
+            .65f to Color.Transparent,
+            .87f to Color.White.copy(.075f),
+            .95f to Color.White.copy(.23f),
+            1f to Color.White.copy(.76f),
+        )
+    onDrawBehind {
+        drawCircle(shoulder)
+        drawCircle(edge)
     }
 }
 

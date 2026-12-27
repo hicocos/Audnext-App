@@ -54,8 +54,11 @@ fun Audnext(vm: ReaderModel) {
                     ?: kotlinx.coroutines.flow.MutableStateFlow(false)
             }
             .collectAsStateWithLifecycle()
+    val login = ready && material != null && connection == null && !guestAbout
+    val clearGlass = material?.let { it.liquidGlass && !it.reduceTransparency } == true
     val artworkStatusBar =
-        compactWidth && entry?.destination?.route == "book/{id}" && !playerVisible
+        (compactWidth && entry?.destination?.route == "book/{id}" && !playerVisible && !clearGlass) ||
+            (login && clearGlass)
     val bedtime =
         entry?.destination?.route in setOf("player", "captions") && preferences?.nightPlayer == true
     val appearance = preferences?.appearance ?: Appearance(theme)
@@ -113,6 +116,7 @@ fun Audnext(vm: ReaderModel) {
                     currentRoute == "player",
                     preferences?.trueBlack == true,
                     bedtime,
+                    login = login,
                 ) {
                     if (ready && material != null) {
                         UpdateReminder(vm.appUpdates) {
@@ -337,7 +341,12 @@ private fun Connected(
 
     val fold = hinge()
     val motion = rememberPlayerMotion(r, current)
+    val illuminated =
+        route != "captions" &&
+            !(r.prefs.nightPlayer && (route == "player" || motion?.visible == true))
+    val soundLight = rememberSoundLight(r, illuminated)
     CompositionLocalProvider(
+        LocalSoundLight provides soundLight.takeUnless { motion?.visible == true },
         LocalReader provides r,
         LocalHinge provides fold,
         LocalPlayerMotion provides motion,
@@ -468,7 +477,9 @@ private fun Connected(
                     }
                 }
             }
-            PlayerStage(motion, snackbar)
+            CompositionLocalProvider(LocalSoundLight provides soundLight) {
+                PlayerStage(motion, snackbar)
+            }
         }
         LinkDestination()
         if (r.sheet != null) PlayerSheets()

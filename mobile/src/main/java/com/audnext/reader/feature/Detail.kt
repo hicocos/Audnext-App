@@ -111,11 +111,11 @@ fun DetailScreen(id: String, topInset: Dp) {
             if (book != null) {
                 val liked = r.isFavorite(book)
                 AlbumHeart(liked) { r.favorite(book) }
-                Action(R.drawable.ic_playlist_add, "加入书单", Color.White) {
+                Action(R.drawable.ic_playlist_add, "加入书单", albumInk) {
                     r.addToList = ListTarget(book)
                 }
                 Box {
-                    Action(R.drawable.ic_more_horiz, "更多书籍操作", Color.White) { more = true }
+                    Action(R.drawable.ic_more_horiz, "更多书籍操作", albumInk) { more = true }
                     DropdownMenu(more, { more = false }) {
                         DropdownMenuItem(
                             text = { Text("分享书籍") },
@@ -163,7 +163,7 @@ fun DetailScreen(id: String, topInset: Dp) {
         }
         if (book == null) {
             Column(Modifier.fillMaxSize()) {
-                Spacer(Modifier.fillMaxWidth().background(Color(0xff1f2231)).height(topInset))
+                Spacer(Modifier.fillMaxWidth().background(if (glass.clear) Color.Transparent else Color(0xff1f2231)).height(topInset))
                 Header("书籍详情")
                 if (data.busy || local.busy) Pending("正在打开书籍")
                 else
@@ -291,12 +291,14 @@ fun DetailScreen(id: String, topInset: Dp) {
                         else pages { overview() }
                     }
                 }
-                if (split)
-                    SplitReader(
-                        left = album,
-                        right = { Box(Modifier.padding(top = topInset)) { pages {} } },
-                    )
-                else album()
+                ArtworkBackdrop(current) {
+                    if (split)
+                        SplitReader(
+                            left = album,
+                            right = { Box(Modifier.padding(top = topInset)) { pages {} } },
+                        )
+                    else album()
+                }
             }
         }
     }

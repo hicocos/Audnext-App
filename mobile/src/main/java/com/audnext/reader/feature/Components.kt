@@ -461,7 +461,7 @@ fun BookTile(
             )
     ) {
         Box(Modifier.fillMaxWidth()) {
-            BookArt(book, Modifier.fillMaxWidth())
+            BookArt(book, Modifier.fillMaxWidth(), aspect = if (glass.clear) .82f else 1f)
             val playing = activeBookState(book)
             val position = playing?.positionMs ?: book.card?.progressMs ?: 0L
             val duration = playing?.timeline?.durationMs ?: book.durationMs
@@ -541,7 +541,8 @@ fun BookStrip(books: List<Book>, loading: Boolean = false) {
                 repeat(columns) {
                     val tint = colors.onSurface.copy(alpha = .07f)
                     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Spacer(Modifier.size(width).background(tint, RoundedCornerShape(11.dp)))
+                        Spacer(Modifier.width(width).aspectRatio(if (glass.clear) .82f else 1f)
+                            .background(tint, RoundedCornerShape(11.dp)))
                         Spacer(Modifier.fillMaxWidth(.9f).height(13.dp).background(tint, CircleShape))
                         Spacer(Modifier.fillMaxWidth(.55f).height(11.dp).background(tint, CircleShape))
                     }
@@ -568,10 +569,7 @@ fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() 
     ModalBottomSheet(
         onDismissRequest = close,
         sheetState = state,
-        containerColor =
-            colors.surfaceContainerLowest.copy(
-                alpha = if (glass.clear && android.os.Build.VERSION.SDK_INT >= 31) .94f else 1f
-            ),
+        containerColor = sheetPaper(),
         contentColor = colors.onSurface,
         scrimColor = if (glass.enabled) Color(0x4E08141E) else BottomSheetDefaults.ScrimColor,
         shape =

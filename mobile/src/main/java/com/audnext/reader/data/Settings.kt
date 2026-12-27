@@ -26,6 +26,7 @@ data class MaterialPreferences(
     val liquidGlass: Boolean = true,
     val reduceTransparency: Boolean = false,
     val reduceMotion: Boolean = false,
+    val soundLight: Boolean = true,
 )
 
 internal fun readMaterial(value: String?): MaterialPreferences =

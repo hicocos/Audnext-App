@@ -35,30 +35,33 @@ internal enum class GlassKind(
     val dark: Float,
     val lift: Float,
 ) {
-    Panel(0f, 0f, 0f, .61f, .63f, 0f),
+    Panel(0f, 0f, 0f, .51f, .57f, 0f),
+    Frost(11f, 22f, .018f, .82f, .79f, 8f),
     Banner(3.8f, 21f, .028f, .36f, .37f, 4f),
     Field(3.8f, 21f, .027f, .48f, .53f, 4f),
     Control(2.6f, 14f, .045f, .34f, .38f, 3f),
     Tinted(3f, 14f, .04f, .89f, .89f, 5f),
     Orb(1.3f, 24f, .11f, .18f, .16f, 9f),
-    Dock(8.5f, 25f, .028f, .52f, .52f, 9f),
+    Dock(9f, 23f, .028f, .48f, .58f, 9f),
     Track(1f, 9f, .012f, .28f, .31f, 0f),
     Knob(.45f, 13f, .28f, .52f, .53f, 3f),
-    Lens(1.1f, 15f, .13f, .27f, .18f, 2f),
+    Sample(0f, 10f, .30f, .07f, .06f, 3f),
+    Lens(1.1f, 15f, .13f, .68f, .31f, 2f),
 }
 
 @Stable
-private class TouchLight {
+internal class TouchLight {
     var pressed by mutableStateOf(false)
     var pointer by mutableStateOf(Offset.Zero)
 }
 
 /** Observe, without consuming, taps, swipes and long presses owned by the underlying control. */
-private fun Modifier.observeLight(state: TouchLight): Modifier =
-    pointerInput(state) {
+internal fun Modifier.observeLight(state: TouchLight, centered: Boolean = false): Modifier =
+    pointerInput(state, centered) {
         awaitEachGesture {
             val down = awaitFirstDown(false, PointerEventPass.Initial)
-            state.pointer = down.position
+            val origin = if (centered) Offset(size.width / 2f, size.height / 2f) else Offset.Zero
+            state.pointer = down.position - origin
             state.pressed = true
             try {
                 while (true) {
@@ -67,7 +70,7 @@ private fun Modifier.observeLight(state: TouchLight): Modifier =
                             it.id == down.id
                         } ?: break
                     if (!change.pressed) break
-                    state.pointer = change.position
+                    state.pointer = change.position - origin
                 }
             } finally {
                 state.pressed = false
@@ -191,7 +194,7 @@ internal fun Modifier.liquid(
                         kind.zoom,
                     )
             }
-            val sparkle = if (!isSmall) .35f else if (dark) .58f else .97f
+            val sparkle = if (!isSmall) (if (dark) .36f else .63f) else if (dark) .58f else .97f
             val rimWidth = (if (isSmall) 1.0.dp else .76.dp).toPx().coerceAtMost(limit)
             val gleam =
                 Brush.linearGradient(
@@ -237,9 +240,14 @@ internal fun Modifier.liquid(
                 ) {
                     val delta = origin.value - source.origin
                     crop.record(size = cropSize) {
-                        scale(sample, sample, Offset.Zero) {
-                            translate(inset / sample - delta.x, inset / sample - delta.y) {
-                                drawLayer(source.layer)
+                        // Before AGSL, a moving lens (for example the waveform
+                        // preview) can still magnify its local graphics layer.
+                        val zoom = if (Build.VERSION.SDK_INT < 33) 1f / (1f - kind.zoom) else 1f
+                        scale(zoom) {
+                            scale(sample, sample, Offset.Zero) {
+                                translate(inset / sample - delta.x, inset / sample - delta.y) {
+                                    drawLayer(source.layer)
+                                }
                             }
                         }
                     }

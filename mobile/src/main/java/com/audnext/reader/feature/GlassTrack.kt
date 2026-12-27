@@ -132,17 +132,22 @@ internal fun GlassTrack(
                 if (moving) spring(.62f, 405f) else snap(),
                 label = "lens pressure",
             )
+        val jacket = if (dock) LocalJacket.current else null
         Box(
             Modifier.matchParentSize()
                 .glassSource(raised)
                 .liquid(track, source = page ?: glass.wallpaper)
+                .then(
+                    if (jacket != null) Modifier.jacketWash(jacket, glass.dark, dock = true)
+                    else Modifier
+                )
         )
         if (selected in 0 until count) {
             val active =
                 when {
                     !glass.clear -> colors.primaryContainer
-                    glass.dark -> lerp(colors.primary, Color.White, .1f)
-                    else -> lerp(colors.primary, Color.White, .24f)
+                    glass.dark -> lerp(colors.primary, colors.primaryContainer, .34f)
+                    else -> lerp(colors.primary, colors.primaryContainer, .80f)
                 }
             Box(Modifier.matchParentSize().padding(pad).clip(CircleShape)) {
                 Box(
