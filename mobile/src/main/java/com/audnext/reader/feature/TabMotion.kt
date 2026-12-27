@@ -28,9 +28,10 @@ internal fun TabBody(
     page: Int,
     count: Int,
     onSelect: (Int) -> Unit,
+    animateContent: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val animate = glass.animate
+    val animate = animateContent && glass.animate
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val select by rememberUpdatedState(onSelect)
     val previous = remember { mutableIntStateOf(page) }

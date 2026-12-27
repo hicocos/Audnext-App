@@ -1,9 +1,13 @@
 package com.audnext.reader
 
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import com.audnext.reader.domain.Book
 import com.audnext.reader.domain.Position
 import com.audnext.reader.domain.Timeline
 import com.audnext.reader.domain.Track
+import com.audnext.reader.feature.AlbumScrollConnection
 import com.audnext.reader.feature.ChapterPosition
 import com.audnext.reader.feature.albumDescription
 import com.audnext.reader.feature.chapterPosition
@@ -17,6 +21,55 @@ class AlbumDetailTest {
     private val playing =
         PlayState(owner = "reader", book = book, playing = true, playRequested = true)
     private val saved = Position("v1", "b", 50, 1050)
+
+    private class ScrollRange(private var remaining: Float) :
+        ScrollableState by ScrollableState({ 0f }) {
+        override val canScrollForward
+            get() = remaining > 0f
+
+        override fun dispatchRawDelta(delta: Float): Float {
+            val consumed = minOf(remaining, delta)
+            remaining -= consumed
+            return consumed
+        }
+    }
+
+    @Test
+    fun albumScrollSplitsUpwardMotionAtTheEndOfTheOverview() {
+        val scroll = AlbumScrollConnection(ScrollRange(30f), ScrollRange(50f))
+        val drag = Offset(9f, -70f)
+        val header = scroll.onPreScroll(drag, NestedScrollSource.UserInput)
+        assertEquals(Offset(0f, -30f), header)
+        assertEquals(
+            Offset(0f, -40f),
+            scroll.onPostScroll(header, drag - header, NestedScrollSource.UserInput),
+        )
+        val fling = Offset(0f, -25f)
+        assertEquals(Offset.Zero, scroll.onPreScroll(fling, NestedScrollSource.SideEffect))
+        assertEquals(
+            Offset(0f, -10f),
+            scroll.onPostScroll(Offset.Zero, fling, NestedScrollSource.SideEffect),
+        )
+    }
+
+    @Test
+    fun tabSwipesAndDownwardDragsStayWithTheActiveList() {
+        val scroll = AlbumScrollConnection(ScrollRange(40f), ScrollRange(0f))
+        for (delta in listOf(Offset(200f, 0f), Offset(0f, 35f))) {
+            assertEquals(Offset.Zero, scroll.onPreScroll(delta, NestedScrollSource.UserInput))
+            assertEquals(
+                Offset.Zero,
+                scroll.onPostScroll(Offset.Zero, delta, NestedScrollSource.UserInput),
+            )
+        }
+        val drag = Offset(0f, -50f)
+        val header = scroll.onPreScroll(drag, NestedScrollSource.UserInput)
+        assertEquals(Offset(0f, -40f), header)
+        assertEquals(
+            Offset.Zero,
+            scroll.onPostScroll(header, drag - header, NestedScrollSource.UserInput),
+        )
+    }
 
     @Test
     fun openingAnUnheardAlbumDiffersFromPlayingItsFirstMillisecond() {

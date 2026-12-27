@@ -15,7 +15,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
+import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 
 // Some desc.txt files contain literal PowerShell line breaks. Keep inline code
@@ -67,7 +72,7 @@ fun DetailScreen(id: String, topInset: Dp) {
             r.api.completion(id)
         }
     var sharing by remember(id) { mutableStateOf(false) }
-    var expanded by rememberSaveable(id) { mutableStateOf(false) }
+    var expanded by rememberSaveable(id) { mutableStateOf(true) }
     var more by remember(id) { mutableStateOf(false) }
     var completeConfirm by remember(id) { mutableStateOf(false) }
     var saving by remember(id) { mutableStateOf(false) }
@@ -204,6 +209,8 @@ fun DetailScreen(id: String, topInset: Dp) {
             val directory = rememberLazyListState()
             val bookmarks = rememberLazyListState()
             val related = rememberLazyListState()
+            // A fresh, temporarily empty Room collection would reset a restored bookmark list.
+            val marks = albumMarks(id)
             val active =
                 when (tab) {
                     1 -> bookmarks
@@ -211,37 +218,36 @@ fun DetailScreen(id: String, topInset: Dp) {
                     else -> directory
                 }
             val info = rememberLazyListState()
+            val section = rememberLazyListState()
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val split = maxWidth >= 720.dp || (LocalHinge.current.split && maxWidth >= 570.dp)
-                val tabs: @Composable () -> Unit = {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                        ChipLine(listOf("目录", "书签", "相关作品"), tab) { tab = it }
-                    }
-                }
                 val pages: @Composable (@Composable () -> Unit) -> Unit = { header ->
-                    TabBody(tab, 3, { tab = it }) {
+                    AlbumSections(section, active, tab, { tab = it }, header) {
                         sections.SaveableStateProvider("$id/$tab") {
                             when (tab) {
                                 0 ->
                                     ChapterDirectory(
                                         current,
                                         chapterPosition,
-                                        false,
-                                        header,
-                                        directory,
-                                    )
-                                1 -> Marks(current, position, false, header, bookmarks)
-                                else -> Related(current, header, related)
+                                        inPlayer = false,
+                                        list = directory,
+                                        saved = marks,
+                                    ) {
+                                        section.scrollToItem(1)
+                                    }
+                                1 -> Marks(current, position, inPlayer = false, bookmarks, marks)
+                                else -> Related(current, related)
                             }
                         }
                     }
                 }
+                val overviewScroll = if (split) info else section
                 val album: @Composable () -> Unit = {
-                    AlbumPane(current, if (split) info else active, topInset, actions) { identity ->
+                    AlbumPane(current, overviewScroll, topInset, actions) { identity ->
                         val overview =
                             @Composable {
                                 identity()
-                                BookSummary(current, position, completed, expanded) {
+                                BookSummary(current, position, completed, expanded, overviewScroll) {
                                     expanded = !expanded
                                 }
                                 r.sharedBook
@@ -280,21 +286,46 @@ fun DetailScreen(id: String, topInset: Dp) {
                                 contentPadding =
                                     PaddingValues(start = indent, end = indent, bottom = 24.dp),
                             ) {
-                                item { overview() }
+                                item { Column { overview() } }
                             }
-                        else
-                            pages {
-                                overview()
-                                tabs()
-                            }
+                        else pages { overview() }
                     }
                 }
                 if (split)
                     SplitReader(
                         left = album,
-                        right = { Box(Modifier.padding(top = topInset)) { pages(tabs) } },
+                        right = { Box(Modifier.padding(top = topInset)) { pages {} } },
                     )
                 else album()
+            }
+        }
+    }
+}
+
+// The overview and selector share one scroll position. Each list keeps its own position
+// below them, even when the next section is empty or still loading.
+@Composable
+private fun AlbumSections(
+    outer: LazyListState,
+    inner: LazyListState,
+    tab: Int,
+    select: (Int) -> Unit,
+    overview: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val scroll = remember(outer, inner) { AlbumScrollConnection(outer, inner) }
+    TabBody(tab, 3, select, animateContent = false) {
+        LazyColumn(Modifier.fillMaxSize().nestedScroll(scroll), state = outer) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = indent)) {
+                    overview()
+                    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                        ChipLine(listOf("目录", "书签", "相关作品"), tab, select)
+                    }
+                }
+            }
+            item {
+                Box(Modifier.fillParentMaxHeight().fillMaxWidth()) { content() }
             }
         }
     }
@@ -306,6 +337,7 @@ private fun BookSummary(
     at: Long,
     completed: Completion?,
     expanded: Boolean,
+    overview: LazyListState,
     toggleIntro: () -> Unit,
 ) {
     val r = reader
@@ -348,36 +380,62 @@ private fun BookSummary(
     }
     if (!summary.isNullOrEmpty()) {
         var collapsible by remember(summary) { mutableStateOf(false) }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "简介",
-                Modifier.weight(1f).semantics { heading() },
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+        var summaryTop by remember { mutableIntStateOf(0) }
+        val action = if (expanded) "收起简介" else "展开简介"
+        val toggle =
             if (collapsible)
-                TextButton(toggleIntro, contentPadding = PaddingValues(horizontal = 3.dp)) {
-                    Text(if (expanded) "收起简介" else "展开简介", fontSize = 13.sp)
+                Modifier.clickable(
+                    interactionSource = null,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = action,
+                ) {
+                    // A tap near the end of a long description can remove a screenful of text.
+                    // Keep the heading reachable without moving a heading that's already visible.
+                    if (expanded && overview.firstVisibleItemScrollOffset > summaryTop)
+                        overview.requestScrollToItem(0, summaryTop)
+                    toggleIntro()
+                }
+            else Modifier
+        Column(
+            Modifier.fillMaxWidth()
+                .onPlaced { summaryTop = it.positionInParent().y.roundToInt().coerceAtLeast(0) }
+                .padding(top = 8.dp)
+                .then(toggle)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "简介",
+                    Modifier.weight(1f).semantics { heading() },
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (collapsible) {
+                    Text(action, color = colors.primary, fontSize = 13.sp)
                     ReaderIcon(
                         if (expanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more,
                         null,
                         Modifier.size(17.dp),
+                        tint = colors.primary,
                     )
                 }
+            }
+            SummaryParagraph(
+                summary,
+                expanded,
+                Modifier.fillMaxWidth().padding(bottom = 9.dp),
+            ) {
+                collapsible = it
+            }
         }
-        SummaryParagraph(
-            summary,
-            expanded,
-            Modifier.fillMaxWidth().padding(bottom = 9.dp),
-        ) { collapsible = it }
     }
 }
 
 @Composable
-private fun Related(book: Book, header: @Composable () -> Unit, list: LazyListState) {
+private fun Related(book: Book, list: LazyListState) {
     val r = reader
     val person = book.authors.firstOrNull()
     val series = book.series.firstOrNull()
@@ -400,7 +458,6 @@ private fun Related(book: Book, header: @Composable () -> Unit, list: LazyListSt
         state = list,
         contentPadding = PaddingValues(start = indent, end = indent, bottom = 18.dp),
     ) {
-        item { header() }
         items(related.items) { other ->
             BookRow(other, play = { r.play(other.itemId) })
         }

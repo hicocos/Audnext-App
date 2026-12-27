@@ -29,6 +29,16 @@ import kotlinx.coroutines.*
 
 internal data class ChapterPosition(val ms: Long, val playing: Boolean = false)
 
+@Composable
+internal fun albumMarks(bookId: String): List<SavedMark> {
+    val r = reader
+    return key(r.id, bookId) {
+        remember(r, bookId) { r.vm.dao.marks(r.id, bookId) }
+            .collectAsStateWithLifecycle(emptyList())
+            .value
+    }
+}
+
 // A saved position can locate a chapter. Only the matching live player can mark it playing.
 internal fun Book.chapterPosition(
     owner: String,
@@ -55,8 +65,9 @@ internal fun ChapterDirectory(
     book: Book,
     position: ChapterPosition?,
     inPlayer: Boolean,
-    header: @Composable () -> Unit = {},
     list: LazyListState = rememberLazyListState(),
+    saved: List<SavedMark> = albumMarks(book.itemId),
+    revealDirectory: suspend () -> Unit = {},
 ) {
     val r = reader
     val layout = book.timeline
@@ -67,9 +78,6 @@ internal fun ChapterDirectory(
     var grouping by remember { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var onlyMarked by rememberSaveable(book.itemId) { mutableStateOf(false) }
-    val saved by
-        remember(r, book.itemId) { r.vm.dao.marks(r.id, book.itemId) }
-            .collectAsStateWithLifecycle(emptyList())
     val markers =
         remember(layout, saved) {
             if (layout == null) emptyMap()
@@ -101,7 +109,7 @@ internal fun ChapterDirectory(
                     .orEmpty()
             if (reverse) selected.asReversed() else selected
         }
-    val offset = if (inPlayer) 0 else 2
+    val offset = if (inPlayer) 0 else 1
     var toolbarHeight by remember { mutableIntStateOf(0) }
     fun locate(index: Int) {
         scope.launch {
@@ -111,6 +119,7 @@ internal fun ChapterDirectory(
             withFrameNanos {}
             val count = layout?.sections?.size ?: return@launch
             val row = if (reverse) count - index - 1 else index
+            revealDirectory()
             list.scrollToItem(offset + row.coerceAtLeast(0), if (inPlayer) 0 else -toolbarHeight)
         }
     }
@@ -120,7 +129,10 @@ internal fun ChapterDirectory(
         if (words != lastSearch || onlyMarked != lastFilter) {
             lastSearch = words
             lastFilter = onlyMarked
-            if (words.isNotEmpty() || onlyMarked) list.scrollToItem(if (inPlayer) 0 else 1)
+            if (words.isNotEmpty() || onlyMarked) {
+                revealDirectory()
+                list.scrollToItem(0)
+            }
         }
     }
     LaunchedEffect(inPlayer, book.itemId) {
@@ -213,10 +225,7 @@ internal fun ChapterDirectory(
                 if (inPlayer) PaddingValues(bottom = 18.dp)
                 else PaddingValues(start = indent, end = indent, bottom = 28.dp),
         ) {
-            if (!inPlayer) {
-                item { header() }
-                stickyHeader(key = "chapter-tools") { toolbar() }
-            }
+            if (!inPlayer) stickyHeader(key = "chapter-tools") { toolbar() }
             if (layout == null || indices.isEmpty())
                 item {
                     StatusPanel(if (query.isBlank()) "当前没有可用章节" else "没有找到匹配的章节")
@@ -391,15 +400,11 @@ fun Marks(
     book: Book,
     position: Long,
     inPlayer: Boolean,
-    header: @Composable () -> Unit = {},
     list: LazyListState = rememberLazyListState(),
+    local: List<SavedMark> = albumMarks(book.itemId),
 ) {
     val r = reader
-
     val store = r.vm.bookmarks
-    val local by
-        remember(r, book.itemId) { r.vm.dao.marks(r.id, book.itemId) }
-            .collectAsStateWithLifecycle(emptyList())
     val network by r.connection.network.collectAsStateWithLifecycle()
     val status =
         fetch(book.itemId, refresh = network) {
@@ -442,11 +447,7 @@ fun Marks(
                 if (inPlayer) PaddingValues(bottom = 16.dp)
                 else PaddingValues(start = indent, end = indent, bottom = 28.dp),
         ) {
-            if (!inPlayer)
-                item {
-                    header()
-                    tools()
-                }
+            if (!inPlayer) item { tools() }
             if ((network == null || status.error != null))
                 item {
                     Hint("正在显示本机书签。重新连接后会自动补传。", Modifier.padding(vertical = 10.dp))

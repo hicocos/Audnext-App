@@ -2,20 +2,49 @@ package com.audnext.reader.feature
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+/**
+ * Scroll the overview out before advancing the active list. Downward drags follow Compose's
+ * normal order, with the list consuming the drag first and the overview taking the remainder.
+ */
+internal class AlbumScrollConnection(
+    private val overview: ScrollableState,
+    private val entries: ScrollableState,
+) : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y >= 0f || !overview.canScrollForward) return Offset.Zero
+        return Offset(0f, -overview.dispatchRawDelta(-available.y))
+    }
+
+    // Continue a drag or fling that began on the overview into the active list.
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (available.y >= 0f || overview.canScrollForward || !entries.canScrollForward)
+            return Offset.Zero
+        return Offset(0f, -entries.dispatchRawDelta(-available.y))
+    }
+}
 
 /** Fade just the edge with more rows. Keep the pinned directory toolbar fully opaque. */
 @Composable
