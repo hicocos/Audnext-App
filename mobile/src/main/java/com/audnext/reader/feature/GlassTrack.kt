@@ -1,5 +1,6 @@
 package com.audnext.reader.feature
 
+import android.os.Build
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -12,10 +13,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -39,6 +46,19 @@ internal class DockLens(
 }
 
 internal val LocalDockLens = compositionLocalOf<DockLens?> { null }
+
+/** Android 8 can replace an outer outline clip with the one on the child artwork or lens. */
+internal fun Modifier.clipNestedPill(): Modifier {
+    if (Build.VERSION.SDK_INT >= 28) return clip(CircleShape)
+    return drawWithCache {
+        val mask = Path().apply {
+            addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(size.minDimension / 2f)))
+        }
+        onDrawWithContent {
+            clipPath(mask) { this@onDrawWithContent.drawContent() }
+        }
+    }
+}
 
 internal fun slotAt(position: Float, width: Float, count: Int, rtl: Boolean): Float {
     if (count <= 1 || width <= 0f) return 0f
@@ -149,7 +169,7 @@ internal fun GlassTrack(
                     glass.dark -> lerp(colors.primary, colors.primaryContainer, .34f)
                     else -> lerp(colors.primary, colors.primaryContainer, .80f)
                 }
-            Box(Modifier.matchParentSize().padding(pad).clip(CircleShape)) {
+            Box(Modifier.matchParentSize().padding(pad).clipNestedPill()) {
                 Box(
                     Modifier.offset { IntOffset((center.value * slot.toPx()).roundToInt(), 0) }
                         .width(slot)

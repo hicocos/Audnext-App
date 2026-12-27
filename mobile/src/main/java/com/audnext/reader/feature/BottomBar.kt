@@ -398,7 +398,7 @@ private fun RowScope.PlaybackButton(fold: Hinge, reading: State<PlayState>) {
             Box(
                 Modifier.size(44.dp)
                     .shadow(1.dp, CircleShape)
-                    .clip(CircleShape)
+                    .clipNestedPill()
                     .background(colors.primary),
                 contentAlignment = Alignment.Center,
             ) {
