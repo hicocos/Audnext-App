@@ -6,6 +6,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -122,20 +123,20 @@ internal fun AppearanceOptions() {
             accents +
                 Accent(
                     "wallpaper",
-                    "壁纸",
+                    "系统动态取色",
                     dynamicLightColorScheme(context).primary,
                     dynamicDarkColorScheme(context).primary,
                 )
         } else accents
     Hint("主题色", Modifier.padding(start = 10.dp, top = 4.dp))
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    FlowRow(
+        Modifier.fillMaxWidth().selectableGroup().padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for (accent in choices) {
             val current = accent.key == r.prefs.accent
             Column(
-                Modifier.widthIn(min = 54.dp)
+                Modifier.widthIn(min = 48.dp)
                     .clip(round)
                     .selectable(
                         current,
@@ -144,19 +145,20 @@ internal fun AppearanceOptions() {
                             r.preferences { it.copy(accent = accent.key) }
                         },
                     )
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    Modifier.size(35.dp).background(accent.day, CircleShape),
+                    Modifier.size(35.dp)
+                        .background(if (glass.dark) accent.night else accent.day, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (current)
                         ReaderIcon(
                             R.drawable.ic_check,
                             null,
-                            tint = Color.White,
+                            tint = if (glass.dark) Color.Black else Color.White,
                             modifier = Modifier.size(22.dp),
                         )
                 }
@@ -167,8 +169,21 @@ internal fun AppearanceOptions() {
     SwitchRow("深色模式使用纯黑背景", r.prefs.trueBlack) { value ->
         r.preferences { it.copy(trueBlack = value) }
     }
+    PlayerColorSwitch()
     NightPlayerSwitch()
     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = colors.outlineVariant)
+}
+
+@Composable
+internal fun PlayerColorSwitch() {
+    val r = reader
+    SwitchRow(
+        "播放器跟随封面取色",
+        r.prefs.playerCoverColors,
+        if (r.prefs.nightPlayer && r.prefs.playerCoverColors) "夜间播放器开启时暂停取色" else null,
+    ) { value ->
+        r.preferences { it.copy(playerCoverColors = value) }
+    }
 }
 
 @Composable

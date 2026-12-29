@@ -59,6 +59,7 @@ internal fun ReaderBottomBar(route: String) {
         remember(r, snapshot) {
             derivedStateOf { r.dockBook(snapshot.value) }
         }
+    val jacket = rememberJacket(cover, large = false, player = true)
     val buttons: @Composable RowScope.() -> Unit = {
         Destination(0, "首页", selected == "home", R.drawable.ic_home, R.drawable.ic_home_filled) {
             r.selectBottomItem("home")
@@ -72,7 +73,9 @@ internal fun ReaderBottomBar(route: String) {
         ) {
             r.selectBottomItem("discover")
         }
-        PlaybackButton(fold, snapshot)
+        CompositionLocalProvider(LocalJacket provides jacket) {
+            PlaybackButton(fold, snapshot)
+        }
         Destination(
             3,
             "书架",
@@ -120,8 +123,8 @@ internal fun ReaderBottomBar(route: String) {
                 .padding(start = 13.dp, end = 13.dp, top = 7.dp, bottom = 11.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val jacket = rememberJacket(cover, large = false)
-            CompositionLocalProvider(LocalJacket provides jacket) {
+            val wash = jacket.takeIf { glass.clear && colors.surface != Color.Black }
+            CompositionLocalProvider(LocalJacket provides wash) {
                 GlassTrack(
                     selectedSlot,
                     5,
@@ -298,6 +301,7 @@ private fun RowScope.PlaybackButton(fold: Hinge, reading: State<PlayState>) {
     val motion = LocalPlayerMotion.current
     val lens = LocalDockLens.current
     val book = r.dockBook(snapshot)
+    val accent = playerTint(LocalJacket.current).copy(alpha = 1f)
     val playing = state?.playRequested == true
     val position = state?.positionMs ?: book?.card?.progressMs
     val progress = fraction(position ?: 0L, state?.timeline?.durationMs ?: book?.durationMs)
@@ -374,12 +378,11 @@ private fun RowScope.PlaybackButton(fold: Hinge, reading: State<PlayState>) {
                     translationY = -(2.dp.toPx() * touch)
                     alpha = 1f - glide(0f, .14f, rise)
                 }
-                .transportReflection(playing, colors.primary)
+                .transportReflection(playing, accent)
                 .liquid(GlassKind.Orb, reactive = true)
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
-            val accent = colors.primary
             val track = colors.outlineVariant
             Canvas(Modifier.matchParentSize()) {
                 val width = 2.dp.toPx()
@@ -399,7 +402,7 @@ private fun RowScope.PlaybackButton(fold: Hinge, reading: State<PlayState>) {
                 Modifier.size(44.dp)
                     .shadow(1.dp, CircleShape)
                     .clipNestedPill()
-                    .background(colors.primary),
+                    .background(accent),
                 contentAlignment = Alignment.Center,
             ) {
                 if (book != null) TransitionArt(book, large = false)

@@ -55,6 +55,7 @@ data class Preferences(
     val accent: String = "forest",
     val homeActions: List<String>? = null,
     val trueBlack: Boolean = false,
+    val playerCoverColors: Boolean = true,
     val nightPlayer: Boolean = false,
     val sidePlayer: Boolean = true,
     val privateWidget: Boolean = false,

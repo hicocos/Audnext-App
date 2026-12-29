@@ -61,6 +61,23 @@ class GlassRenderingTest {
     }
 
     @Test
+    fun onlyActualPlayerArtworkSuppliesAnAccent() {
+        val bitmap = render { drawRect(Color.Red) }.asAndroidBitmap()
+        val jacket = JacketSource("book", "v1", "cover", player = true)
+        jacket.sample(bitmap)
+        val hue = requireNotNull(jacket.light?.hue)
+        assertTrue(playerAccent(hue, false).red > .5f)
+        val preview = JacketSource("book", "v1", "cover")
+        preview.sample(bitmap)
+        assertNull(preview.light?.hue)
+        val newer = JacketSource("book", "v2", "other", player = true)
+        assertNull(newer.light)
+        newer.fallback("封面加载失败")
+        assertNull(newer.light?.hue)
+        assertEquals(hue, jacket.light?.hue)
+    }
+
+    @Test
     fun aRecycledCoverDoesNotInvalidateItsLastSafeColours() {
         val bitmap = render { drawRect(Color.Cyan) }.asAndroidBitmap()
         val jacket = JacketSource("book", "version", null)

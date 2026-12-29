@@ -36,7 +36,7 @@ internal fun SeekLens(held: Boolean, track: GlassSource?, ratio: Float, atMark: 
             if (held && animate) spring(.78f, 385f) else snap(),
             label = "seek direction",
         )
-    val thumb = if (glass.dark) Color(0xFFBEFFF1) else Color.White
+    val thumb = if (glass.dark) colors.primaryContainer else Color.White
     Box(
         Modifier.size(width = 28.dp, height = 21.dp)
             .graphicsLayer {

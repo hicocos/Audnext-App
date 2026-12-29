@@ -180,6 +180,7 @@ class Reader internal constructor(
     val id = connection.id
     var playerBeside by mutableStateOf(false)
     internal var presentation: PlayerMotion? = null
+    internal var playerJacket by mutableStateOf<JacketSource?>(null)
     val api
         get() = connection.reader
 

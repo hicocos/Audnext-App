@@ -114,11 +114,20 @@ internal fun Modifier.liquid(
                 label = "glass contact",
             )
         else null
-    val base =
+    val neutral =
         if (tint.isSpecified) tint else if (dark) colors.surfaceContainerHigh else Color.White
+    // The software lens samples the original grid. Add the album colour to its coating
+    // without regenerating the grid or the refraction map for each animation frame.
+    val amount = if (tint.isSpecified) 0f else context.coverStrength
+    val base =
+        if (amount == 0f) neutral
+        else lerp(neutral, colors.primaryContainer, amount * if (legacy != null) .78f else .36f)
+    val opacity = if (dark) kind.dark else kind.light
     val coating =
         base.copy(
-            alpha = if (!context.clear) 1f else base.alpha * if (dark) kind.dark else kind.light
+            alpha = if (!context.clear) 1f
+            else if (legacy != null) base.alpha * (opacity + (1f - opacity) * .51f * amount)
+            else base.alpha * opacity
         )
     val contact =
         if (press == null || pressure == null) this

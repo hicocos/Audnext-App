@@ -31,6 +31,7 @@ internal data class GlassContext(
     val page: GlassSource? = null,
     val softWallpaper: SoftWallpaper? = null,
     val field: ImageBitmap? = null,
+    val coverStrength: Float = 0f,
 ) {
     val enabled
         get() = options.liquidGlass

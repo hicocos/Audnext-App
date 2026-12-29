@@ -68,7 +68,7 @@ fun PlayerScreen() {
     val layout = state.timeline
     val jumpFeedback = remember(book?.itemId) { JumpFeedback() }
     CompositionLocalProvider(LocalJumpFeedback provides jumpFeedback) {
-        ArtworkBackdrop(book ?: r.firstPlay) {
+        PlayerBackdrop(book ?: r.firstPlay) {
             Column(
                 Modifier.fillMaxSize()
                     .then(
@@ -76,6 +76,7 @@ fun PlayerScreen() {
                             Modifier.windowInsetsPadding(
                                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
                             )
+                        else if (colors.surface == Color.Black) Modifier.background(Color.Black)
                         else
                             Modifier.background(
                                 Brush.verticalGradient(
@@ -411,7 +412,7 @@ private fun PlayerCover(book: Book, width: Dp) {
                         15.dp,
                         RoundedCornerShape(21.dp),
                         ambientColor = colors.primary.copy(alpha = .48f),
-                        spotColor = Color(0xFF174939),
+                        spotColor = colors.primary,
                     )
             )
     ) {

@@ -298,7 +298,7 @@ fun DetailScreen(id: String, topInset: Dp) {
                         else pages { overview() }
                     }
                 }
-                ArtworkBackdrop(current) {
+                ArtworkBackdrop(rememberJacket(current, large = true)) {
                     if (split)
                         SplitReader(
                             left = album,

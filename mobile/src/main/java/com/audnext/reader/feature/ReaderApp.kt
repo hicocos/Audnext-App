@@ -484,7 +484,11 @@ private fun Connected(
             }
         }
         LinkDestination()
-        if (r.sheet != null) PlayerSheets()
+        if (r.sheet != null) {
+            val jacket = r.playerJacket
+            if (jacket != null) PlayerTheme(jacket) { PlayerSheets() }
+            else PlayerSheets()
+        }
         vm.noteDraft
             ?.takeIf { it.owner == r.id }
             ?.let { draft ->

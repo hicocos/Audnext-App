@@ -87,6 +87,8 @@ private val night =
         inversePrimary = Color(0xFF006857),
     )
 
+internal val nightPlayerColors = readingColors(night, "forest", dark = true, black = true, bedtime = true)
+
 // Desktop v0.3 pairs the tide with blue ink and mint glass. Explicit theme
 // colours, true black and the warm night player keep their own palettes.
 private fun coastalColors(base: ColorScheme, dark: Boolean): ColorScheme =
@@ -273,7 +275,7 @@ internal fun BookArt(
                 .background(colors.surfaceContainerHigh)
         ) {
             if (source == null || failed) {
-                if (target != null) LaunchedEffect(target) { target.fallback(book.title) }
+                if (target != null) LaunchedEffect(target, book.title) { target.fallback(book.title) }
                 IllustratedBookTitle(book, Modifier.matchParentSize())
             } else {
                 // Share the decoded print between the cover, touch lens and colour sampling.

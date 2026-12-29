@@ -80,7 +80,9 @@ internal fun Modifier.glassJacket(
         } else null
     return then(if (touch != null && overlay == null) Modifier.observeLight(touch) else Modifier)
         .then(
-            if (large && jacket != null) Modifier.jacketGlow(jacket, light, ui.dark) else Modifier
+            if (large && jacket != null && colors.surface != Color.Black)
+                Modifier.jacketGlow(jacket, light, ui.dark)
+            else Modifier
         )
         .shadow(
             if (large) 10.dp else 3.dp,

@@ -2,6 +2,7 @@ package com.audnext.reader.feature
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -14,7 +15,6 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntSize
-import com.audnext.reader.domain.Book
 import kotlin.math.roundToInt
 
 /** Limit the wash beneath labels, independently of the saturation and lightness of the jacket. */
@@ -128,20 +128,26 @@ internal fun Modifier.jacketWash(
  */
 @Composable
 internal fun ArtworkBackdrop(
-    book: Book?,
-    large: Boolean = true,
+    jacket: JacketSource?,
+    player: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val ui = glass
-    val jacket = rememberJacket(book, large)
-    val scene = key(jacket) { rememberGlassSource(jacket != null && ui.wallpaper != null, offscreen = true) }
+    val black = colors.surface == Color.Black
+    val wash = jacket != null && ui.clear && !black && (!player || ui.coverStrength > 0f)
+    val scene = key(jacket) { rememberGlassSource(wash && ui.wallpaper != null, offscreen = true) }
     Box(Modifier.fillMaxSize()) {
-        if (jacket != null) {
+        if (player && (black || !ui.clear)) Box(Modifier.matchParentSize().background(colors.surface))
+        if (wash) {
             Box(
                 Modifier.matchParentSize()
                     .clearAndSetSemantics {}
                     .clipToBounds()
                     .glassSource(scene, ui.wallpaper)
+                    .then(
+                        if (player) Modifier.background(colors.primaryContainer.copy(alpha = .50f * ui.coverStrength))
+                        else Modifier
+                    )
                     .jacketWash(jacket, ui.dark)
             )
         }

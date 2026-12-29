@@ -176,6 +176,7 @@ internal fun MoreActions(state: PlayState, book: Book, close: () -> Unit) {
                 r.go("report/player/${book.itemId}")
             }
             HorizontalDivider(color = colors.outlineVariant)
+            PlayerColorSwitch()
             NightPlayerSwitch()
             RowItem(R.drawable.ic_settings, "播放设置") { r.go("preferences/playback") }
         }

@@ -5,12 +5,14 @@ package com.audnext.reader.feature
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -64,7 +66,8 @@ internal fun BrowsingLayout(route: String?, modifier: Modifier, content: @Compos
             if (show) {
                 if (split) Spacer(Modifier.width(divider))
                 else VerticalDivider(color = colors.outlineVariant)
-                Box(Modifier.width(width).fillMaxHeight()) {
+                val edge = if (glass.enabled) Modifier.clip(RoundedCornerShape(26.dp)) else Modifier
+                Box(Modifier.width(width).fillMaxHeight().then(edge)) {
                     WidePlayer()
                 }
             }
@@ -102,11 +105,12 @@ private fun WidePlayer() {
         val panelWidth = maxWidth
         val artSize =
             if (splitDirectory) (maxHeight * .14f).coerceIn(90.dp, 164.dp)
-            else (maxHeight - 375.dp).coerceIn(72.dp, minOf(248.dp, maxWidth * .7f))
+            else (maxHeight - 420.dp).coerceIn(72.dp, minOf(248.dp, maxWidth * .7f))
         val compactArt = splitDirectory || artSize < 145.dp
-        ArtworkBackdrop(book, large = !compactArt) {
+        PlayerBackdrop(book, side = true, large = !compactArt) {
             val background =
-                if (glass.enabled) Modifier.liquid(GlassKind.Panel, 26.dp)
+                if (colors.surface == Color.Black) Modifier.background(Color.Black)
+                else if (glass.enabled) Modifier.liquid(GlassKind.Panel, 26.dp)
                 else
                     Modifier.background(
                         Brush.verticalGradient(listOf(colors.surfaceContainerLow, colors.surface))
