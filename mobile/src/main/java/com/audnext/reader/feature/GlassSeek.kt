@@ -45,6 +45,7 @@ internal fun GlassSeekReadout(
     previewMs: Long,
     mark: Long?,
     note: String?,
+    enabled: Boolean,
     source: () -> Unit,
 ) {
     val motion = glass.motion
@@ -77,7 +78,7 @@ internal fun GlassSeekReadout(
             summary,
             Modifier.graphicsLayer { alpha = (1f - reveal.value).coerceIn(0f, 1f) }
                 .clip(CircleShape)
-                .clickable(enabled = !seeking, onClickLabel = "切换播放来源", onClick = source)
+                .clickable(enabled = enabled && !seeking, onClickLabel = "切换播放来源", onClick = source)
                 .padding(horizontal = 8.dp, vertical = 3.dp),
             maxLines = 2,
         )

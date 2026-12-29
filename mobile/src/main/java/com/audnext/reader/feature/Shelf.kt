@@ -82,7 +82,7 @@ private fun InProgress() {
                 BookRow(
                     title,
                     title.subtitle(heard.position().bookMs),
-                    play = { r.play(title.itemId, offline = true) },
+                    play = { r.play(title, offline = true, previewMs = heard.position().bookMs) },
                 )
             }
         }
@@ -146,7 +146,7 @@ private fun InProgress() {
                 BookRow(
                     book,
                     book.subtitle(entry.position().bookMs),
-                    play = { r.play(book.itemId) },
+                    play = { r.play(book, previewMs = entry.position().bookMs) },
                 )
             }
             items(entries.filterNot { it.itemId == active?.itemId }, key = { it.itemId }) { item
@@ -156,7 +156,7 @@ private fun InProgress() {
                 BookRow(
                     book,
                     book.subtitle(last?.position()?.bookMs ?: item.position?.bookMs),
-                    play = { r.play(book.itemId) },
+                    play = { r.play(book, previewMs = last?.position()?.bookMs ?: item.position?.bookMs) },
                     recentRevision = item.revision,
                 )
             }
@@ -194,7 +194,7 @@ fun HistoryScreen() {
                             BookRow(
                                 book,
                                 summary + if (entry.unconfirmed) " · 本机进度" else "",
-                                play = { r.play(book.itemId) },
+                                play = { r.play(book, previewMs = entry.position().bookMs) },
                             )
                         }
                     }
@@ -412,7 +412,7 @@ fun DownloadsScreen(header: Boolean = true) {
                             Modifier.weight(1f),
                         )
                         if (ready && row.valid(now)) {
-                            FilledTonalButton({ r.play(book.itemId, offline = true) }) {
+                            FilledTonalButton({ r.play(book, offline = true) }) {
                                 ReaderIcon(R.drawable.ic_play_arrow, null, Modifier.size(18.dp))
                                 Text("离线播放")
                             }

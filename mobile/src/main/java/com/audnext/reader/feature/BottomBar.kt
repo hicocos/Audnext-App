@@ -54,7 +54,7 @@ internal fun ReaderBottomBar(route: String) {
     val r = reader
     val selected = if (route in mainSections) route else r.section
     val fold = LocalHinge.current
-    val snapshot = r.controls.state.collectAsStateWithLifecycle()
+    val snapshot = r.controls.display.collectAsStateWithLifecycle()
     val cover by
         remember(r, snapshot) {
             derivedStateOf { r.dockBook(snapshot.value) }
@@ -357,7 +357,7 @@ private fun RowScope.PlaybackButton(fold: Hinge, reading: State<PlayState>) {
                                 state.itemId?.let(r.controls::resume)
                             r.go("player")
                         }
-                        book != null -> r.play(book.itemId, expand = true)
+                        book != null -> r.play(book, expand = true)
                         else -> r.tab("discover")
                     }
                 },

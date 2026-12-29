@@ -128,12 +128,14 @@ internal fun PlayerStage(motion: PlayerMotion?, snackbar: SnackbarHostState) {
 @Composable
 private fun FlightTitle(motion: PlayerMotion) {
     val r = reader
-    val live = r.controls.state.collectAsStateWithLifecycle()
+    val live = r.controls.display.collectAsStateWithLifecycle()
     val title by
         remember(r, live) {
             derivedStateOf {
                 val state = live.value
-                state.book?.takeIf { state.owner == r.id }?.title ?: r.firstPlay?.title.orEmpty()
+                if (state.owner == r.id && (state.opening || state.itemId != null))
+                    state.book?.title.orEmpty()
+                else r.firstPlay?.title.orEmpty()
             }
         }
     val window = LocalWindowInfo.current.containerSize

@@ -41,10 +41,17 @@ private val playerBesideRoutes =
 internal fun BrowsingLayout(route: String?, modifier: Modifier, content: @Composable () -> Unit) {
     val r = reader
     val fold = LocalHinge.current
-    val state = r.controls.state.collectAsStateWithLifecycle()
+    val state = r.controls.display.collectAsStateWithLifecycle()
     val item by
         remember(r, state) {
             derivedStateOf { state.value.itemId?.takeIf { state.value.owner == r.id } }
+        }
+    val pending by
+        remember(r, state) {
+            derivedStateOf {
+                val live = state.value
+                live.owner == r.id && (live.opening || live.error != null)
+            }
         }
     BoxWithConstraints(modifier) {
         val split =
@@ -55,7 +62,7 @@ internal fun BrowsingLayout(route: String?, modifier: Modifier, content: @Compos
         val hasSpace = split || maxWidth >= 830.dp && maxHeight >= 430.dp
         val beside = hasSpace && r.prefs.sidePlayer && route in playerBesideRoutes && !fold.tabletop
         SideEffect { r.playerBeside = beside }
-        val show = beside && item != null
+        val show = beside && (item != null || pending)
         val divider = if (split) fold.width + 16.dp else 1.dp
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
@@ -78,11 +85,11 @@ internal fun BrowsingLayout(route: String?, modifier: Modifier, content: @Compos
 @Composable
 private fun WidePlayer() {
     val r = reader
-    val state by r.controls.state.collectAsStateWithLifecycle()
+    val state by r.controls.display.collectAsStateWithLifecycle()
     val book = state.book
     val timeline = state.timeline
     if (state.owner != r.id) return
-    if (book == null || timeline == null) {
+    if (timeline == null && !state.opening) {
         Column(
             Modifier.fillMaxSize()
                 .verticalScroll(rememberScrollState())
@@ -90,8 +97,7 @@ private fun WidePlayer() {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (state.error == null) Pending(state.preparing ?: "正在打开音频")
-            else
+            if (state.error != null)
                 StatusPanel("暂时无法播放", state.error, R.drawable.ic_headset_off, "查看播放器") {
                     r.go("player")
                 }
@@ -107,6 +113,7 @@ private fun WidePlayer() {
             if (splitDirectory) (maxHeight * .14f).coerceIn(90.dp, 164.dp)
             else (maxHeight - 420.dp).coerceIn(72.dp, minOf(248.dp, maxWidth * .7f))
         val compactArt = splitDirectory || artSize < 145.dp
+        val titleInControls = state.opening && PlayerReadout(state).chapter == null
         PlayerBackdrop(book, side = true, large = !compactArt) {
             val background =
                 if (colors.surface == Color.Black) Modifier.background(Color.Black)
@@ -121,7 +128,9 @@ private fun WidePlayer() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        if (state.finished) "播放完毕" else if (state.playRequested) "正在收听" else "播放器",
+                        state.preparing
+                            ?: if (state.finished) "播放完毕"
+                            else if (state.playRequested) "正在收听" else "播放器",
                         Modifier.weight(1f),
                         color = colors.primary,
                         fontSize = 17.sp,
@@ -129,6 +138,7 @@ private fun WidePlayer() {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (state.opening) Action(R.drawable.ic_close, "取消本次播放") { r.controls.stop() }
                     Action(R.drawable.ic_open_in_full, "展开播放器") { r.go("player") }
                 }
                 val sizeModifier =
@@ -139,7 +149,8 @@ private fun WidePlayer() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    if (compactArt) {
+                    if (book == null) WaitingCover(artSize)
+                    else if (compactArt && !titleInControls) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .then(
@@ -174,7 +185,7 @@ private fun WidePlayer() {
                                     Hint(byline, maxLines = 1, color = colors.onSecondaryContainer)
                                 ProgressLine(
                                     state.positionMs,
-                                    timeline.durationMs,
+                                    timeline?.durationMs ?: book.durationMs,
                                     Modifier.padding(top = 5.dp),
                                 )
                             }
@@ -183,7 +194,7 @@ private fun WidePlayer() {
                         BookArt(
                             book,
                             Modifier.size(artSize).clickable { r.book(book.itemId) },
-                            large = true,
+                            large = !compactArt,
                             fitJacket = true,
                         )
                         val line =
@@ -192,14 +203,14 @@ private fun WidePlayer() {
                                     .filter(String::isNotBlank)
                                     .joinToString(" · ")
                             } else book.title
-                        if (line.isNotBlank())
+                        if (!titleInControls && line.isNotBlank())
                             Hint(line, Modifier.padding(top = 13.dp), maxLines = 1)
                     }
                     Spacer(Modifier.height(16.dp))
-                    PlayerControls(state, book, timeline, true)
+                    PlayerControls(state, true)
                     Spacer(Modifier.height(10.dp))
                 }
-                if (splitDirectory) {
+                if (splitDirectory && book != null && !state.opening) {
                     HorizontalDivider(color = colors.outlineVariant)
                     Box(Modifier.weight(1f)) {
                         ChapterDirectory(book, book.chapterPosition(r.id, state), inPlayer = true)

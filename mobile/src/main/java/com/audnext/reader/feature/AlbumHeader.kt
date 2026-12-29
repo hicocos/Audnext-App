@@ -540,7 +540,7 @@ internal fun AlbumPlayback(
         }
         ReaderButton(
             {
-                if (playing) r.go("player") else r.play(book.itemId, at = if (restart) 0L else null)
+                if (playing) r.go("player") else r.play(book, at = if (restart) 0L else null, previewMs = at)
             },
             (if (fill) Modifier.weight(1f) else Modifier).heightIn(min = 48.dp),
             enabled = enabled,

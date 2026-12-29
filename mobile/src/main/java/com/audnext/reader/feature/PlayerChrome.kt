@@ -31,9 +31,9 @@ internal fun GlassPlayerHeader(state: PlayState) {
     val book = state.book
     val heading =
         when {
-            book == null -> "播放器"
             state.error != null -> "播放遇到问题"
             state.preparing != null -> state.preparing.ifBlank { "正在准备" }
+            book == null -> "播放器"
             state.chapterTitle.isNotBlank() && state.chapterTitle != book.title -> book.title
             state.finished -> "已听完"
             state.playing -> "正在收听"
@@ -104,13 +104,25 @@ internal fun GlassPlayerHeader(state: PlayState) {
                 }
             }
         }
-        PlayerTrackHeart(state, Modifier.align(Alignment.CenterEnd).size(small).liquid(reactive = true))
+        PlayerHeaderAction(state, Modifier.align(Alignment.CenterEnd).size(small).liquid(reactive = true))
     }
 }
 
 @Composable
-internal fun PlayerTrackHeart(state: PlayState, modifier: Modifier) {
+internal fun PlayerHeaderAction(state: PlayState, modifier: Modifier) {
     val r = reader
+    if (state.opening) {
+        IconButton(
+            onClick = {
+                r.controls.stop()
+                r.back()
+            },
+            modifier = modifier,
+        ) {
+            ReaderIcon(R.drawable.ic_close, "取消本次播放", Modifier.size(24.dp))
+        }
+        return
+    }
     if (!r.site.trackFavorites) return
     val album = state.favoriteAlbum(r.id) ?: return
 

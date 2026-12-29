@@ -236,7 +236,7 @@ internal fun BookmarkIndex() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         FilledTonalButton({
                             r.play(
-                                mark.bookId,
+                                book ?: Book(mark.bookId, "有声书"),
                                 mark.bookMs,
                                 version = mark.position().mediaVersionId,
                             )

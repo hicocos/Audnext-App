@@ -112,6 +112,16 @@ internal enum class SearchScope(val label: String, val entityKind: String? = nul
     }
 }
 
+private const val ALL_LIBRARIES = "全部书库"
+
+internal class LibraryScope(libraries: List<Library>, selectedId: String?) {
+    val canSwitch = libraries.size > 1
+    // The sole library names the current scope without changing the saved search filter.
+    val name =
+        if (canSwitch) libraries.find { it.libraryId == selectedId }?.name ?: ALL_LIBRARIES
+        else libraries.singleOrNull()?.name
+}
+
 internal enum class ListeningFilter(val label: String, val query: String?) {
     All("全部", null),
     NotStarted("未开始", "not_started"),
@@ -152,19 +162,19 @@ fun FindScreen() {
     var progress by rememberSaveable { mutableStateOf(ListeningFilter.All) }
     val sorts = BookSort.available(debounced.isNotBlank(), r.site.recentItemSort)
     val sort = BookSort.selected(sorts, r.prefs)
-    var showLibraries by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val request = remember { FocusRequester() }
     val focus = LocalFocusManager.current
     val history = r.prefs.searchHistory[library ?: "*"].orEmpty()
-    val currentLibrary = r.libraries.find { it.libraryId == library }?.name ?: "全部书库"
+    val libraryScope = r.libraryScope
     val hasLocal = r.availableInLibrary.isNotEmpty()
     val scopes = SearchScope.available(hasLocal)
     val scope = selected.takeIf { it in scopes } ?: SearchScope.Books
     LaunchedEffect(hasLocal) { if (selected !in scopes) selected = SearchScope.Books }
     val network by r.connection.network.collectAsStateWithLifecycle()
     val offline = hasLocal && (network == null || scope == SearchScope.Local)
+    var showLibraries by remember(libraryScope.canSwitch, offline) { mutableStateOf(false) }
     fun rememberSearch(q: String) {
         if (q.isNotBlank()) r.vm.launch { r.vm.settings.remember(r.id, library, q) }
     }
@@ -192,16 +202,7 @@ fun FindScreen() {
     Column(Modifier.fillMaxSize()) {
         Header("找书") {
             if (offline) TextButton({ r.go("downloads") }) { Text("下载中心") }
-            else
-                TextButton({ showLibraries = true }) {
-                    Text(
-                        currentLibrary,
-                        Modifier.widthIn(max = 148.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    ReaderIcon(R.drawable.ic_expand_more, null, Modifier.size(18.dp))
-                }
+            else LibraryHeader(libraryScope) { showLibraries = true }
         }
         Column(Modifier.padding(horizontal = indent)) {
             SearchBox(
@@ -573,7 +574,7 @@ private fun BookGrid(
                             else
                                 ({
                                     onChoose()
-                                    r.play(book.itemId, offline = true.takeIf { localOnly })
+                                    r.play(book, offline = true.takeIf { localOnly })
                                 }),
                         onOpen = {
                             onChoose()
@@ -648,6 +649,24 @@ internal fun EntityLine(type: String, entity: EntityRow, onSelect: () -> Unit = 
 }
 
 @Composable
+internal fun LibraryHeader(scope: LibraryScope, open: () -> Unit) {
+    val name = scope.name ?: return
+    if (scope.canSwitch) {
+        TextButton(open) {
+            Text(
+                name,
+                Modifier.widthIn(max = 148.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ReaderIcon(R.drawable.ic_expand_more, null, Modifier.size(18.dp))
+        }
+    } else {
+        Hint(name, Modifier.padding(end = 12.dp).widthIn(max = 148.dp), maxLines = 1)
+    }
+}
+
+@Composable
 internal fun LibraryPicker(close: () -> Unit) {
     val r = reader
     val library = r.prefs.libraryId
@@ -655,7 +674,7 @@ internal fun LibraryPicker(close: () -> Unit) {
     Sheet("切换书库", { close() }) {
         LazyColumn {
             item {
-                LibraryChoice("全部书库", library == null) {
+                LibraryChoice(ALL_LIBRARIES, library == null) {
                     close()
                     r.preferences { it.copy(libraryId = null) }
                 }

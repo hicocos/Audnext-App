@@ -279,7 +279,7 @@ fun DetailScreen(id: String, topInset: Dp) {
                                             )
                                             if (target != null)
                                                 TextButton({
-                                                    r.play(id, target, version = link.version)
+                                                    r.play(current, target, version = link.version)
                                                 }) {
                                                     Text("从这里听")
                                                 }
@@ -468,7 +468,7 @@ private fun Related(book: Book, list: LazyListState) {
         contentPadding = PaddingValues(start = indent, end = indent, bottom = 18.dp),
     ) {
         items(related.items) { other ->
-            BookRow(other, play = { r.play(other.itemId) })
+            BookRow(other, play = { r.play(other) })
         }
         item { related.Tail("暂无相关作品") }
     }

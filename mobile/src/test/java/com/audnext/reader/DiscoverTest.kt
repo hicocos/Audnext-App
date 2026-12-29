@@ -2,8 +2,10 @@ package com.audnext.reader
 
 import com.audnext.reader.core.json
 import com.audnext.reader.domain.Book
+import com.audnext.reader.domain.Library
 import com.audnext.reader.domain.Site
 import com.audnext.reader.feature.BookSort
+import com.audnext.reader.feature.LibraryScope
 import com.audnext.reader.feature.ListeningFilter
 import com.audnext.reader.feature.SearchScope
 import com.audnext.reader.feature.discoverSelection
@@ -12,6 +14,35 @@ import org.junit.Test
 
 class DiscoverTest {
     private val books = List(60) { Book("id-$it", "Book $it") }
+
+    @Test
+    fun noVisibleLibrariesHaveNoLabelOrSwitcher() {
+        val scope = LibraryScope(emptyList(), "previous")
+        assertNull(scope.name)
+        assertFalse(scope.canSwitch)
+    }
+
+    @Test
+    fun onlyVisibleLibraryIsNamedEvenWithAnAllOrStaleSelection() {
+        val library = Library("only", "有声书")
+        for (id in listOf(null, "only", "previous")) {
+            val scope = LibraryScope(listOf(library), id)
+            assertEquals(library.name, scope.name)
+            assertFalse(scope.canSwitch)
+        }
+    }
+
+    @Test
+    fun multipleLibrariesKeepAllAndIndividualScopes() {
+        val libraries = listOf(Library("a", "故事"), Library("b", "历史"))
+        val all = LibraryScope(libraries, null)
+        assertTrue(all.canSwitch)
+        assertEquals("全部书库", all.name)
+        val selected = LibraryScope(libraries, "b")
+        assertTrue(selected.canSwitch)
+        assertEquals("历史", selected.name)
+        assertEquals(all.name, LibraryScope(libraries, "previous").name)
+    }
 
     @Test
     fun recentSortIsAvailableForBrowsingAndSearchOnlyWhenAdvertised() {

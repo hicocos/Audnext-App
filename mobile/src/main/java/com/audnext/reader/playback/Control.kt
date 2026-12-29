@@ -10,20 +10,23 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.audnext.reader.data.explain
 import com.audnext.reader.domain.Book
+import com.audnext.reader.domain.Entry
 import com.audnext.reader.domain.FavoriteOrder
 import com.audnext.reader.domain.Page
 import com.audnext.reader.domain.Timeline
 import com.audnext.reader.domain.TrackFavorite
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,6 +36,7 @@ data class PlayState(
     val book: Book? = null,
     val coverBytes: ByteArray? = null,
     val openingId: String? = null,
+    val preview: PlayerPreview? = null,
     val favorites: FavoriteOrder? = null,
     val favoriteSleepStop: Int? = null,
     val positionMs: Long = 0,
@@ -58,6 +62,9 @@ data class PlayState(
     val itemId: String?
         get() = openingId ?: book?.itemId
 
+    val opening: Boolean
+        get() = preparing != null && (openingId != null || book == null)
+
     val chapterTitle: String
         get() = favorites?.current?.title ?: timeline?.chapter(positionMs)?.title.orEmpty()
 
@@ -80,9 +87,8 @@ data class PlayState(
 class PlaybackHub @Inject constructor() {
     internal val mutable = MutableStateFlow(PlayState())
     internal val audioFavorites = PlaybackFavorites()
-    // UI and service share the same process. Keep the visible snapshot here
-    // only while its account-scoped media command is in flight.
-    internal val favoritePages = ConcurrentHashMap<String, Page<TrackFavorite>>()
+    // The controller and service share a process. Only a ticket crosses Media3, never a timeline.
+    internal val starting = MutableStateFlow<PlayerStart?>(null)
     internal val levels = OutputLevels()
     val state = mutable.asStateFlow()
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -106,6 +112,10 @@ constructor(
     val state
         get() = hub.state
 
+    internal val display =
+        combine(state, hub.starting) { live, start -> (start?.state ?: live).forDisplay() }
+            .stateIn(scope, SharingStarted.Eagerly, state.value.forDisplay())
+
     private suspend fun connect(): MediaController = mutex.withLock {
         controller?.takeIf { it.isConnected }
             ?: MediaController.Builder(
@@ -120,46 +130,49 @@ constructor(
     private fun send(
         action: String,
         vararg args: Pair<String, Any?>,
+        preview: PlayerPreview? = null,
         visible: Page<TrackFavorite>? = null,
     ) {
         val origin = accounts.current.value ?: return
+        val start =
+            if (action == "open" || action == "favorites" || action == "listTrack")
+                PlayerStart(UUID.randomUUID().toString(), origin.id, preview, visible)
+            else null
+        if (start != null) hub.starting.value = start
         scope.launch {
             try {
                 val bundle = bundleOf("action" to action, "owner" to origin.id, *args)
                 val session = connect()
                 if (origin !== accounts.current.value) return@launch
-                val ticket = visible?.let {
-                    UUID.randomUUID().toString().also { id ->
-                        hub.favoritePages[id] = it
-                        bundle.putString("favoritePage", id)
-                    }
+                if (start != null) {
+                    if (hub.starting.value !== start) return@launch
+                    bundle.putString("start", start.ticket)
                 }
-                try {
-                    session
-                        .sendCustomCommand(SessionCommand(ACTION_COMMAND, Bundle.EMPTY), bundle)
-                        .await()
-                } finally {
-                    if (ticket != null) hub.favoritePages.remove(ticket)
-                }
+                session
+                    .sendCustomCommand(SessionCommand(ACTION_COMMAND, Bundle.EMPTY), bundle)
+                    .await()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 hub.messages.tryEmit("播放器连接失败，${e.explain()}")
+            } finally {
+                if (start != null) hub.starting.compareAndSet(start, null)
             }
         }
     }
 
     fun open(
-        item: String,
+        book: Book,
         at: Long? = null,
         offline: Boolean? = null,
         collection: String? = null,
         version: String? = null,
         chapter: Boolean = false,
+        previewMs: Long? = book.card?.progressMs,
     ) {
         send(
             "open",
-            "item" to item,
+            "item" to book.itemId,
             "at" to (at ?: -1L),
             "source" to
                 when (offline) {
@@ -170,13 +183,28 @@ constructor(
             "collection" to collection,
             "version" to version,
             "chapter" to chapter,
+            preview = PlayerPreview(book, at ?: previewMs).matching(book.itemId, version),
         )
     }
 
-    fun playFavorites(albumId: String?, trackId: String?, visible: Page<TrackFavorite>? = null) =
-        send("favorites", "album" to albumId, "track" to trackId, visible = visible)
+    fun playFavorites(albumId: String?, trackId: String?, visible: Page<TrackFavorite>? = null) {
+        val selected = visible?.items?.find { it.track.trackId == trackId }
+        send(
+            "favorites",
+            "album" to albumId,
+            "track" to trackId,
+            preview = selected?.let { PlayerPreview(it.item, it.track.offsetMs, it.track) },
+            visible = visible,
+        )
+    }
 
-    fun playListTrack(id: String, key: String) = send("listTrack", "collection" to id, "key" to key)
+    fun playListTrack(id: String, entry: Entry) =
+        send(
+            "listTrack",
+            "collection" to id,
+            "key" to entry.listKey,
+            preview = entry.trackPreview(),
+        )
 
     fun selectFavorite(index: Int) = send("selectFavorite", "index" to index)
 
@@ -213,16 +241,19 @@ constructor(
 
     fun extendTimer(minutes: Int) = send("extendTimer", "minutes" to minutes)
 
-    fun stop() = send("stop")
+    fun stop() {
+        hub.starting.value = null
+        send("stop")
+    }
 
     fun source(mode: String) = send("source", "mode" to mode)
 
     fun switchToDownload(id: String) = send("downloaded", "item" to id)
 
     suspend fun stopAndWait() {
-        if (state.value.itemId == null) return
+        if (state.value.itemId == null && hub.starting.value == null && !state.value.opening) return
         stop()
-        withTimeoutOrNull(8500L) { state.first { it.itemId == null } }
+        withTimeoutOrNull(8500L) { state.first { it.itemId == null && !it.opening } }
     }
 
     fun release() {

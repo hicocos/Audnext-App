@@ -126,6 +126,7 @@ internal fun TransportAction(
     action: () -> Unit,
     pressedLabel: String,
     direction: Int,
+    enabled: Boolean,
     symbol: @Composable (MutableInteractionSource) -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -139,6 +140,7 @@ internal fun TransportAction(
         )
     IconButton(
         onClick = action,
+        enabled = enabled,
         interactionSource = source,
         modifier = Modifier.semantics { contentDescription = pressedLabel },
     ) {

@@ -285,10 +285,23 @@ internal fun BookArt(
                 val request =
                     if (onInk == null && target == null && !clear) source
                     else
-                        remember(context, source) {
+                        remember(context, source, large, target?.player) {
                             coil.request.ImageRequest.Builder(context)
                                 .data(source)
                                 .allowHardware(false)
+                                .apply {
+                                    // Use the tapped row's decoded thumbnail while the larger
+                                    // jacket loads. This lookup never starts a second request.
+                                    if (
+                                        large &&
+                                            target?.player == true &&
+                                            source is String &&
+                                            source.endsWith("/480")
+                                    )
+                                        placeholderMemoryCacheKey(
+                                            source.removeSuffix("/480") + "/240"
+                                        )
+                                }
                                 .build()
                         }
                 if (print == null && carried != null && !carried.asAndroidBitmap().isRecycled) {

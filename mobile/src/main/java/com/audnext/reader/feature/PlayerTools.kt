@@ -11,7 +11,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -77,7 +79,13 @@ internal fun PlayerTools(state: PlayState) {
             rows.forEach { tools ->
                 Row(Modifier.fillMaxWidth()) {
                     tools.forEach { tool ->
-                        ToolButton(tool.icon, tool.label, active(tool), value(tool)) {
+                        ToolButton(
+                            tool.icon,
+                            tool.label,
+                            active(tool),
+                            value(tool),
+                            enabled = !state.opening || tool == PlayerTool.EFFECTS,
+                        ) {
                             r.sheet = tool.panel
                         }
                     }
@@ -93,11 +101,15 @@ private fun RowScope.ToolButton(
     label: String,
     active: Boolean = false,
     value: String? = null,
+    enabled: Boolean,
     click: () -> Unit,
 ) {
     val input = remember { MutableInteractionSource() }
+    val contact =
+        if (enabled) Modifier.toolContact(active, input, click)
+        else Modifier.alpha(.42f).semantics { disabled() }
     Box(
-        Modifier.weight(1f).height(48.dp).toolContact(active, input, click).semantics {
+        Modifier.weight(1f).height(48.dp).then(contact).semantics {
             contentDescription = label
             if (value != null) stateDescription = value
         },

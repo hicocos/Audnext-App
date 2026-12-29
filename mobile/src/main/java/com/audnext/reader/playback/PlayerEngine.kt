@@ -114,6 +114,7 @@ constructor(
     private var originQueue: OriginQueue? = null
     private var lastOpen: OpenRequest? = null
     private var pendingFavorites: Pair<String?, String?>? = null
+    private var pendingList: Pair<String, String>? = null
     private var change: Job? = null
     private var wants = false
     private var preferences = Preferences()
@@ -312,16 +313,23 @@ constructor(
     }
 
     fun command(args: Bundle) {
+        val start =
+            args.getString("start")?.let { ticket ->
+                hub.starting.value?.takeIf { it.accepts(accounts.current.value?.id, ticket) }
+                    ?: return
+            }
         when (args.getString("action")) {
             "listTrack" -> {
                 val id = args.getString("collection")?.takeIf(::isBookListId) ?: return
-                startListTrack(id, args.getString("key") ?: return)
+                startListTrack(id, args.getString("key") ?: return, start?.state?.preview)
             }
-            "favorites" -> startFavorites(
-                args.getString("album"),
-                args.getString("track"),
-                args.getString("favoritePage")?.let { hub.favoritePages.remove(it) },
-            )
+            "favorites" ->
+                startFavorites(
+                    args.getString("album"),
+                    args.getString("track"),
+                    start?.visible,
+                    start?.state?.preview,
+                )
             "selectFavorite" -> selectFavorite(args.getInt("index", -1))
             "open" -> {
                 val item = args.getString("item") ?: return
@@ -349,7 +357,7 @@ constructor(
                     rememberOrder(current)
                     if (at != null) seek(if (request.chapter) autoIntro(current, at) else at, true)
                     else play()
-                } else open(request)
+                } else open(request, preview = start?.state?.preview)
             }
             "refreshPaused" -> refreshPaused()
             "resume" -> if (!wants && output.value.itemId == args.getString("item")) play()
@@ -416,13 +424,16 @@ constructor(
         }
     }
 
-    private fun transition(block: suspend () -> Unit) {
+    private fun transition(block: suspend CoroutineScope.() -> Unit) {
         val before = change
         before?.cancel()
         change =
             scope
                 .launch(start = CoroutineStart.LAZY) {
-                    before?.join()
+                    // A third selection must still wait for the first session's cleanup when it
+                    // supersedes the second selection while that one is waiting.
+                    if (before?.isCompleted == false) withContext(NonCancellable) { before.join() }
+                    ensureActive()
                     try {
                         block()
                     } catch (e: CancellationException) {
@@ -434,14 +445,22 @@ constructor(
                 .also { it.start() }
     }
 
-    private fun startListTrack(id: String, key: String) {
+    private fun startListTrack(id: String, key: String, preview: PlayerPreview? = null) {
         val connection = accounts.current.value ?: return
         pendingFavorites = null
+        pendingList = id to key
         lastOpen = null
         wants = true
+        output.value =
+            PlayState(
+                owner = connection.id,
+                openingId = preview?.book?.itemId,
+                preview = preview,
+                preparing = "正在读取书单",
+                playRequested = true,
+            )
         transition {
             val old = active
-            output.value = PlayState(owner = connection.id, preparing = "正在读取书单", playRequested = true)
             if (old != null) retire(old, old.now(player))
             val order = lists.load(connection, id).content.audioRun(key)
                 ?: error("单集已移除或暂不可播放，请刷新书单")
@@ -455,7 +474,12 @@ constructor(
         val next = list.nextEntry(key) ?: return false
         currentCoroutineContext().ensureActive()
         if (connection !== accounts.current.value || !wants) return false
-        if (next.track == null) open(OpenRequest(next.itemId, collection = id), keepClock = true)
+        if (next.track == null)
+            open(
+                OpenRequest(next.itemId, collection = id),
+                keepClock = true,
+                preview = PlayerPreview(next.book()),
+            )
         else playAudio(connection, list.audioRun(next.listKey) ?: return false)
         return true
     }
@@ -464,15 +488,23 @@ constructor(
         albumId: String?,
         trackId: String?,
         visible: Page<TrackFavorite>? = null,
+        preview: PlayerPreview? = null,
     ) {
         val connection = accounts.current.value ?: return
         pendingFavorites = albumId to trackId
+        pendingList = null
         lastOpen = null
         wants = true
+        output.value =
+            PlayState(
+                owner = connection.id,
+                openingId = preview?.book?.itemId,
+                preview = preview,
+                preparing = "正在读取收藏音频",
+                playRequested = true,
+            )
         transition {
             val old = active
-            output.value =
-                PlayState(owner = connection.id, preparing = "正在读取收藏音频", playRequested = true)
             if (old != null) retire(old, old.now(player))
             currentCoroutineContext().ensureActive()
             val order =
@@ -632,9 +664,19 @@ constructor(
         }
     }
 
-    private fun open(request: OpenRequest, keepClock: Boolean = false) {
+    private fun open(
+        request: OpenRequest,
+        keepClock: Boolean = false,
+        preview: PlayerPreview? = null,
+    ) {
         val connection = accounts.current.value ?: return
         pendingFavorites = null
+        pendingList = null
+        val prior = output.value.takeIf { it.owner == connection.id && it.itemId == request.item }
+        val hint =
+            preview
+                ?: prior?.book?.let { PlayerPreview(it, request.at ?: prior.positionMs) }
+                ?: prior?.preview
         val savedTimer =
             output.value.takeIf {
                 it.owner == connection.id &&
@@ -650,51 +692,50 @@ constructor(
         wants = resume
         rewindOnResume = false
         pausedSince = if (resume) 0 else SystemClock.elapsedRealtime()
+        // Publish the new selection before waiting for a cancelled session to finish closing.
+        output.value =
+            PlayState(
+                owner = connection.id,
+                openingId = request.item,
+                preview = hint?.matching(request.item, request.version),
+                positionMs = request.at ?: 0L,
+                favorites = favorites,
+                favoriteSleepStop = sleepStop,
+                playRequested = wants,
+                preparing = "正在准备",
+                speed = preferences.speedFor(request.item),
+                sleepUntil = savedTimer?.sleepUntil,
+                sleepChapterLabel =
+                    savedTimer?.sleepChapterLabel?.takeIf {
+                        if (favorites == null) sameTitle else sleepStop != null
+                    },
+                finishTimerChapter = preferences.finishTimerChapter,
+                sleepStart = savedTimer?.sleepStart,
+                sleepAtMs =
+                    if (favorites == null) savedTimer?.sleepAtMs?.takeIf { sameTitle }
+                    else favorites.current.endMs.takeIf { sleepStop == favorites.index },
+                loop = savedTimer?.loop?.takeIf { sameTitle },
+            )
         transition {
             val previous = active
             val stoppingAt = previous?.now(player)
-            output.value =
-                PlayState(
-                    owner = connection.id,
-                    openingId = request.item,
-                    favorites = favorites,
-                    favoriteSleepStop = sleepStop,
-                    playRequested = wants,
-                    preparing = "正在打开音频",
-                    speed = preferences.speed,
-                    sleepUntil = savedTimer?.sleepUntil,
-                    sleepChapterLabel =
-                        savedTimer?.sleepChapterLabel?.takeIf {
-                            if (favorites == null) sameTitle else sleepStop != null
-                        },
-                    finishTimerChapter = preferences.finishTimerChapter,
-                    sleepStart = savedTimer?.sleepStart,
-                    sleepAtMs =
-                        if (favorites == null) savedTimer?.sleepAtMs?.takeIf { sameTitle }
-                        else favorites.current.endMs.takeIf { sleepStop == favorites.index },
-                    loop = savedTimer?.loop?.takeIf { sameTitle },
-                )
-            // Read rules in parallel with releasing the prior session. A missing
-            // endpoint or slow network must not prevent local playback.
-            coroutineScope {
+            // Read the optional rules alongside the book or download, then apply them before
+            // calculating the start position. Closing the old session still precedes creation.
+            val rules = launch {
                 if (connection.network.value != null)
-                    launch {
-                        withTimeoutOrNull(1500L) {
-                            attempt { skips.refresh(connection, request.item) }
-                        }
-                    }
-                if (previous != null)
-                    retire(
-                        previous,
-                        requireNotNull(stoppingAt),
-                        switchingFavorite = favorites != null && previous.favorite != null,
-                    )
+                    withTimeoutOrNull(1500L) { attempt { skips.refresh(connection, request.item) } }
             }
+            if (previous != null)
+                retire(
+                    previous,
+                    requireNotNull(stoppingAt),
+                    switchingFavorite = favorites != null && previous.favorite != null,
+                )
             currentCoroutineContext().ensureActive()
             check(accounts.current.value === connection) { "账号已切换" }
-            applyPreferences(settings.forUser(connection.id).first())
+            val saved = settings.forUser(connection.id).first()
             player.volume = 1f
-            val order = preferences.activeOrder?.takeIf { it.bookId == request.item }
+            val order = saved.activeOrder?.takeIf { it.bookId == request.item }
             if (request.collection == null && request.favorites == null && order != null) {
                 lastOpen = request.copy(collection = order.collectionId)
             }
@@ -703,7 +744,7 @@ constructor(
                 it.status == DownloadRow.READY &&
                     (request.source == "local" ||
                         (request.source == "auto" &&
-                            (preferences.preferLocal || connection.network.value == null) &&
+                            (saved.preferLocal || connection.network.value == null) &&
                             it.valid() &&
                             (request.version == null || it.version == request.version)))
             }
@@ -715,18 +756,18 @@ constructor(
                     } catch (error: ApiFailure) {
                         // Download permission and playback permission are independent.
                         if (request.source == "auto" && error.status == 403) {
-                            online(connection, request)
+                            online(connection, request, rules)
                             return@transition
                         }
                         throw error
                     }
-                offline(connection, request, copy)
+                offline(connection, request, copy, rules)
             } else {
                 val alternative = row?.takeIf {
                     request.source == "auto" && it.canSubstitute(request.version)
                 }
                 try {
-                    online(connection, request, alternative != null)
+                    online(connection, request, rules, alternative != null)
                 } catch (failure: IOException) {
                     val version = output.value.timeline?.mediaVersionId ?: request.version
                     if (
@@ -742,13 +783,25 @@ constructor(
                         "离线音频版本有变化，请重新打开本书"
                     }
                     hub.messages.tryEmit("站点暂时不可达，已使用离线副本")
-                    offline(connection, request, copy)
+                    offline(connection, request, copy, rules)
                 }
             }
         }
     }
 
-    private suspend fun offline(connection: Connection, request: OpenRequest, copy: OfflineCopy) {
+    private suspend fun applyOpeningRules(connection: Connection, rules: Job) {
+        rules.join()
+        currentCoroutineContext().ensureActive()
+        check(accounts.current.value === connection) { "账号已切换" }
+        applyPreferences(settings.forUser(connection.id).first())
+    }
+
+    private suspend fun offline(
+        connection: Connection,
+        request: OpenRequest,
+        copy: OfflineCopy,
+        rules: Job,
+    ) {
         check(request.version == null || request.version == copy.row.version) {
             "离线副本与所选音频版本不同，请重新选择章节"
         }
@@ -764,6 +817,7 @@ constructor(
             branch?.position()?.takeIf { it.mediaVersionId == copy.row.version }
                 ?: last
                 ?: layout.position(0)
+        applyOpeningRules(connection, rules)
         val bookmark = copy.serverPosition ?: last ?: start
         val proposed =
             request.at ?: (bookmark.bookMs - preferences.rewindSeconds * 1000L).coerceAtLeast(0)
@@ -801,6 +855,7 @@ constructor(
     private suspend fun online(
         connection: Connection,
         request: OpenRequest,
+        rules: Job,
         haveCopy: Boolean = false,
     ) {
         val endpoint = connection.media
@@ -809,19 +864,21 @@ constructor(
                 withTimeoutOrNull(6500L) { connection.detail(request.item) }
                     ?: throw java.net.SocketTimeoutException()
             else connection.detail(request.item)
+        check(item.itemId == request.item) { "书目信息已变化，请重新打开" }
         check(item.canListen && item.permissions?.play == true) {
             if (connection.rules.value.webPlayback == false) "站点暂未开放在线播放，请联系站点管理员"
             else item.statusText.ifBlank { "当前账号没有这本书的播放权限" }
         }
         val layout = item.timeline ?: error("此书没有可用音轨")
         check(request.favorites?.current?.matches(layout) != false) { "音频版本已变化，请重新选择" }
-        output.update { it.copy(book = item, positionMs = request.at ?: 0L, preparing = "正在恢复进度") }
         if (
             request.version != null &&
                 request.version != layout.mediaVersionId &&
                 request.at != null
         )
             error("音频版本已发生变化，请重新选择章节")
+        currentCoroutineContext().ensureActive()
+        output.update { it.copy(book = item, positionMs = request.at ?: 0L, preparing = "正在恢复进度") }
         var local = dao.last(connection.id, request.item)
         if (local?.unconfirmed == true && local.branch != null) {
             withTimeoutOrNull(4000) { sync.flush(connection) }
@@ -835,6 +892,7 @@ constructor(
                 ?.takeIf { it.unconfirmed }
                 ?.position()
                 ?.takeIf { it.mediaVersionId == layout.mediaVersionId }
+        applyOpeningRules(connection, rules)
         val point = request.at?.let(layout::position) ?: pending
         val playbackMode = request.mode ?: PlaybackMode.from(preferences.playbackMode)
         val command =
@@ -906,6 +964,7 @@ constructor(
             it.copy(
                 book = item.book,
                 openingId = null,
+                preview = null,
                 positionMs = item.position,
                 playRequested = wants,
                 speed = rate,
@@ -1283,8 +1342,14 @@ constructor(
         }
 
     fun play() {
-        pendingFavorites?.let {
-            if (change?.isActive != true) startFavorites(it.first, it.second) else wants = true
+        if (pendingFavorites != null || pendingList != null) {
+            if (change?.isActive == true) {
+                wants = true
+                output.update { it.copy(playRequested = true) }
+            } else {
+                pendingFavorites?.let { startFavorites(it.first, it.second) }
+                pendingList?.let { startListTrack(it.first, it.second) }
+            }
             return
         }
         val item = active
@@ -1354,10 +1419,12 @@ constructor(
 
     fun stop() {
         pendingFavorites = null
+        pendingList = null
         wants = false
         lastOpen = null
         transition {
             active?.let { retire(it, it.now(player)) }
+            ensureActive()
             // A cancelled switch can have retired its book before the next one opens.
             if (player.mediaItemCount > 0) player.clearMediaItems()
             output.value = PlayState()
@@ -1379,7 +1446,13 @@ constructor(
         player.pause()
         player.stop()
         output.update {
-            it.copy(playing = false, playRequested = false, error = text, preparing = null)
+            it.copy(
+                playing = false,
+                playRequested = false,
+                error = text,
+                preparing = null,
+                preview = null,
+            )
         }
         hub.messages.tryEmit(text)
     }
@@ -1919,6 +1992,7 @@ constructor(
         val request = lastOpen
         val connection = item.connection
         retire(item, item.layout.durationMs)
+        currentCoroutineContext().ensureActive()
         val continuous = allowNext && preferences.automaticNext && wants
         output.update {
             it.copy(

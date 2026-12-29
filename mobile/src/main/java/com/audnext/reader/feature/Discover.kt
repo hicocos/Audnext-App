@@ -71,8 +71,7 @@ fun DiscoverScreen() {
     val r = reader
     val network by r.connection.network.collectAsStateWithLifecycle()
     val library = r.prefs.libraryId
-    val name = r.libraries.firstOrNull { it.libraryId == library }?.name ?: "全部书库"
-    var chooseLibrary by remember { mutableStateOf(false) }
+    val libraryScope = r.libraryScope
     var refresh by rememberSaveable { mutableIntStateOf(0) }
     val books =
         pages(
@@ -113,6 +112,7 @@ fun DiscoverScreen() {
                 other.error != null &&
                 books.items.isEmpty() &&
                 other.items.isEmpty())
+    var chooseLibrary by remember(libraryScope.canSwitch, offline) { mutableStateOf(false) }
     val saved = r.availableInLibrary
     val local =
         pages("browse-local", library, refresh = saved to offline, identity = Book::itemId) {
@@ -169,16 +169,7 @@ fun DiscoverScreen() {
             Action(R.drawable.ic_search, "找书") { r.search() }
             if (offline) {
                 if (saved.isNotEmpty()) TextButton({ r.go("downloads") }) { Text("本机下载") }
-            } else
-                TextButton({ chooseLibrary = true }) {
-                    Text(
-                        name,
-                        Modifier.widthIn(max = 150.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    ReaderIcon(R.drawable.ic_expand_more, null, Modifier.size(18.dp))
-                }
+            } else LibraryHeader(libraryScope) { chooseLibrary = true }
         }
         PullToRefreshBox(
             refresh > 0 && source.busy && (source.cursor == null || source.items.isEmpty()),
@@ -280,7 +271,10 @@ fun DiscoverScreen() {
                     }
                 else
                     item {
-                        StatusPanel("当前书库还没有可听书籍", action = "切换书库") { chooseLibrary = true }
+                        StatusPanel(
+                            "当前书库还没有可听书籍",
+                            action = if (libraryScope.canSwitch) "切换书库" else null,
+                        ) { chooseLibrary = true }
                     }
                 if (!offline)
                     item {
@@ -317,13 +311,13 @@ fun DiscoverScreen() {
                         Section("书库漫游", "全部书目") { r.go("browse/catalog") }
                     }
                     items(more, key = { it.itemId }) { book ->
-                        BookRow(book, play = { r.play(book.itemId) })
+                        BookRow(book, play = { r.play(book) })
                     }
                 }
                 if (!offline && more.isEmpty() && featured != null)
                     item {
                         Spacer(Modifier.height(12.dp))
-                        RowItem(R.drawable.ic_auto_stories, "浏览全部书目", name) {
+                        RowItem(R.drawable.ic_auto_stories, "浏览全部书目", libraryScope.name) {
                             r.go("browse/catalog")
                         }
                     }
@@ -515,7 +509,7 @@ internal fun Spotlight(
                     FilledTonalButton(
                         {
                             if (playing) r.controls.toggle()
-                            else r.play(book.itemId, offline = true.takeIf { offline })
+                            else r.play(book, offline = true.takeIf { offline })
                         },
                         colors =
                             ButtonDefaults.filledTonalButtonColors(

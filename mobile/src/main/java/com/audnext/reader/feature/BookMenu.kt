@@ -41,7 +41,7 @@ internal fun BookMenu(selection: BookShortcuts) {
                     if (playing) "暂停" else "收听",
                 ) {
                     dismiss()
-                    if (playing) r.controls.toggle() else r.play(book.itemId)
+                    if (playing) r.controls.toggle() else r.play(book)
                 }
             }
             RowItem(R.drawable.ic_auto_stories, "书籍详情") {

@@ -242,11 +242,11 @@ internal fun ChapterDirectory(
                                 onLongClick = { options = chapter },
                                 onClick = {
                                     if (inPlayer) {
-                                        r.controls.open(book.itemId, chapter.startMs, version = layout.mediaVersionId, chapter = true)
+                                        r.controls.open(book, chapter.startMs, version = layout.mediaVersionId, chapter = true)
                                         r.sheet = null
                                     } else
                                         r.play(
-                                            book.itemId,
+                                            book,
                                             chapter.startMs,
                                             version = layout.mediaVersionId,
                                             chapter = true,
@@ -336,7 +336,7 @@ internal fun ChapterDirectory(
                                     r.sheet = null
                                 } else
                                     r.play(
-                                        book.itemId,
+                                        book,
                                         mark.bookMs,
                                         version = mark.position().mediaVersionId,
                                     )
@@ -463,7 +463,7 @@ fun Marks(
                                     r.sheet = null
                                 } else
                                     r.play(
-                                        book.itemId,
+                                        book,
                                         mark.bookMs,
                                         version = mark.position().mediaVersionId,
                                     )

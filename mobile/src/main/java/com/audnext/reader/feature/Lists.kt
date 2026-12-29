@@ -101,7 +101,8 @@ internal data class ListTarget(val book: Book, val current: Track? = null)
 internal fun com.audnext.reader.playback.PlayState.listTarget(ownerId: String): ListTarget? {
     val album = book ?: return null
     val layout = timeline ?: return null
-    if (owner != ownerId || itemId != album.itemId || layout.tracks.isEmpty()) return null
+    if (owner != ownerId || openingId != null || itemId != album.itemId || layout.tracks.isEmpty())
+        return null
     val current = favorites?.current?.track ?: layout.tracks[layout.trackIndex(positionMs)]
     return ListTarget(album, current)
 }
@@ -190,10 +191,10 @@ internal fun AddToList(target: ListTarget) {
 
 private fun Reader.playEntry(list: BookList, entry: Entry) {
     if (!entry.playable) return notice("这项内容暂不可播放")
-    if (entry.track == null) play(entry.itemId, collection = list.collectionId)
+    if (entry.track == null) play(entry.book(), collection = list.collectionId)
     else {
         if (vm.accounts.current.value !== connection) return
-        controls.playListTrack(list.collectionId, entry.listKey)
+        controls.playListTrack(list.collectionId, entry)
         if (!playerBeside) go("player")
     }
 }

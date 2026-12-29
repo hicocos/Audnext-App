@@ -258,7 +258,7 @@ fun HomeScreen() {
                         BookRow(
                             title,
                             "已下载 · ${sizeText(row.bytes)}",
-                            play = { r.play(row.bookId, offline = true) },
+                            play = { r.play(title, offline = true) },
                         )
                     }
                 }
@@ -271,7 +271,7 @@ fun HomeScreen() {
                         }
                     }
                     items(candidates.filterNot { it.itemId == featuredId }.take(3)) { book ->
-                        BookRow(book, play = { r.play(book.itemId) })
+                        BookRow(book, play = { r.play(book) })
                     }
                 }
                 if (counts != null || waitingOverview) {
@@ -293,7 +293,7 @@ fun HomeScreen() {
                                 book,
                                 listOfNotNull(book.seriesName, book.seriesVolume?.let { "第 $it 卷" })
                                     .joinToString(" · "),
-                                play = { r.play(book.itemId) },
+                                play = { r.play(book) },
                             )
                         }
                     }
@@ -301,7 +301,7 @@ fun HomeScreen() {
                         item {
                             StatusPanel(
                                 if (data.counts.readableItems == 0) "当前书库暂无书籍" else "暂时没有可续听的书",
-                                "可以切换书库，或前往「找书」浏览已有书目。",
+                                if (r.libraryScope.canSwitch) "可以切换书库，或前往「找书」浏览已有书目。" else null,
                                 R.drawable.ic_auto_stories,
                                 "浏览书库",
                             ) {
@@ -477,7 +477,7 @@ internal fun ContinueCard(book: Book, titleLines: Int = 1) {
                         if (same) {
                             if (!state.playRequested) r.controls.resume(book.itemId)
                             r.go("player")
-                        } else r.play(book.itemId)
+                        } else r.play(book)
                     },
                     Modifier.weight(1f, fill = false),
                     contentPadding =

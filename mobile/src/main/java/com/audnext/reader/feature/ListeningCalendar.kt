@@ -166,7 +166,7 @@ internal fun ListeningCalendar(requested: String) {
                     BookRow(
                         book,
                         detail = "收听 ${elapsedText(record.milliseconds)}",
-                        play = { r.play(record.bookId) },
+                        play = { r.play(book) },
                     )
                 else
                     Row(

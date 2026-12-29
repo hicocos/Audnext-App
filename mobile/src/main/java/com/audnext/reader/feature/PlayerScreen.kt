@@ -62,13 +62,12 @@ internal fun Modifier.verticalAction(up: Boolean, action: () -> Unit) =
 @Composable
 fun PlayerScreen() {
     val r = reader
-    val incoming by r.controls.state.collectAsStateWithLifecycle()
+    val incoming by r.controls.display.collectAsStateWithLifecycle()
     val state = if (incoming.owner == r.id) incoming else PlayState()
     val book = state.book
-    val layout = state.timeline
     val jumpFeedback = remember(book?.itemId) { JumpFeedback() }
     CompositionLocalProvider(LocalJumpFeedback provides jumpFeedback) {
-        PlayerBackdrop(book ?: r.firstPlay) {
+        PlayerBackdrop(book ?: if (state.owner.isEmpty()) r.firstPlay else null) {
             Column(
                 Modifier.fillMaxSize()
                     .then(
@@ -98,8 +97,10 @@ fun PlayerScreen() {
                     ) {
                         Action(R.drawable.ic_keyboard_arrow_down, "收起播放器") { r.back() }
                         Text(
-                            book?.title ?: "播放器",
-                            Modifier.weight(1f).clickable(enabled = book != null) {
+                            if (state.opening) state.preparing.orEmpty() else book?.title ?: "播放器",
+                            Modifier.weight(1f).clickable(
+                                enabled = state.itemId != null && book != null
+                            ) {
                                 book?.let { r.book(it.itemId) }
                             },
                             fontSize = 16.sp,
@@ -108,9 +109,11 @@ fun PlayerScreen() {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Box(Modifier.size(48.dp)) { PlayerTrackHeart(state, Modifier.fillMaxSize()) }
+                        Box(Modifier.size(48.dp)) {
+                            PlayerHeaderAction(state, Modifier.fillMaxSize())
+                        }
                     }
-                if (book == null || layout == null) {
+                if (!state.opening && state.timeline == null) {
                     val error = state.error
                     if (error != null) {
                         StatusPanel("暂时无法播放", error, R.drawable.ic_headset_off, "重试") {
@@ -169,7 +172,7 @@ fun PlayerScreen() {
                                         )
                                     }
                                     ReaderButton(
-                                        { r.play(prior.itemId) },
+                                        { r.play(prior) },
                                         Modifier.padding(top = 8.dp),
                                     ) {
                                         ReaderIcon(R.drawable.ic_play_arrow, null)
@@ -180,8 +183,6 @@ fun PlayerScreen() {
                             }
                         } else if (waiting) Pending("正在连接播放器")
                         else StatusPanel("当前没有播放内容", action = "去找书") { r.go("find") }
-                    } else {
-                        Pending(state.preparing ?: "正在连接播放器")
                     }
                     if (state.itemId != null) {
                         TextButton(
@@ -208,7 +209,7 @@ fun PlayerScreen() {
                                 Modifier.fillMaxWidth().height(top),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                PlayerCover(book, width)
+                                PlayerCover(book, width, !state.opening)
                             }
                             Spacer(Modifier.height(hinge.height + 20.dp))
                             Column(
@@ -221,7 +222,7 @@ fun PlayerScreen() {
                                     Modifier.playerReveal(.56f, 36.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    PlayerControls(state, book, layout, true, shortPanel)
+                                    PlayerControls(state, true, shortPanel)
                                 }
                             }
                         }
@@ -235,6 +236,7 @@ fun PlayerScreen() {
                                     PlayerCover(
                                         book,
                                         minOf(maxWidth * .8f, maxHeight * .8f, 430.dp),
+                                        !state.opening,
                                     )
                                 }
                             },
@@ -250,7 +252,7 @@ fun PlayerScreen() {
                                         Modifier.playerReveal(.56f, 36.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        PlayerControls(state, book, layout, shortPanel, shortPanel)
+                                        PlayerControls(state, shortPanel, shortPanel)
                                     }
                                 }
                             },
@@ -262,7 +264,7 @@ fun PlayerScreen() {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(32.dp),
                         ) {
-                            PlayerCover(book, landscapeCover)
+                            PlayerCover(book, landscapeCover, !state.opening)
                             Column(
                                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -271,7 +273,7 @@ fun PlayerScreen() {
                                     Modifier.playerReveal(.56f, 36.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    PlayerControls(state, book, layout, true, shortPanel)
+                                    PlayerControls(state, true, shortPanel)
                                 }
                             }
                         }
@@ -313,7 +315,7 @@ fun PlayerScreen() {
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Spacer(Modifier.height(16.dp))
-                            PlayerCover(book, coverSize)
+                            PlayerCover(book, coverSize, !state.opening)
                             Column(
                                 Modifier.fillMaxWidth()
                                     .padding(top = gap, bottom = 14.dp)
@@ -321,7 +323,7 @@ fun PlayerScreen() {
                                     .playerReveal(.64f, 50.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                PlayerControls(state, book, layout, compact, inset = 16.dp)
+                                PlayerControls(state, compact, inset = 16.dp)
                             }
                         }
                     }
@@ -332,7 +334,23 @@ fun PlayerScreen() {
 }
 
 @Composable
-private fun PlayerCover(book: Book, width: Dp) {
+internal fun WaitingCover(width: Dp) {
+    Box(
+        Modifier.size(width)
+            .clip(RoundedCornerShape(21.dp))
+            .background(colors.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        ReaderIcon(R.drawable.ic_headphones, null, Modifier.fillMaxSize(.38f), tint = muted)
+    }
+}
+
+@Composable
+private fun PlayerCover(book: Book?, width: Dp, ready: Boolean = false) {
+    if (book == null) {
+        WaitingCover(width)
+        return
+    }
     val r = reader
     val jump = r.prefs.jumpSeconds
     val receipt = LocalJumpFeedback.current
@@ -345,8 +363,8 @@ private fun PlayerCover(book: Book, width: Dp) {
             feedback = null
         }
     }
-    val enabled = r.prefs.useCoverGestures && book.timeline != null
-    val expandCover = r.playingId == book.itemId || book.timeline == null
+    val enabled = ready && r.prefs.useCoverGestures && book.timeline != null
+    val expandCover = !ready || r.playingId == book.itemId || book.timeline == null
     val lifted =
         animateFloatAsState(
             if (expandCover || !glass.motion) 1f else .925f,
@@ -355,7 +373,14 @@ private fun PlayerCover(book: Book, width: Dp) {
         )
     fun jumpBy(seconds: Int): Boolean {
         val state = r.controls.state.value
-        if (state.itemId != book.itemId || state.finished || state.error != null) return false
+        if (
+            state.owner != r.id ||
+                state.opening ||
+                state.itemId != book.itemId ||
+                state.finished ||
+                state.error != null
+        )
+            return false
         r.controls.jump(seconds)
         if (liquid) receipt?.report(seconds)
         else {
@@ -366,7 +391,13 @@ private fun PlayerCover(book: Book, width: Dp) {
     }
     fun bookmark(): Boolean {
         val state = r.controls.state.value
-        if (state.itemId != book.itemId || state.error != null) return false
+        if (
+            state.owner != r.id ||
+                state.opening ||
+                state.itemId != book.itemId ||
+                state.error != null
+        )
+            return false
         r.addMark(book, state.positionMs)
         return true
     }
@@ -423,7 +454,8 @@ private fun PlayerCover(book: Book, width: Dp) {
                     .background(Color.Black.copy(alpha = .47f), RoundedCornerShape(21.dp))
             )
         if (
-            book.timeline != null &&
+            ready &&
+                book.timeline != null &&
                 r.prefs.captionScopes[book.itemId]?.version == book.timeline.mediaVersionId
         ) {
             IconButton(
@@ -453,8 +485,6 @@ private fun PlayerCover(book: Book, width: Dp) {
 @Composable
 internal fun PlayerControls(
     state: PlayState,
-    book: Book,
-    layout: com.audnext.reader.domain.Timeline,
     compact: Boolean,
     short: Boolean = false,
     inset: Dp = 0.dp,
@@ -463,7 +493,7 @@ internal fun PlayerControls(
         Modifier.fillMaxWidth().padding(horizontal = inset),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        PlaybackControls(state, book, layout, compact, short)
+        PlaybackControls(state, compact, short)
     }
     PlayerTools(state)
 }
@@ -471,8 +501,6 @@ internal fun PlayerControls(
 @Composable
 private fun PlaybackControls(
     state: PlayState,
-    book: Book,
-    layout: com.audnext.reader.domain.Timeline,
     compact: Boolean,
     short: Boolean,
 ) {
@@ -484,33 +512,44 @@ private fun PlaybackControls(
         if (state.error == null && !state.finished) receipt?.report(seconds)
     }
     val order = state.favorites
-    val chapter = order?.current?.chapter ?: layout.chapter(state.positionMs)
-    val duration = chapter.endMs - chapter.startMs
-    val at = state.positionMs - chapter.startMs
-    val marks by
-        remember(r, book.itemId) { r.vm.dao.marks(r.id, book.itemId) }
-            .collectAsStateWithLifecycle(emptyList())
+    val book = state.book
+    val layout = state.timeline
+    val readout = PlayerReadout(state)
+    val chapter = readout.chapter
+    val duration = readout.duration ?: 0L
+    val at = state.positionMs - readout.start
+    val marks =
+        if (!readout.canSeek || book == null) emptyList()
+        else
+            remember(r, book.itemId) { r.vm.dao.marks(r.id, book.itemId) }
+                .collectAsStateWithLifecycle(emptyList())
+                .value
     val chapterMarks =
-        remember(marks, layout.mediaVersionId, chapter) {
-            marks.filter {
-                it.note != null &&
-                    it.bookMs >= chapter.startMs &&
-                    it.bookMs < chapter.endMs &&
-                    it.position().mediaVersionId == layout.mediaVersionId
-            }
+        remember(marks, layout?.mediaVersionId, chapter, readout.canSeek) {
+            if (chapter == null || layout == null || !readout.canSeek) emptyList()
+            else
+                marks.filter {
+                    it.note != null &&
+                        it.bookMs >= chapter.startMs &&
+                        it.bookMs < chapter.endMs &&
+                        it.position().mediaVersionId == layout.mediaVersionId
+                }
         }
     val dots =
         remember(chapterMarks, chapter) {
             chapterMarks
-                .map { fraction(it.bookMs - chapter.startMs, duration) }
+                .map { fraction(it.bookMs - readout.start, duration) }
                 .distinctBy { (it * 360).roundToInt() }
         }
-    var drag by remember(book.itemId, chapter.chapterId) { mutableStateOf<Float?>(null) }
+    var drag by
+        remember(book?.itemId, layout?.mediaVersionId, chapter?.chapterId, readout.canSeek) {
+            mutableStateOf<Float?>(null)
+        }
     val progress = drag ?: fraction(at, duration)
     val jump = r.prefs.jumpSeconds
     val motion = glass.motion
     AnimatedContent(
-        targetState = chapter.title,
+        targetState = readout.title,
         transitionSpec = {
             if (motion)
                 (fadeIn(tween(185)) + slideInVertically(tween(235)) { it / 3 }) togetherWith
@@ -521,7 +560,7 @@ private fun PlaybackControls(
     ) { title ->
         Text(
             title,
-            Modifier.clickable { r.sheet = "chapters" },
+            Modifier.clickable(enabled = readout.canSeek) { r.sheet = "chapters" },
             fontSize = if (short) 18.sp else if (compact) 19.sp else 22.sp,
             lineHeight = if (short) 23.sp else 29.sp,
             fontWeight = FontWeight.Bold,
@@ -532,17 +571,20 @@ private fun PlaybackControls(
     }
     Spacer(Modifier.height(if (short) 1.dp else 7.dp))
     fun seekTime(value: Float): Long =
-        order?.current?.clamp(chapter.startMs + (duration * value.toDouble()).toLong())
-            ?: layout.seekInChapter(state.positionMs, value)
+        order?.current?.clamp(readout.start + (duration * value.toDouble()).toLong())
+            ?: layout?.seekInChapter(state.positionMs, value)
+            ?: state.positionMs
     val preview = drag?.let(::seekTime) ?: state.positionMs
-    val percentage = listeningPercent(preview, layout.durationMs)
-    val remaining = ((layout.durationMs - preview) / state.speed.toDouble()).toLong()
-    val index = layout.chapterIndex(state.positionMs)
+    val percentage = listeningPercent(preview, readout.total)
+    val remaining = readout.total?.let { ((it - preview) / state.speed.toDouble()).toLong() }
+    val index = layout?.chapterIndex(state.positionMs) ?: -1
     val chapterLabel =
         when {
             order?.list != null -> "书单选集 · ${order.index + 1} / ${order.entries.size}"
-            order != null -> "收藏连播 · ${order.index + 1} / ${order.entries.size}" + if (order.hasMore) "+" else ""
-            layout.sections.size == 1 -> null
+            order != null ->
+                "收藏连播 · ${order.index + 1} / ${order.entries.size}" + if (order.hasMore) "+" else ""
+            layout == null || layout.sections.size == 1 -> null
+            !readout.hasPosition -> "全 ${layout.sections.size} 章"
             index < 0 -> "全 ${layout.sections.size} 章"
             compact -> "${index+1}/${layout.sections.size} 章"
             else -> "第 ${index + 1} / ${layout.sections.size} 章"
@@ -558,6 +600,8 @@ private fun PlaybackControls(
     val largeType = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
     val summary =
         if (order != null) requireNotNull(chapterLabel)
+        else if (!readout.hasPosition || readout.total == null)
+            chapterLabel ?: book?.let { it.authorLine.ifBlank { it.narratorLine } }.orEmpty()
         else
             listOfNotNull(chapterLabel, if (largeType) percentage else "已听 $percentage")
                 .joinToString(if (compact || largeType) " · " else "  ·  ")
@@ -566,9 +610,10 @@ private fun PlaybackControls(
             summary,
             progress,
             drag != null,
-            preview - chapter.startMs,
+            preview - readout.start,
             nearestMark?.bookMs,
             nearestMark?.note,
+            enabled = readout.canSeek,
         ) {
             r.sheet = "source"
         }
@@ -576,10 +621,10 @@ private fun PlaybackControls(
         Hint(
             if (nearestMark != null)
                 "书签 ${clock(nearestMark.bookMs)}  ·  ${nearestMark.note.orEmpty().replace('\n',' ')}"
-            else if (drag != null && order != null) "定位到 ${clock(preview - chapter.startMs)}"
+            else if (drag != null && order != null) "定位到 ${clock(preview - readout.start)}"
             else if (drag != null) "定位到 ${clock(preview)}  ·  全书 $percentage" else summary,
             Modifier.clip(CircleShape)
-                .clickable(onClickLabel = "切换播放来源") {
+                .clickable(enabled = readout.canSeek, onClickLabel = "切换播放来源") {
                     r.sheet = "source"
                 }
                 .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -614,8 +659,8 @@ private fun PlaybackControls(
         val label = if (until == null) sleepLabel else "$sleepLabel · $until"
         Hint(label, Modifier.clickable { r.sheet = "timer" }.padding(4.dp), color = colors.primary)
     }
-    state.error?.let {
-        Hint(it, color = colors.error)
+    if (state.error != null && book != null) {
+        Hint(state.error, color = colors.error)
         FlowRow(horizontalArrangement = Arrangement.Center) {
             if (r.local(book.itemId) != null) TextButton({ r.go("downloads") }) { Text("管理下载") }
             TextButton({ r.sheet = "source" }) { Text("切换播放方式") }
@@ -623,20 +668,32 @@ private fun PlaybackControls(
             TextButton({ r.go("report/player/${book.itemId}") }) { Text("反馈问题") }
         }
     }
-    if (!glass.enabled || r.playerBeside && LocalPlayerMotion.current?.visible != true)
+    if (!glass.enabled && !r.playerBeside && !state.opening)
         state.preparing?.let { Hint(it, color = colors.primary) }
-    if (state.finished) Hint(if (order?.list != null) "本集已播完" else if (order != null) "收藏音频已播完" else "已播放完毕", color = colors.primary)
+    if (state.finished)
+        Hint(
+            if (order?.list != null) "本集已播完" else if (order != null) "收藏音频已播完" else "已播放完毕",
+            color = colors.primary,
+        )
     Spacer(Modifier.height(if (short) 0.dp else if (compact) 6.dp else 15.dp))
     val seekTrack = rememberGlassSource()
     Slider(
         progress,
         { drag = it },
         Modifier.fillMaxWidth().semantics {
-            contentDescription = if (order != null) "本条音频播放进度" else "本章播放进度"
+            contentDescription =
+                when {
+                    order != null -> "本条音频播放进度"
+                    chapter == null -> "全书播放进度"
+                    else -> "本章播放进度"
+                }
             stateDescription =
-                "${clock(preview - chapter.startMs)}，共 ${clock(duration)}" +
-                    if (chapterMarks.isEmpty()) "" else "，有 ${chapterMarks.size} 枚书签"
+                if (!readout.hasPosition || readout.duration == null) state.preparing.orEmpty()
+                else
+                    "${readout.elapsed(preview)}，共 ${readout.end}" +
+                        if (chapterMarks.isEmpty()) "" else "，有 ${chapterMarks.size} 枚书签"
         },
+        enabled = readout.canSeek,
         onValueChangeFinished = {
             drag?.let { controls.seek(seekTime(it)) }
             drag = null
@@ -655,8 +712,8 @@ private fun PlaybackControls(
         },
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val start = clock(preview - chapter.startMs)
-        val end = clock(duration)
+        val start = readout.elapsed(preview)
+        val end = readout.end
         val short =
             maxWidth <
                 (240.dp + 8.dp * (start.length + end.length - 10)) *
@@ -664,9 +721,10 @@ private fun PlaybackControls(
         val info: @Composable () -> Unit = {
             val summary =
                 if (order != null)
-                    "本集剩余 ${clock(((chapter.endMs - preview) / state.speed).toLong())}"
+                    "本集剩余 ${clock(((order.current.endMs - preview) / state.speed).toLong())}"
+                else if (chapter == null || remaining == null) "全书进度"
                 else if (r.prefs.showTimeLeft) "全书剩余 ${clock(remaining)}"
-                else "全书 ${clock(layout.durationMs)}"
+                else "全书 ${clock(readout.total)}"
             Hint(summary, Modifier.padding(6.dp), maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -699,10 +757,11 @@ private fun PlaybackControls(
                 { controls.chapter(false) },
                 if (order?.list != null) "上一条书单音频" else if (order != null) "上一条收藏音频" else "上一章",
                 -2,
+                enabled = readout.canSeek,
             ) {
                 ReaderIcon(R.drawable.ic_skip_previous, null, Modifier.size(26.dp), input = it)
             }
-            SkipButton(jump, false) { skip(-jump) }
+            SkipButton(jump, false, readout.canSeek) { skip(-jump) }
             val pause = state.playRequested && !state.finished && state.error == null
             val replay = state.error != null || state.finished
             TransportButton(controls::toggle, mainSize, pause, state.preparing != null) {
@@ -719,11 +778,12 @@ private fun PlaybackControls(
                         },
                 )
             }
-            SkipButton(jump, true) { skip(jump) }
+            SkipButton(jump, true, readout.canSeek) { skip(jump) }
             TransportAction(
                 { controls.chapter(true) },
                 if (order?.list != null) "下一条书单音频" else if (order != null) "下一条收藏音频" else "下一章",
                 2,
+                enabled = readout.canSeek,
             ) {
                 ReaderIcon(R.drawable.ic_skip_next, null, Modifier.size(26.dp), input = it)
             }
@@ -737,9 +797,9 @@ private fun PlaybackControls(
 }
 
 @Composable
-private fun SkipButton(seconds: Int, forward: Boolean, click: () -> Unit) {
+private fun SkipButton(seconds: Int, forward: Boolean, enabled: Boolean, click: () -> Unit) {
     val label = if (forward) "快进 $seconds 秒" else "后退 $seconds 秒"
-    TransportAction(click, label, if (forward) 1 else -1) { input ->
+    TransportAction(click, label, if (forward) 1 else -1, enabled) { input ->
         ReaderIcon(
             if (forward) R.drawable.ic_fast_forward else R.drawable.ic_fast_rewind,
             null,

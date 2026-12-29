@@ -210,6 +210,7 @@ class Reader internal constructor(
     var recent by mutableStateOf<List<RecentRow>>(emptyList())
     var offlineCovers by mutableStateOf<Map<String, java.io.File>>(emptyMap())
     var libraries by mutableStateOf<List<Library>>(emptyList())
+    internal val libraryScope by derivedStateOf { LibraryScope(libraries, prefs.libraryId) }
     internal val changes = initialSession.changes
     var sharedBook by shared
     var catalogFocus by mutableIntStateOf(0)
@@ -334,23 +335,25 @@ class Reader internal constructor(
     fun notice(text: String) = vm.notice(text)
 
     fun play(
-        item: String,
+        book: Book,
         at: Long? = null,
         offline: Boolean? = null,
         collection: String? = null,
         version: String? = null,
         expand: Boolean = !playerBeside,
         chapter: Boolean = false,
+        previewMs: Long? = book.card?.progressMs,
     ) {
         if (vm.accounts.current.value !== connection) return
-        val ready = local(item)?.status == DownloadRow.READY
+        val ready = local(book.itemId)?.status == DownloadRow.READY
         controls.open(
-            item,
+            book,
             at,
             if (ready && usingDownloads && offline == null) true else offline,
             collection,
             version,
             chapter,
+            previewMs,
         )
         if (expand) go("player")
     }

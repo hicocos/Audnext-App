@@ -60,7 +60,7 @@ internal fun ListeningScreen(id: String) {
                         }
                         if (layout != null)
                             FilledTonalIconButton({
-                                r.play(id, period.start.bookMs, version = layout.mediaVersionId)
+                                r.play(item, period.start.bookMs, version = layout.mediaVersionId)
                             }) {
                                 ReaderIcon(R.drawable.ic_play_arrow, "从这段开头播放")
                             }

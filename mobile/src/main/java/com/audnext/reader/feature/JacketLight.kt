@@ -122,7 +122,7 @@ internal class JacketSource(
     val item: String,
     val version: String?,
     val model: Any?,
-    private val player: Boolean = false,
+    val player: Boolean = false,
 ) {
     var light by mutableStateOf<JacketLight?>(null)
         private set

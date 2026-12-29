@@ -320,7 +320,7 @@ internal fun BedtimeHistory() {
             return
         }
         r.sheet = null
-        r.play(start.bookId, at, version = start.version)
+        r.play(Book(start.bookId, title, mediaVersionId = start.version), at, version = start.version)
     }
     Column(
         Modifier.fillMaxWidth()
