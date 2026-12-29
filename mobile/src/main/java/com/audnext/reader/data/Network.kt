@@ -69,10 +69,17 @@ internal fun HttpUrl.belongsTo(origin: String): Boolean =
         newBuilder().encodedPath("/").query(null).fragment(null).build().toString() == "$origin/"
 
 @Serializable
+private data class FailureDetails(
+    val reason: String? = null,
+    val retryAfterSeconds: Long? = null,
+)
+
+@Serializable
 private data class ErrorBody(
     val code: String = "",
     val message: String = "",
     val requestId: String? = null,
+    val details: FailureDetails? = null,
 )
 
 class ApiFailure(
@@ -81,9 +88,30 @@ class ApiFailure(
     val detail: String = "",
     val requestId: String? = null,
     val retryAfterSeconds: Long? = null,
+    val reason: String? = null,
 ) : IOException(code) {
     val temporary
         get() = status == 408 || status == 429 || status >= 500
+}
+
+private fun ApiFailure.quotaMessage(): String {
+    when (reason) {
+        "devices" -> return "设备名额已满，请在网页登录页替换已退出的设备，或联系管理员"
+        "active_downloads" -> return "下载名额已满，请检查本机和其他设备的下载"
+        "active_playback" -> return "播放名额已满，请先结束其他设备的播放"
+    }
+    val seconds =
+        retryAfterSeconds ?: return detail.ifBlank { "请求过于频繁或名额已满，稍后重试" }
+    val minutes = seconds / 60 + if (seconds % 60 == 0L) 0 else 1
+    val wait =
+        when {
+            seconds < 60 -> "$seconds 秒"
+            minutes < 60 -> "$minutes 分钟"
+            minutes % 60 == 0L -> "${minutes / 60} 小时"
+            else -> "${minutes / 60} 小时 ${minutes % 60} 分钟"
+        }
+    val label = if (reason == "feedback") "反馈和求书已达 24 小时限额" else "请求频繁"
+    return "$label，请在 ${wait}后重试"
 }
 
 fun Throwable.explain(): String =
@@ -105,7 +133,7 @@ fun Throwable.explain(): String =
                 "SESSION_CLOSED" -> "播放会话已结束，点播放可重新连接"
                 "PLAYBACK_TARGET_CHANGED" -> "播放目标已更新，请重试当前章节"
                 "MEDIA_UNAVAILABLE" -> "服务器暂时无法提供这段音频，请检查书籍状态"
-                "DOWNLOAD_NOT_READY" -> "离线音频仍在准备，请稍后重试"
+                "DOWNLOAD_NOT_READY" -> "整本下载尚未就绪，可在网页下载已就绪的单集，或联系书库管理员"
                 "DIRECT_UNSUPPORTED" -> "此书包含无法直放的格式，请选择自动播放或转码"
                 "RESUME_POSITION_REQUIRED",
                 "MEDIA_VERSION_CHANGED" -> "音频版本已变化，请从目录重新选择起点"
@@ -119,9 +147,7 @@ fun Throwable.explain(): String =
                         401 -> "登录已失效，请重新登录"
                         403 -> detail.ifBlank { "没有访问权限，请检查账号和设备授权" }
                         404 -> "未找到对应内容，请核对站点和书库权限"
-                        429 ->
-                            retryAfterSeconds?.let { "请求频繁，请在 $it 秒后重试" }
-                                ?: detail.ifBlank { "请求过于频繁或名额已满，稍后重试" }
+                        429 -> quotaMessage()
                         in 500..599 -> "服务器暂时不可用（$status）"
                         else -> detail.ifBlank { "请求失败（$code）" }
                     }
@@ -163,7 +189,9 @@ private fun Response.checked(): Response {
             data?.code ?: header("X-Error-Code") ?: "HTTP_$code",
             data?.message.orEmpty(),
             data?.requestId ?: header("X-Request-ID"),
-            header("Retry-After")?.toLongOrNull(),
+            header("Retry-After")?.toLongOrNull()?.takeIf { it >= 0 }
+                ?: data?.details?.retryAfterSeconds?.takeIf { it >= 0 },
+            data?.details?.reason,
         )
     }
 }

@@ -540,7 +540,7 @@ private fun PlaybackControls(
     val chapterLabel =
         when {
             order?.list != null -> "书单选集 · ${order.index + 1} / ${order.entries.size}"
-            order != null -> "收藏连播 · ${order.index + 1} / ${order.entries.size}"
+            order != null -> "收藏连播 · ${order.index + 1} / ${order.entries.size}" + if (order.hasMore) "+" else ""
             layout.sections.size == 1 -> null
             index < 0 -> "全 ${layout.sections.size} 章"
             compact -> "${index+1}/${layout.sections.size} 章"

@@ -141,7 +141,7 @@ internal fun FavoriteTrackList(itemId: String? = null) {
         }
     }
     AudioResults(entries, key = { it.track.trackId }, albumId = itemId) {
-        FavoriteTrackRow(it, itemId)
+        FavoriteTrackRow(it, itemId, entries)
     }
 }
 
@@ -189,14 +189,18 @@ private fun <T> AudioResults(
     }
 }
 
-private fun Reader.startFavorites(albumId: String?, trackId: String? = null) {
+private fun Reader.startFavorites(
+    albumId: String?,
+    trackId: String? = null,
+    visible: Page<TrackFavorite>? = null,
+) {
     if (vm.accounts.current.value !== connection) return
-    controls.playFavorites(albumId, trackId)
+    controls.playFavorites(albumId, trackId, visible)
     if (!playerBeside) go("player")
 }
 
 @Composable
-private fun FavoriteTrackRow(entry: TrackFavorite, albumId: String?) {
+private fun FavoriteTrackRow(entry: TrackFavorite, albumId: String?, entries: Pager<TrackFavorite>) {
     val inAlbum = albumId != null
     val r = reader
     val book = entry.item
@@ -205,7 +209,7 @@ private fun FavoriteTrackRow(entry: TrackFavorite, albumId: String?) {
     val saved = tracks.isSaved(track.trackId, true)
     val playable =
         entry.current && entry.playable && r.site.webPlayback != false && !r.site.maintenance
-    val play = { r.startFavorites(albumId, track.trackId) }
+    val play = { r.startFavorites(albumId, track.trackId, Page(entries.items, entries.cursor)) }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,

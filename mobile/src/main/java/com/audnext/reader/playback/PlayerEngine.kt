@@ -317,7 +317,11 @@ constructor(
                 val id = args.getString("collection")?.takeIf(::isBookListId) ?: return
                 startListTrack(id, args.getString("key") ?: return)
             }
-            "favorites" -> startFavorites(args.getString("album"), args.getString("track"))
+            "favorites" -> startFavorites(
+                args.getString("album"),
+                args.getString("track"),
+                args.getString("favoritePage")?.let { hub.favoritePages.remove(it) },
+            )
             "selectFavorite" -> selectFavorite(args.getInt("index", -1))
             "open" -> {
                 val item = args.getString("item") ?: return
@@ -456,7 +460,11 @@ constructor(
         return true
     }
 
-    private fun startFavorites(albumId: String?, trackId: String?) {
+    private fun startFavorites(
+        albumId: String?,
+        trackId: String?,
+        visible: Page<TrackFavorite>? = null,
+    ) {
         val connection = accounts.current.value ?: return
         pendingFavorites = albumId to trackId
         lastOpen = null
@@ -468,7 +476,7 @@ constructor(
             if (old != null) retire(old, old.now(player))
             currentCoroutineContext().ensureActive()
             val order =
-                loadFavoriteOrder(albumId, trackId) { cursor ->
+                loadFavoriteOrder(albumId, trackId, visible) { cursor ->
                     connection.reader.trackFavorites(cursor, albumId, limit = 100)
                 }
             switchFavorite(connection, order, 1, exact = trackId != null)
@@ -477,7 +485,7 @@ constructor(
 
     private fun selectFavorite(index: Int) {
         val order = output.value.favorites ?: return
-        if (index !in order.entries.indices) {
+        if (index !in order.entries.indices && !(order.hasMore && index == order.entries.size)) {
             hub.messages.tryEmit("已经是最后一条音频")
             return
         }
@@ -509,8 +517,10 @@ constructor(
             if (connection === accounts.current.value) playAudio(connection, selected)
             return
         }
-        val selected =
-            order.resolveFavorite(direction, exact) { itemId ->
+        var current = order
+        var selected: FavoriteOrder?
+        do {
+            selected = current.resolveFavorite(direction, exact) { itemId ->
                 if (connection !== accounts.current.value) throw CancellationException()
                 try {
                     connection.reader.favoriteTracks(itemId)
@@ -519,6 +529,13 @@ constructor(
                     null
                 }
             }
+            if (selected != null || direction < 0 || exact || !current.hasMore) break
+            val next = current.entries.size
+            current = current.extendFavorites { cursor ->
+                if (connection !== accounts.current.value) throw CancellationException()
+                connection.reader.trackFavorites(cursor, current.albumId, limit = 100)
+            }.copy(index = next)
+        } while (next < current.entries.size)
         if (connection !== accounts.current.value) return
         if (selected == null) {
             if (exact) error("这条音频已移除或暂不可播放")
@@ -541,7 +558,7 @@ constructor(
                 favorites = selected,
             )
         val item = active
-        val stop = output.value.favoriteSleepStop?.takeIf { index <= it }
+        val stop = selected.remainingStop(output.value.favoriteSleepStop)
         if (
             item != null &&
                 item.connection === connection &&
@@ -610,7 +627,7 @@ constructor(
             if (list != null) {
                 if (!preferences.automaticNext || !wants ||
                     !advanceList(item.connection, list.id, list.keys[order.index])) finishFavorites()
-            } else if (order.index == order.entries.lastIndex) finishFavorites()
+            } else if (order.atEnd) finishFavorites()
             else switchFavorite(item.connection, order.copy(index = order.index + 1), 1)
         }
     }
@@ -625,8 +642,7 @@ constructor(
             }
         val sameTitle = keepClock && savedTimer?.itemId == request.item
         val favorites = request.favorites
-        val sleepStop =
-            savedTimer?.favoriteSleepStop?.takeIf { favorites != null && favorites.index <= it }
+        val sleepStop = favorites?.remainingStop(savedTimer?.favoriteSleepStop)
         lastOpen = request
         val resume =
             if (favorites != null) wants
@@ -1275,7 +1291,7 @@ constructor(
         val order = output.value.favorites
         if (order != null && (output.value.finished || item?.pausedAtBoundary == true)) {
             selectFavorite(
-                if (output.value.finished || order.index == order.entries.lastIndex) 0
+                if (output.value.finished || order.atEnd) 0
                 else order.index + 1
             )
             return
@@ -1496,7 +1512,7 @@ constructor(
                 minOf(now + 360L * 60_000L, clockEnd + minutes.coerceAtMost(30) * 60_000L)
             output.update { it.copy(sleepUntil = extended, sleepRemaining = null) }
         } else if (state.favorites != null && state.favoriteSleepStop != null) {
-            val next = (state.favoriteSleepStop + 1).coerceAtMost(state.favorites.entries.lastIndex)
+            val next = state.favorites.stopAfter(state.favoriteSleepStop - state.favorites.index + 2)
             output.update {
                 it.copy(
                     favoriteSleepStop = next,

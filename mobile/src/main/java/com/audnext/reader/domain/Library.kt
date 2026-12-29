@@ -28,6 +28,7 @@ data class Site(
     val collectionTracks: Boolean = false,
     val siteMessages: Boolean = false,
     val recentItemSort: Boolean = false,
+    val collectionGroupMoves: Boolean = false,
 )
 
 @Serializable
@@ -274,6 +275,9 @@ internal fun listMember(key: String) =
     ListMember(key.substringBefore('/'), key.substringAfter('/', "").ifEmpty { null })
 
 @Serializable
+data class GroupMove(val entry: ListMember, val anchor: ListMember, val after: Boolean)
+
+@Serializable
 data class ListUpdate(
     val expectedRevision: Long,
     val itemIds: List<String>?,
@@ -281,6 +285,7 @@ data class ListUpdate(
     val baseItemIds: List<String>? = null,
     val entries: List<ListMember>? = null,
     val baseEntries: List<ListMember>? = null,
+    val groupMoves: List<GroupMove>? = null,
 )
 
 @Serializable

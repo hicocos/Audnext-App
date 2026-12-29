@@ -121,4 +121,26 @@ class ListPlaybackTest {
         val bounded = playing.copy(favorites = mixed.audioRun("a/t1"))
         assertEquals("t1", bounded.listTarget("owner")?.current?.trackId)
     }
+
+    @Test
+    fun largeMovesSendStableHeadsAndPreserveTheOriginalRevision() {
+        val large = (1..8234).map { n ->
+            whole.copy(track = Track("track$n", (n - 1) * 1000L, 1000, "Test", n),
+                sourceTrackId = "saved$n", mediaVersionId = "v")
+        }
+        val source = BookList("list", 7, "Test", large + whole, trackCount = large.size)
+        val adjacent = source.update(listOf("a") + large.map { it.listKey })
+        assertEquals(7L, adjacent.expectedRevision)
+        assertEquals(listOf(ListMember("a", "saved1"), ListMember("a")), adjacent.baseEntries)
+        assertEquals(adjacent.baseEntries?.reversed(), adjacent.entries)
+        assertTrue(json.encodeToString(adjacent).length < 512)
+        val other = Entry("b", "B")
+        val across = source.copy(items = large + whole + other)
+            .update(listOf("a", "b") + large.map { it.listKey }, groupMoves = true)
+        assertEquals(
+            listOf(GroupMove(ListMember("a", "saved1"), ListMember("b"), true)),
+            across.groupMoves,
+        )
+        assertTrue(json.encodeToString(across).length < 512)
+    }
 }

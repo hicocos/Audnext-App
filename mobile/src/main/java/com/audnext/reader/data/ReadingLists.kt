@@ -6,6 +6,7 @@ import com.audnext.reader.core.json
 import com.audnext.reader.domain.Book
 import com.audnext.reader.domain.BookList
 import com.audnext.reader.domain.Entry
+import com.audnext.reader.domain.GroupMove
 import com.audnext.reader.domain.ListUpdate
 import com.audnext.reader.domain.Person
 import com.audnext.reader.domain.inAlbumOrder
@@ -185,7 +186,7 @@ constructor(
         ids: List<String>,
         name: String = source.label,
     ) {
-        val request = source.update(ids, name)
+        val request = source.update(ids, name, c.rules.value.collectionGroupMoves)
         val saved = c.reader.saveList(source.collectionId, request)
         val revision =
             (saved["revision"] as? kotlinx.serialization.json.JsonPrimitive)
@@ -246,7 +247,11 @@ constructor(
 /**
  * Only send the visible section we edited. Entries outside this device's scope stay on the server.
  */
-internal fun BookList.update(ids: List<String>, newName: String = label): ListUpdate {
+internal fun BookList.update(
+    ids: List<String>,
+    newName: String = label,
+    groupMoves: Boolean = false,
+): ListUpdate {
     require(isNamed && newName.isNotBlank()) { "书单名称无效" }
     val prior = items.map(Entry::listKey)
     var start = 0
@@ -261,6 +266,9 @@ internal fun BookList.update(ids: List<String>, newName: String = label): ListUp
     }
     val changed = ids.subList(start, newEnd)
     val base = prior.subList(start, oldEnd)
+    if (revision > 0 && base.size >= 2 && base.size == changed.size) {
+        compactOrder(base, changed, newName, groupMoves)?.let { return it }
+    }
     return if (trackCount != null || prior.any { '/' in it } || changed.any { '/' in it })
         ListUpdate(
             revision,
@@ -270,4 +278,38 @@ internal fun BookList.update(ids: List<String>, newName: String = label): ListUp
             baseEntries = base.map(::listMember),
         )
     else ListUpdate(revision, changed, newName, base)
+}
+
+// Only collapse a pure permutation of intact groups. A full album has its
+// own slot even if the list also contains episodes from the same album.
+private fun BookList.compactOrder(
+    base: List<String>,
+    changed: List<String>,
+    name: String,
+    supported: Boolean,
+): ListUpdate? {
+    fun groups(keys: List<String>) = keys.groupBy { it.substringBefore('/') to ('/' in it) }
+    val before = groups(base)
+    val after = groups(changed)
+    if (before != after || before.values.flatten() != base || after.values.flatten() != changed)
+        return null
+    val order = before.values.map { listMember(it.first()) }.toMutableList()
+    val wanted = after.values.map { listMember(it.first()) }
+    if (order.size == 2 && (trackCount != null || order.any { it.trackId != null })) {
+        return ListUpdate(revision, null, name, entries = wanted, baseEntries = order)
+    }
+    if (!supported || order.size < 2) return null
+    // A drag toward the end can cross thousands of groups in a single step.
+    val moves = mutableListOf<GroupMove>()
+    if (order.drop(1) == wanted.dropLast(1)) {
+        moves += GroupMove(order.first(), order.last(), true)
+    } else {
+        for ((i, member) in wanted.withIndex()) {
+            if (member == order[i]) continue
+            moves += GroupMove(member, order[i], false)
+            order.remove(member)
+            order.add(i, member)
+        }
+    }
+    return ListUpdate(revision, null, name, groupMoves = moves)
 }

@@ -302,8 +302,11 @@ fun ListScreen(id: String) {
             }
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = indent, vertical = 12.dp),
+                contentPadding = PaddingValues(start = indent, end = indent, bottom = 12.dp),
             ) {
+                // Keep the top edge in place when the former first album moves down.
+                // Once scrolled, the visible entry remains the anchor across refreshes.
+                item(key = "list-top") { Spacer(Modifier.height(12.dp)) }
                 if (ids.isEmpty())
                     item {
                         if (offline) StatusPanel("书单里没有可离线播放的书")

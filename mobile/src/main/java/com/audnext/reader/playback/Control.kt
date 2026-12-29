@@ -11,8 +11,12 @@ import androidx.media3.session.SessionToken
 import com.audnext.reader.data.explain
 import com.audnext.reader.domain.Book
 import com.audnext.reader.domain.FavoriteOrder
+import com.audnext.reader.domain.Page
 import com.audnext.reader.domain.Timeline
+import com.audnext.reader.domain.TrackFavorite
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.*
@@ -76,6 +80,9 @@ data class PlayState(
 class PlaybackHub @Inject constructor() {
     internal val mutable = MutableStateFlow(PlayState())
     internal val audioFavorites = PlaybackFavorites()
+    // UI and service share the same process. Keep the visible snapshot here
+    // only while its account-scoped media command is in flight.
+    internal val favoritePages = ConcurrentHashMap<String, Page<TrackFavorite>>()
     internal val levels = OutputLevels()
     val state = mutable.asStateFlow()
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -110,16 +117,30 @@ constructor(
                 .also { controller = it }
     }
 
-    private fun send(action: String, vararg args: Pair<String, Any?>) {
+    private fun send(
+        action: String,
+        vararg args: Pair<String, Any?>,
+        visible: Page<TrackFavorite>? = null,
+    ) {
         val origin = accounts.current.value ?: return
         scope.launch {
             try {
                 val bundle = bundleOf("action" to action, "owner" to origin.id, *args)
                 val session = connect()
                 if (origin !== accounts.current.value) return@launch
-                session
-                    .sendCustomCommand(SessionCommand(ACTION_COMMAND, Bundle.EMPTY), bundle)
-                    .await()
+                val ticket = visible?.let {
+                    UUID.randomUUID().toString().also { id ->
+                        hub.favoritePages[id] = it
+                        bundle.putString("favoritePage", id)
+                    }
+                }
+                try {
+                    session
+                        .sendCustomCommand(SessionCommand(ACTION_COMMAND, Bundle.EMPTY), bundle)
+                        .await()
+                } finally {
+                    if (ticket != null) hub.favoritePages.remove(ticket)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -152,9 +173,8 @@ constructor(
         )
     }
 
-    // The service fetches the order. Thousands of entries never enter a Binder transaction.
-    fun playFavorites(albumId: String?, trackId: String?) =
-        send("favorites", "album" to albumId, "track" to trackId)
+    fun playFavorites(albumId: String?, trackId: String?, visible: Page<TrackFavorite>? = null) =
+        send("favorites", "album" to albumId, "track" to trackId, visible = visible)
 
     fun playListTrack(id: String, key: String) = send("listTrack", "collection" to id, "key" to key)
 

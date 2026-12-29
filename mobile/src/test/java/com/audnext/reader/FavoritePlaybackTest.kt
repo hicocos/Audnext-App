@@ -54,10 +54,15 @@ class FavoritePlaybackTest {
     }
 
     @Test
-    fun repeatedCursorsAndCancellationCannotReturnPartialResults() = runBlocking {
+    fun repeatedCursorsAndCancellationCannotExtendTheQueue() = runBlocking {
         var count = 0
         val loop = runCatching {
-            loadFavoriteOrder(null, null) {
+            val start = loadFavoriteOrder(null, null) {
+                count++
+                Page(listOf(first), "x")
+            }
+            assertEquals(1, count)
+            start.extendFavorites {
                 Page(listOf(first), if (++count % 2 == 1) "x" else "y")
             }
         }
@@ -131,5 +136,51 @@ class FavoritePlaybackTest {
         val state = PlayState(favorites = order, favoriteSleepStop = order.stopAfter(2))
         assertEquals("第 3 集", state.chapterTitle)
         assertEquals("播完第 3 条收藏后暂停", state.sleepLabel)
+    }
+
+    @Test
+    fun aVisibleSelectionDoesNotReadEarlierPagesAndStillVerifiesMembership() = runBlocking {
+        val rows = (1..2500).map { entry("a", it) }
+        val visible = Page(rows, "later")
+        val start = loadFavoriteOrder("a", "a2500", visible) { error("unrelated page") }
+        assertEquals(2499, start.index)
+        assertEquals("later", start.nextCursor)
+        assertEquals(2502, start.remainingStop(2502))
+        assertNull(start.resolveFavorite(1, true) { FavoriteTracks("v", emptySet()) })
+        assertNull(start.resolveFavorite(1, true) { FavoriteTracks("old", setOf("a2500")) })
+        val extended = start.extendFavorites { cursor ->
+            assertEquals("later", cursor)
+            Page(listOf(entry("a", 2501)))
+        }
+        assertEquals(2500, extended.remainingStop(2502))
+        assertNull(extended.remainingStop(2498))
+        var reads = 0
+        val missing = runCatching {
+            loadFavoriteOrder("a", "a2600", visible) {
+                reads++
+                Page(emptyList())
+            }
+        }
+        assertTrue(missing.isFailure)
+        assertEquals(0, reads)
+    }
+
+    @Test
+    fun laterNetworkFailureDoesNotBlockStartingOrChangeTheCursor() = runBlocking {
+        val start = loadFavoriteOrder("a", "a1") { cursor ->
+            assertNull(cursor)
+            Page(listOf(first), "later")
+        }
+        assertFalse(start.atEnd)
+        assertEquals(4, start.stopAfter(5))
+        assertTrue(runCatching { start.extendFavorites { error("offline") } }.isFailure)
+        assertEquals("later", start.nextCursor)
+        val extended = start.extendFavorites { cursor ->
+            assertEquals("later", cursor)
+            Page(listOf(first, third, other))
+        }
+        assertEquals(listOf("a1", "a3"), extended.entries.map { it.track.trackId })
+        assertFalse(extended.hasMore)
+        assertEquals(1, extended.stopAfter(5))
     }
 }

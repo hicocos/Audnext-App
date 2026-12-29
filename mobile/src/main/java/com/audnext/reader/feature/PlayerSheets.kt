@@ -84,7 +84,7 @@ fun PlayerSheets() {
 private fun FavoriteDirectory(order: FavoriteOrder, close: () -> Unit) {
     val r = reader
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Hint("第 ${order.index + 1} 条 · 共 ${order.entries.size} 条", Modifier.weight(1f))
+        Hint(if (order.hasMore) "第 ${order.index + 1} 条 · 后续按需加载" else "第 ${order.index + 1} 条 · 共 ${order.entries.size} 条", Modifier.weight(1f))
         TextButton({
             close()
             r.controls.stop()
@@ -250,7 +250,7 @@ private fun TimerOptions(state: PlayState) {
                         }
                     }
                 } else if (state.favoriteSleepStop != null && state.favorites != null) {
-                    if (state.favoriteSleepStop < state.favorites.entries.lastIndex)
+                    if (state.favorites.hasMore || state.favoriteSleepStop < state.favorites.entries.lastIndex)
                         TextButton({ r.controls.extendTimer(0) }) { Text("再听一条") }
                 } else if (state.sleepAtMs != null) {
                     val end = state.sleepAtMs
