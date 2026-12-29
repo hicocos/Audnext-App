@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -565,8 +566,22 @@ fun DevicesScreen() {
                             Text(device.name, fontWeight = FontWeight.Medium)
                             Hint("登记于 ${day(device.createdAt)}")
                         }
-                        if (current) Hint("本机", color = colors.primary)
-                        else TextButton({ selection = device }) { Text("撤销", color = colors.error) }
+                        Box(
+                            Modifier.clip(CircleShape)
+                                .then(
+                                    if (current) Modifier
+                                    else Modifier.clickable(role = Role.Button) { selection = device }
+                                )
+                                .sizeIn(minWidth = 64.dp, minHeight = 48.dp)
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (current) "本机" else "撤销",
+                                color = if (current) colors.primary else colors.error,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
                     }
                 }
             }

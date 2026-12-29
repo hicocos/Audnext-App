@@ -6,10 +6,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.audnext.reader.data.GlassBackground
 import com.audnext.reader.data.MaterialPreferences
+import com.audnext.reader.data.Preferences
 import com.audnext.reader.data.readMaterial
+import com.audnext.reader.data.supportedAccent
 import com.audnext.reader.domain.Book
 import com.audnext.reader.feature.BannerLayout
-import com.audnext.reader.feature.bayInk
+import com.audnext.reader.feature.albumHeroHeight
+import com.audnext.reader.feature.bannerPaper
 import com.audnext.reader.feature.contactScale
 import com.audnext.reader.feature.distinctCards
 import com.audnext.reader.feature.fieldPixels
@@ -22,6 +25,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ArtworkTest {
+    @Test
+    fun defaultAccentFollowsTheSystemWhereAvailableAndKeepsExplicitChoices() {
+        val default = Preferences().accent
+        assertEquals("wallpaper", supportedAccent(default, 31))
+        assertEquals("wallpaper", supportedAccent(default, 37))
+        assertEquals("forest", supportedAccent(default, 26))
+        assertEquals("forest", supportedAccent(default, 30))
+        for (accent in listOf("forest", "ocean", "iris", "maple")) {
+            assertEquals(accent, supportedAccent(accent, 26))
+            assertEquals(accent, supportedAccent(accent, 36))
+        }
+    }
+
+    @Test
+    fun edgeToEdgeAlbumReservesRoomForLargeTitlesAndCapsTabletHeight() {
+        assertEquals(205.2f, albumHeroHeight(360.dp, 1f).value, .01f)
+        assertEquals(180.dp, albumHeroHeight(260.dp, 1f))
+        assertEquals(270.dp, albumHeroHeight(1024.dp, 1f))
+        assertEquals(276.dp, albumHeroHeight(360.dp, 2f))
+    }
+
+    @Test
+    fun listeningCardUsesThePagePaletteAndKeepsBlackBackgroundsBlack() {
+        val day = bannerPaper(Color(0xFFF8F8FF), Color(0xFFDCE1FF))
+        val night = bannerPaper(Color(0xFF10131D), Color(0xFF36416F))
+        assertTrue(day.luminance() > .8f)
+        assertTrue(night.luminance() < .06f)
+        assertEquals(Color.Black, bannerPaper(Color.Black, Color.Magenta))
+        assertTrue(day.blue > day.red)
+        assertTrue(night.blue > night.red)
+        assertTrue(BannerLayout(322.dp, 1f).textWidth >= 152.dp)
+        assertTrue(BannerLayout(322.dp, 1f).fitsCounter(12))
+        assertFalse(BannerLayout(280.dp, 1.4f).fitsCounter(12))
+    }
+
     @Test
     fun bannerLeavesSpaceForThePlayerAndAnIndependentPauseButton() {
         for (width in listOf(280, 302, 322, 346, 380, 499, 500, 710, 1120)) {
@@ -90,9 +128,6 @@ class ArtworkTest {
             val night = jacketDye(ink, true)
             assertTrue((day.luminance() + .05f) / (Color(0xFF112D3C).luminance() + .05f) >= 4.5f)
             assertTrue((Color(0xFFF0F8FF).luminance() + .05f) / (night.luminance() + .05f) >= 4.5f)
-            for (dark in listOf(false, true)) {
-                assertTrue(1.05f / (bayInk(ink, dark).luminance() + .05f) >= 4.5f)
-            }
         }
     }
 

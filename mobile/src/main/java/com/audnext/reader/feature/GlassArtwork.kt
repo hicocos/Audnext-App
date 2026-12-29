@@ -53,8 +53,7 @@ private fun DrawScope.paintWash(light: JacketLight, dark: Boolean, dock: Boolean
     drawRect(glow, alpha = .47f)
     drawRect(bottom, alpha = .59f)
     if (!dock) {
-        // The album ends above the navigation bar. Let the unmodified tide
-        // meet it there, and at the edges of an inset wide-screen pane.
+        // Fade the wash at the navigation bar and the edges of a wide-screen player.
         drawRect(
             Brush.verticalGradient(
                 0f to if (wide) Color.Transparent else Color.White,
@@ -129,25 +128,21 @@ internal fun Modifier.jacketWash(
 @Composable
 internal fun ArtworkBackdrop(
     jacket: JacketSource?,
-    player: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val ui = glass
     val black = colors.surface == Color.Black
-    val wash = jacket != null && ui.clear && !black && (!player || ui.coverStrength > 0f)
+    val wash = jacket != null && ui.clear && !black && ui.coverStrength > 0f
     val scene = key(jacket) { rememberGlassSource(wash && ui.wallpaper != null, offscreen = true) }
     Box(Modifier.fillMaxSize()) {
-        if (player && (black || !ui.clear)) Box(Modifier.matchParentSize().background(colors.surface))
+        if (black || !ui.clear) Box(Modifier.matchParentSize().background(colors.surface))
         if (wash) {
             Box(
                 Modifier.matchParentSize()
                     .clearAndSetSemantics {}
                     .clipToBounds()
                     .glassSource(scene, ui.wallpaper)
-                    .then(
-                        if (player) Modifier.background(colors.primaryContainer.copy(alpha = .50f * ui.coverStrength))
-                        else Modifier
-                    )
+                    .background(colors.primaryContainer.copy(alpha = .50f * ui.coverStrength))
                     .jacketWash(jacket, ui.dark)
             )
         }

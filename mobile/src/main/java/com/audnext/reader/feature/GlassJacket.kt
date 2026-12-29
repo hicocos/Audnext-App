@@ -13,8 +13,6 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.unit.*
 import kotlin.math.roundToInt
 
-internal val LocalAlbumTouch = compositionLocalOf<TouchLight?> { null }
-
 /** The same diagonal as Desktop's moving lens. At either endpoint no part touches the print. */
 internal fun DrawScope.jacketSweep(phase: Float) {
     if (phase <= 0f || phase >= 1f || size.isEmpty()) return
@@ -54,8 +52,7 @@ internal fun Modifier.glassJacket(
     val ui = glass
     if (!ui.clear) return clip(RoundedCornerShape(if (large) 21.dp else 11.dp))
     val shape = RoundedCornerShape(percent = if (large) 7 else 9)
-    val overlay = LocalAlbumTouch.current
-    val touch = if (ui.motion) overlay ?: remember { TouchLight() } else null
+    val touch = if (ui.motion) remember { TouchLight() } else null
     val pressure =
         if (touch != null)
             animateFloatAsState(
@@ -64,21 +61,14 @@ internal fun Modifier.glassJacket(
                 label = "封面反光",
             )
         else null
-    val player = if (ui.motion && large && overlay == null) LocalPlayerMotion.current else null
-    val flying = overlay != null && LocalJacketTransition.current?.visit != null
-    val arrival =
-        if (overlay != null && print != null && ui.motion && !flying) {
-            val band = remember(overlay) { Animatable(0f) }
-            LaunchedEffect(band) { band.animateTo(1f, tween(540, easing = LinearOutSlowInEasing)) }
-            band
-        } else null
+    val player = if (ui.motion && large) LocalPlayerMotion.current else null
     val light =
         if (large && jacket != null) {
             LocalSoundLight.current?.takeIf {
                 it.item == jacket.item && it.version == jacket.version
             }
         } else null
-    return then(if (touch != null && overlay == null) Modifier.observeLight(touch) else Modifier)
+    return then(if (touch != null) Modifier.observeLight(touch) else Modifier)
         .then(
             if (large && jacket != null && colors.surface != Color.Black)
                 Modifier.jacketGlow(jacket, light, ui.dark)
@@ -153,13 +143,8 @@ internal fun Modifier.glassJacket(
                 if (size.isEmpty()) return@onDrawWithContent
                 drawContent()
                 val amount = pressure?.value?.coerceIn(0f, 1f) ?: 0f
-                val phase = arrival?.value ?: player?.amount ?: 0f
-                val at =
-                    when {
-                        touch == null -> center
-                        overlay != null -> center + touch.pointer
-                        else -> touch.pointer
-                    }
+                val phase = player?.amount ?: 0f
+                val at = touch?.pointer ?: center
                 val spot = minOf(side * .46f, 88.dp.toPx()) * (.65f + .35f * amount)
                 if (
                     print != null &&

@@ -457,7 +457,7 @@ internal fun ContinueCard(book: Book, titleLines: Int = 1) {
                 minLines = titleLines,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = colors.onPrimaryContainer,
+                color = if (glass.clear) colors.onSurface else colors.onPrimaryContainer,
             )
             if (
                 glass.clear &&
@@ -526,7 +526,7 @@ internal fun NewBookCard(book: Book) {
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = colors.onPrimaryContainer,
+                color = if (glass.clear) colors.onSurface else colors.onPrimaryContainer,
             )
             Hint(book.subtitle(), maxLines = 2)
             ReaderButton(

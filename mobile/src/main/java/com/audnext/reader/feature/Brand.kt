@@ -23,6 +23,8 @@ import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
 import com.audnext.reader.R
 import com.audnext.reader.artwork.*
+import com.audnext.reader.data.SYSTEM_ACCENT
+import com.audnext.reader.data.supportedAccent
 import com.audnext.reader.domain.Book
 import kotlin.math.roundToInt
 
@@ -172,17 +174,18 @@ fun ReaderTheme(
         }
     }
     val base = if (dark) night else day
+    val selected = supportedAccent(accent, android.os.Build.VERSION.SDK_INT)
     val context = androidx.compose.ui.platform.LocalContext.current
     val source =
-        if (!bedtime && accent == "wallpaper" && android.os.Build.VERSION.SDK_INT >= 31) {
+        if (!bedtime && selected == SYSTEM_ACCENT && android.os.Build.VERSION.SDK_INT >= 31) {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else base
     val scheme =
-        remember(source, dark, accent, black, bedtime, liquid) {
+        remember(source, dark, selected, black, bedtime, liquid) {
             val baseColors =
-                if (liquid && accent == "forest" && !bedtime) coastalColors(source, dark)
+                if (liquid && selected == "forest" && !bedtime) coastalColors(source, dark)
                 else source
-            val palette = readingColors(baseColors, accent, dark, black, bedtime)
+            val palette = readingColors(baseColors, selected, dark, black, bedtime)
             if (liquid && !bedtime)
                 palette.copy(
                     onSurfaceVariant =
@@ -244,7 +247,6 @@ internal fun BookArt(
     fitJacket: Boolean = false,
     aspect: Float = 1f,
     anchor: JacketAnchor? = null,
-    album: Boolean = false,
 ) {
     val r = reader
     val source = coverSource(book, large)
@@ -257,7 +259,7 @@ internal fun BookArt(
     key(r.connection, book.itemId, book.mediaVersionId, source) {
         var failed by remember { mutableStateOf(false) }
         val carried =
-            if (album || anchor != null)
+            if (anchor != null)
                 LocalJacketTransition.current?.let { rememberVisit(it, book)?.print }
             else null
         var ratio by remember {
@@ -270,7 +272,7 @@ internal fun BookArt(
             modifier
                 .then(if (fitted) Modifier.wrapContentSize() else Modifier)
                 .aspectRatio(if (fitted) ratio else aspect)
-                .jacketFrame(book, print, anchor, album)
+                .jacketFrame(book, print, anchor)
                 .glassJacket(large, target, print, shelf)
                 .background(colors.surfaceContainerHigh)
         ) {

@@ -120,21 +120,27 @@ internal fun AppearanceOptions() {
     val choices =
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             val context = LocalContext.current
-            accents +
+            listOf(
                 Accent(
-                    "wallpaper",
-                    "系统动态取色",
+                    SYSTEM_ACCENT,
+                    "动态取色",
                     dynamicLightColorScheme(context).primary,
                     dynamicDarkColorScheme(context).primary,
                 )
+            ) + accents
         } else accents
+    val selected = supportedAccent(r.prefs.accent, android.os.Build.VERSION.SDK_INT)
     Hint("主题色", Modifier.padding(start = 10.dp, top = 4.dp))
-    FlowRow(
-        Modifier.fillMaxWidth().selectableGroup().padding(vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Row(
+        Modifier.widthIn(max = 376.dp)
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup()
+            .padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         for (accent in choices) {
-            val current = accent.key == r.prefs.accent
+            val current = accent.key == selected
             Column(
                 Modifier.widthIn(min = 48.dp)
                     .clip(round)
@@ -162,7 +168,7 @@ internal fun AppearanceOptions() {
                             modifier = Modifier.size(22.dp),
                         )
                 }
-                Hint(accent.name, color = if (current) colors.primary else muted)
+                Hint(accent.name, color = if (current) colors.primary else muted, maxLines = 1)
             }
         }
     }

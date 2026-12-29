@@ -79,17 +79,27 @@ internal fun rememberJacketAnchor(book: Book): JacketAnchor? {
 }
 
 @Composable
+internal fun Modifier.albumFrame(book: Book): Modifier {
+    val host = LocalJacketTransition.current ?: return this
+    val visit = rememberVisit(host, book) ?: return this
+    return onGloballyPositioned { position ->
+        if (!position.isAttached || visit.returning) return@onGloballyPositioned
+        val rect = position.boundsInRoot()
+        visit.target = if (rect.height >= position.size.height * .9f) rect else Rect.Zero
+        visit.measured = true
+    }
+}
+
+@Composable
 internal fun Modifier.jacketFrame(
     book: Book,
     print: ImageBitmap?,
     anchor: JacketAnchor?,
-    album: Boolean,
 ): Modifier {
-    if (anchor == null && !album) return this
+    if (anchor == null) return this
     val host = LocalJacketTransition.current ?: return this
     val visit = rememberVisit(host, book)
-    if (anchor == null && visit == null) return this
-    if (anchor != null) SideEffect { anchor.image = print }
+    SideEffect { anchor.image = print }
     return onGloballyPositioned { position ->
         if (!position.isAttached) return@onGloballyPositioned
         val rect = position.boundsInRoot()
@@ -97,19 +107,13 @@ internal fun Modifier.jacketFrame(
             !rect.isEmpty &&
                 rect.width >= position.size.width * .9f &&
                 rect.height >= position.size.height * .9f
-        if (album && visit != null && !visit.returning) {
-            visit.target = if (visible) rect else Rect.Zero
-            visit.measured = true
-        } else if (anchor != null) anchor.bounds = if (visible) rect else Rect.Zero
+        anchor.bounds = if (visible) rect else Rect.Zero
     }
         .drawWithContent {
             if (
                 visit == null ||
                     !visit.moving ||
-                    (!album &&
-                        (anchor == null ||
-                            (anchor.bounds.center - visit.origin.center).getDistance() >
-                                8.dp.toPx()))
+                    (anchor.bounds.center - visit.origin.center).getDistance() > 8.dp.toPx()
             )
                 drawContent()
         }
@@ -128,12 +132,8 @@ internal fun JacketOverlay(host: JacketTransition, route: String, albumId: Strin
     val status = WindowInsets.safeDrawing.getTop(density)
     val landing =
         with(density) {
-            val width = window.width.toDp()
-            val side = (width * .42f).coerceIn(122.dp, 224.dp) - 14.dp
-            val aspect = (visit.print.width.toFloat() / visit.print.height).coerceIn(.25f, 4f)
-            val w = minOf((side * aspect).toPx(), (width - indent * 2).toPx().coerceAtLeast(1f))
-            val center = Offset(window.width / 2f, status + 63.dp.toPx() + side.toPx() / 2f)
-            Rect(center - Offset(w / 2f, w / aspect / 2f), Size(w, w / aspect))
+            val hero = albumHeroHeight(window.width.toDp(), fontScale)
+            Rect(0f, 0f, window.width.toFloat(), status + (56.dp + hero).toPx())
         }
     LaunchedEffect(visit, route, albumId) {
         if (route == "book/{id}" && albumId == visit.item) {
@@ -164,7 +164,12 @@ internal fun JacketOverlay(host: JacketTransition, route: String, albumId: Strin
     if (!visit.moving) return
     val path = remember { Path() }
     val mesh = remember(visit) { GlassMesh(Size(240f, 300f), 8f) }
-    Canvas(Modifier.fillMaxSize().onGloballyPositioned { offset = it.positionInRoot() }) {
+    // Fade the travelling print into the shaded header before it can cover the toolbar.
+    Canvas(
+        Modifier.fillMaxSize()
+            .onGloballyPositioned { offset = it.positionInRoot() }
+            .graphicsLayer { alpha = 1f - glide(.48f, .96f, visit.fraction.value) }
+    ) {
         if (visit.print.asAndroidBitmap().isRecycled) return@Canvas
         val t = visit.fraction.value.coerceIn(0f, 1f)
         val destination = visit.target.takeUnless { it.isEmpty } ?: landing
@@ -173,7 +178,7 @@ internal fun JacketOverlay(host: JacketTransition, route: String, albumId: Strin
         if (frame.isEmpty) return@Canvas
         val arc = t * (1f - t)
         val rect = frame.translate(Offset(0f, -arc * 56.dp.toPx()))
-        val corner = CornerRadius(rect.minDimension * (.09f - t * .02f))
+        val corner = CornerRadius(rect.minDimension * (.09f * (1f - t)))
         drawRoundRect(Color(0x26071B2F), rect.topLeft + Offset(0f, 7.dp.toPx()), rect.size, corner)
         path.reset()
         path.addRoundRect(RoundRect(rect, corner))

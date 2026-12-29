@@ -54,9 +54,8 @@ fun Audnext(vm: ReaderModel) {
                     ?: kotlinx.coroutines.flow.MutableStateFlow(false)
             }
             .collectAsStateWithLifecycle()
-    val clearGlass = material?.let { it.liquidGlass && !it.reduceTransparency } == true
     val artworkStatusBar =
-        compactWidth && entry?.destination?.route == "book/{id}" && !playerVisible && !clearGlass
+        compactWidth && entry?.destination?.route == "book/{id}" && !playerVisible
     val bedtime =
         entry?.destination?.route in setOf("player", "captions") && preferences?.nightPlayer == true
     val appearance = preferences?.appearance ?: Appearance(theme)
@@ -100,7 +99,7 @@ fun Audnext(vm: ReaderModel) {
     CompositionLocalProvider(LocalDensity provides scaled, LocalNotices provides windows) {
         ReaderTheme(
             appearance.theme,
-            preferences?.accent ?: "forest",
+            preferences?.accent ?: SYSTEM_ACCENT,
             preferences?.trueBlack == true,
             bedtime,
             material?.liquidGlass == true,

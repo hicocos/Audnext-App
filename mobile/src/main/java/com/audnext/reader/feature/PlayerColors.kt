@@ -127,6 +127,6 @@ internal fun PlayerBackdrop(
         }
     }
     PlayerTheme(jacket) {
-        ArtworkBackdrop(jacket, player = true, content = content)
+        ArtworkBackdrop(jacket, content = content)
     }
 }

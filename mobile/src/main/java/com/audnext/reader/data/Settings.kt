@@ -49,10 +49,15 @@ data class SkipSettings(
 
 @Serializable data class ActiveOrder(val bookId: String, val collectionId: String)
 
+internal const val SYSTEM_ACCENT = "wallpaper"
+
+internal fun supportedAccent(accent: String, sdk: Int): String =
+    if (accent == SYSTEM_ACCENT && sdk < 31) "forest" else accent
+
 @Serializable
 data class Preferences(
     val appearance: com.audnext.reader.domain.Appearance? = null,
-    val accent: String = "forest",
+    val accent: String = SYSTEM_ACCENT,
     val homeActions: List<String>? = null,
     val trueBlack: Boolean = false,
     val playerCoverColors: Boolean = true,

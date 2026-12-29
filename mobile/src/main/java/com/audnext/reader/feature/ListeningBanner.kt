@@ -4,15 +4,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
@@ -36,12 +33,19 @@ internal class BannerLayout(width: Dp, val font: Float) {
     private val free = width - inset * 2 - cover - gap
     val end =
         minOf(
-                width * if (narrow) .265f else .38f,
-                free - 136.dp * font.coerceIn(1f, 1.3f),
+                width * if (narrow) .205f else .33f,
+                free - 152.dp * font.coerceIn(1f, 1.3f),
             )
             .coerceAtLeast(0.dp)
     val textWidth = free - end
     val textEnd = 1f - (end + inset) / width.coerceAtLeast(1.dp)
+
+    // The counter shares the bottom row with the player and pause buttons.
+    fun fitsCounter(count: Int): Boolean {
+        val playback = 86.dp + 42.dp * font.coerceAtLeast(1f)
+        val counter = 36.dp + (if (count < 10) 26.dp else 42.dp) * font
+        return free + inset >= playback + counter + 12.dp
+    }
 }
 
 /** Swiping changes the featured artwork only. Playback still requires an explicit tap. */
@@ -78,12 +82,11 @@ internal fun ContinueCarousel(books: List<Book>, pager: PagerState) {
         ) { page ->
             ContinueCard(books[page], lines)
         }
-        val badgeWidth = 42.dp + (if (books.size < 10) 26.dp else 42.dp) * layout.font
-        if (!pager.isScrollInProgress && layout.end + layout.inset >= badgeWidth + 9.dp) {
+        if (!pager.isScrollInProgress && layout.fitsCounter(books.size)) {
             val index = pager.currentPage.coerceIn(0, books.lastIndex)
             Box(
                 Modifier.align(Alignment.BottomEnd)
-                    .padding(end = 10.dp, bottom = 5.dp)
+                    .padding(end = 10.dp, bottom = 16.dp)
                     .sizeIn(minWidth = 56.dp, minHeight = 48.dp)
                     .semantics { stateDescription = "第 ${index + 1} 本，共 ${books.size} 本" }
                     .clickable(
@@ -103,7 +106,7 @@ internal fun ContinueCarousel(books: List<Book>, pager: PagerState) {
                 Row(
                     Modifier.liquid(
                             GlassKind.Tinted,
-                            tint = Color(0xB609283B),
+                            tint = colors.surfaceContainerHigh,
                             source = null,
                             reactive = true,
                         )
@@ -113,7 +116,7 @@ internal fun ContinueCarousel(books: List<Book>, pager: PagerState) {
                 ) {
                     Text(
                         "${index + 1} / ${books.size}",
-                        color = Color.White,
+                        color = colors.onSurface,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                     )
@@ -121,7 +124,7 @@ internal fun ContinueCarousel(books: List<Book>, pager: PagerState) {
                         R.drawable.ic_chevron_right,
                         null,
                         Modifier.size(15.dp),
-                        tint = Color.White,
+                        tint = colors.onSurface,
                     )
                 }
             }
@@ -129,17 +132,9 @@ internal fun ContinueCarousel(books: List<Book>, pager: PagerState) {
     }
 }
 
-/** The title zone stays dark, even if the actual cover is white or very bright. */
-internal fun bayInk(pigment: Color, night: Boolean): Color {
-    val base = Color(0xFF103C48)
-    val gain = if (night) .82f else 1f
-    fun channel(b: Float, c: Float) = (b + (.04f + c * .28f - b) * .81f * pigment.alpha) * gain
-    return Color(
-        channel(base.red, pigment.red),
-        channel(base.green, pigment.green),
-        channel(base.blue, pigment.blue),
-    )
-}
+/** Keep the text on the app surface. Only the wave at the trailing edge borrows cover colours. */
+internal fun bannerPaper(surface: Color, container: Color): Color =
+    if (surface == Color.Black) surface else lerp(surface, container, .17f)
 
 @Composable
 internal fun ListeningBanner(book: Book, content: @Composable RowScope.(Dp) -> Unit) {
@@ -147,17 +142,10 @@ internal fun ListeningBanner(book: Book, content: @Composable RowScope.(Dp) -> U
     val tones = key(jacket) { jacketColors(jacket) }
     val ui = glass
     val scene = rememberGlassSource(ui.wallpaper != null)
-    val palette =
-        colors.copy(
-            primary = Color(0xFF9DF2DF),
-            onPrimary = Color(0xFF083C3B),
-            onPrimaryContainer = Color.White,
-            onSurfaceVariant = Color(0xFFE0F2F8),
-        )
+    val paper = bannerPaper(colors.surface, colors.primaryContainer)
+    val accent = colors.primary
     BoxWithConstraints(
-        Modifier.fillMaxWidth()
-            .shadow(5.dp, RoundedCornerShape(22.dp), clip = true)
-            .liquid(GlassKind.Panel, radius = 22.dp, tint = Color.Transparent)
+        Modifier.fillMaxWidth().liquid(GlassKind.Panel, radius = 24.dp, tint = paper)
     ) {
         val layout = BannerLayout(maxWidth, LocalDensity.current.fontScale)
         val inset = layout.inset
@@ -167,36 +155,41 @@ internal fun ListeningBanner(book: Book, content: @Composable RowScope.(Dp) -> U
             }
         Box(
             Modifier.matchParentSize().glassSource(scene).drawWithCache {
-                val sky = bayInk(tones.upper.value, ui.dark)
-                val sea = bayInk(tones.lower.value, ui.dark)
-                val ink = jacket?.light?.accent ?: Color(0xff5ee6cc)
-                val accent = lerp(ink, Color(0xffb5fff4), .47f)
+                fun highlight(color: Color) =
+                    lerp(accent, color.copy(alpha = 1f), color.alpha * .28f)
+                val upper = highlight(tones.upper.value)
+                val lower = highlight(tones.lower.value)
                 val w = size.width
                 val h = size.height
                 val x = w * layout.textEnd
                 val reach = (w - x).coerceAtLeast(1f)
                 val lightCenter = Offset(w * .985f, h * .38f)
-                val base = Brush.linearGradient(listOf(sky, sea))
+                val base =
+                    Brush.horizontalGradient(
+                        0f to paper.copy(alpha = .72f),
+                        layout.textEnd to paper.copy(alpha = .55f),
+                        1f to paper.copy(alpha = .15f),
+                    )
                 val glow =
                     Brush.radialGradient(
-                        listOf(accent.copy(.46f), ink.copy(.25f), Color.Transparent),
+                        listOf(upper.copy(.22f), lower.copy(.09f), Color.Transparent),
                         lightCenter,
-                        reach * 1.32f,
+                        reach * 1.05f,
                     )
                 val trace =
                     Brush.horizontalGradient(
                         0f to Color.Transparent,
-                        .32f to accent.copy(.48f),
-                        .72f to Color.White.copy(.85f),
-                        1f to accent.copy(.47f),
-                        startX = x - reach * .28f,
+                        .32f to upper.copy(.32f),
+                        .72f to accent.copy(.68f),
+                        1f to lower.copy(.51f),
+                        startX = x,
                         endX = w,
                     )
                 // Offset curves share the same crests. Only the narrow
                 // highlight moves with the current book's measured output.
                 val waves =
-                    List(15) { i ->
-                        val step = (i - 7) / 7f
+                    List(11) { i ->
+                        val step = (i - 5) / 5f
                         Path().apply {
                             moveTo(x - .29f * reach, h * (.58f - .14f * step))
                             cubicTo(
@@ -227,11 +220,11 @@ internal fun ListeningBanner(book: Book, content: @Composable RowScope.(Dp) -> U
                         val level = light?.intensity ?: 0f
                         scale(1f, 1f + .18f * level, lightCenter) {
                             waves.forEachIndexed { i, path ->
-                                val major = i == 4 || i == 11
+                                val major = i == 3 || i == 8
                                 drawPath(
                                     path,
                                     trace,
-                                    visible * if (major) .83f else .47f,
+                                    visible * if (major) .86f else .52f,
                                     style = if (major) crest else thin,
                                 )
                             }
@@ -244,20 +237,13 @@ internal fun ListeningBanner(book: Book, content: @Composable RowScope.(Dp) -> U
             LocalJacket provides jacket,
             LocalGlass provides ui.copy(wallpaper = scene, softWallpaper = null),
         ) {
-            MaterialTheme(colorScheme = palette) {
-                Row(
-                    Modifier.fillMaxWidth()
-                        .padding(
-                            start = inset,
-                            end = inset + layout.end,
-                            top = 16.dp,
-                            bottom = 16.dp,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(layout.gap),
-                ) {
-                    content(layout.cover)
-                }
+            Row(
+                Modifier.fillMaxWidth()
+                    .padding(start = inset, end = inset + layout.end, top = 16.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(layout.gap),
+            ) {
+                content(layout.cover)
             }
         }
     }
