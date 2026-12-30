@@ -30,7 +30,7 @@ fun ShelfScreen() {
     Column(Modifier.fillMaxSize()) {
         Header("书架", false) {
             Action(R.drawable.ic_search, "找书") { r.search() }
-            Action(R.drawable.ic_history, "收听历史") { r.go("history") }
+            Action(R.drawable.ic_history, "收听历史") { r.go(HistoryTab.Unfinished.route) }
             if (r.mayDownload) Action(R.drawable.ic_download, "下载中心") { r.go("downloads") }
         }
         Column(Modifier.padding(horizontal = indent)) {
@@ -132,7 +132,7 @@ private fun InProgress() {
                     bottom = 6.dp + LocalDockInset.current,
                 ),
         ) {
-            item { Section("最近在听", "已听完") { r.go("history") } }
+            item { Section("最近在听", "已听完") { r.go(HistoryTab.Completed.route) } }
             if (active != null)
                 item(key = "active") {
                     BookRow(
@@ -173,39 +173,31 @@ private fun InProgress() {
     }
 }
 
+internal enum class HistoryTab(val route: String, val label: String, val filter: ListeningFilter) {
+    Unfinished("history", "未听完", ListeningFilter.InProgress),
+    Completed("history/completed", "已听完", ListeningFilter.Completed),
+}
+
 @Composable
-fun HistoryScreen() {
+internal fun HistoryScreen(initial: HistoryTab) {
     val r = reader
-    var selected by rememberSaveable { mutableIntStateOf(0) }
+    val tabs = HistoryTab.entries
+    var selected by rememberSaveable(initial) { mutableStateOf(initial) }
+    val select: (Int) -> Unit = { selected = tabs[it] }
     Column(Modifier.fillMaxSize()) {
         Header("收听历史")
         Box(Modifier.padding(horizontal = indent, vertical = 6.dp)) {
-            ChipLine(listOf("已听完", "在听", "本机记录"), selected) { selected = it }
+            ChipLine(tabs.map { it.label }, selected.ordinal, select)
         }
         val stateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-        TabBody(selected, 3, { selected = it }) {
-            stateHolder.SaveableStateProvider(selected) {
-                if (selected == 2) {
-                    LazyColumn(contentPadding = PaddingValues(horizontal = indent)) {
-                        if (r.recent.isEmpty()) item { StatusPanel("此设备没有收听记录") }
-                        items(r.recent) { entry ->
-                            val book = entry.book()
-                            val summary = "${day(entry.updatedAt)} · ${clock(entry.position().bookMs)}"
-                            BookRow(
-                                book,
-                                summary + if (entry.unconfirmed) " · 本机进度" else "",
-                                play = { r.play(book, previewMs = entry.position().bookMs) },
-                            )
-                        }
+        TabBody(selected.ordinal, tabs.size, select) {
+            stateHolder.SaveableStateProvider(selected.route) {
+                val state = selected.filter.query
+                val data =
+                    pages("history", state, refresh = r.listeningSignal, identity = Book::itemId) {
+                        r.api.books(listening = state, cursor = it)
                     }
-                } else {
-                    val state = if (selected == 0) "completed" else "in_progress"
-                    val data =
-                        pages("history", state, refresh = r.listeningSignal, identity = Book::itemId) {
-                            r.api.books(listening = state, cursor = it)
-                        }
-                    BookResults(data, empty = "暂无记录")
-                }
+                BookResults(data, empty = "暂无记录")
             }
         }
     }

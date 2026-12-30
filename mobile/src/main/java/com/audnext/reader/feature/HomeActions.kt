@@ -33,7 +33,7 @@ private val homeChoices =
         HomeAction("favorites", "收藏", R.drawable.ic_favorite),
         HomeAction("lists", "书单", R.drawable.ic_queue_music),
         HomeAction("marks", "书签", R.drawable.ic_bookmarks),
-        HomeAction("history", "历史", R.drawable.ic_history),
+        HomeAction(HistoryTab.Unfinished.route, "历史", R.drawable.ic_history),
         HomeAction("journal", "足迹", R.drawable.ic_calendar_month),
         HomeAction("downloads", "下载", R.drawable.ic_download),
         HomeAction("inProgress", "在听", R.drawable.ic_headphones),
@@ -43,7 +43,7 @@ private val homeChoices =
         HomeAction("preferences", "设置", R.drawable.ic_settings),
     )
 
-private val preset = listOf("favorites", "lists", "marks", "history")
+private val preset = listOf("favorites", "lists", "marks", HistoryTab.Unfinished.route)
 
 @Composable
 private fun Modifier.homeIcon() =

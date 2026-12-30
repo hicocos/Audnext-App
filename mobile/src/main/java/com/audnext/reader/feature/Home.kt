@@ -329,7 +329,7 @@ fun HomeScreen() {
                                                         r.shelfPage = 0
                                                         r.tab("shelf")
                                                     }
-                                                    else -> r.go("history")
+                                                    else -> r.go(HistoryTab.Completed.route)
                                                 }
                                             },
                                             horizontalAlignment = Alignment.CenterHorizontally,

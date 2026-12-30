@@ -26,12 +26,12 @@ internal val LocalBesideItem = compositionLocalOf<String?> { null }
 
 private val playerBesideRoutes =
     mainSections +
+        HistoryTab.entries.map { it.route } +
         setOf(
             "find",
             "browse/{kind}",
             "entity/{kind}/{id}/{name}",
             "list/{id}",
-            "history",
             "marks",
             "downloads",
         )

@@ -463,7 +463,9 @@ private fun Connected(
                             composable("avatar") { AvatarScreen() }
                             composable("email") { EmailScreen() }
                             composable("notifications") { NotificationsScreen() }
-                            composable("history") { HistoryScreen() }
+                            HistoryTab.entries.forEach { tab ->
+                                composable(tab.route) { HistoryScreen(tab) }
+                            }
                             composable("activity/{id}") { ListeningScreen(it.arg("id")) }
                             composable("stats") { StatisticsScreen() }
                             composable("points") { PointsScreen() }

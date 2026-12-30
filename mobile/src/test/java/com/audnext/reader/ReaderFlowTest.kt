@@ -6,6 +6,7 @@ import com.audnext.reader.data.Preferences
 import com.audnext.reader.data.update
 import com.audnext.reader.data.withoutLegacyQueue
 import com.audnext.reader.domain.*
+import com.audnext.reader.feature.HistoryTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -51,6 +52,17 @@ class ReaderFlowTest {
         val change = source.update(listOf("A", "B", "C"))
         assertEquals(ListUpdate(14, listOf("C"), "待听", emptyList()), change)
         assertEquals(ListUpdate(14, emptyList(), "待听", listOf("A")), source.update(listOf("B")))
+    }
+
+    @Test
+    fun historyOpensUnfinishedFirstAndKeepsADirectCompletedRoute() {
+        assertEquals(
+            listOf(
+                Triple("history", "未听完", "in_progress"),
+                Triple("history/completed", "已听完", "completed"),
+            ),
+            HistoryTab.entries.map { Triple(it.route, it.label, it.filter.query) },
+        )
     }
 
     @Test

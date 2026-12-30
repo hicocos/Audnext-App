@@ -131,7 +131,7 @@ fun ProfileScreen() {
                 Spacer(Modifier.height(11.dp))
                 Section("我的收听")
                 Paper {
-                    RowItem(R.drawable.ic_history, "收听历史") { r.go("history") }
+                    RowItem(R.drawable.ic_history, "收听历史") { r.go(HistoryTab.Unfinished.route) }
                     RowItem(R.drawable.ic_bar_chart, "听书统计") { r.go("stats") }
                     RowItem(
                         R.drawable.ic_calendar_month,
