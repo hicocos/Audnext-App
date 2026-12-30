@@ -29,6 +29,7 @@ data class Site(
     val siteMessages: Boolean = false,
     val recentItemSort: Boolean = false,
     val collectionGroupMoves: Boolean = false,
+    val presenceState: Boolean = false,
 )
 
 @Serializable

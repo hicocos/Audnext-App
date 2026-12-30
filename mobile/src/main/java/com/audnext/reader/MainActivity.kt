@@ -11,12 +11,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.edit
+import com.audnext.reader.data.DevicePresence
 import com.audnext.reader.feature.Audnext
 import com.audnext.reader.feature.ReaderModel
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var presence: DevicePresence
     private val reader by viewModels<ReaderModel>()
     private val notifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -31,11 +34,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        presence.visible.value = true
         reader.appUpdates.onForeground()
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) reader.appUpdates.onBackground()
+        if (!isChangingConfigurations) {
+            presence.visible.value = false
+            reader.appUpdates.onBackground()
+        }
         super.onStop()
     }
 

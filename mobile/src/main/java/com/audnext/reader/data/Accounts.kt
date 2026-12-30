@@ -338,6 +338,7 @@ constructor(
                             profiles.value = vault.profiles()
                             error("请重新登录该账号")
                         }
+                current.value?.let { idleBeforeSwitch(it) }
                 vault.activate(profile, tokens)
                 attach(profile, tokens)
             }
@@ -352,6 +353,13 @@ constructor(
                 }
             }
         }
+
+    private suspend fun idleBeforeSwitch(connection: Connection) {
+        if (connection.network.value != null && connection.rules.value.presenceState)
+            kotlinx.coroutines.withTimeoutOrNull(1_200L) {
+                attempt { connection.reader.presence(PresenceState.Idle.wire) }
+            }
+    }
 
     private suspend fun logout(connection: Connection) {
         if (connection.network.value != null)
@@ -382,8 +390,10 @@ constructor(
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 current.value?.let { connection ->
-                    if (keepSession) vault.deactivate()
-                    else {
+                    if (keepSession) {
+                        idleBeforeSwitch(connection)
+                        vault.deactivate()
+                    } else {
                         logout(connection)
                         vault.forgetLogin(connection.id)
                     }

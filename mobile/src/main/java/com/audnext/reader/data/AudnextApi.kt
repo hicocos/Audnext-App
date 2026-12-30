@@ -93,6 +93,9 @@ interface PublicApi {
 }
 
 interface ReaderApi {
+    @PUT("me/presence?client=android")
+    suspend fun presence(@Query("state") state: String)
+
     @GET("me/export") suspend fun recordExport(): ExportStatus
 
     @POST("me/export") suspend fun requestRecordExport(@Header("Origin") origin: String): ExportJob

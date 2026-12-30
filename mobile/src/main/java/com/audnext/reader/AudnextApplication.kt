@@ -2,6 +2,7 @@ package com.audnext.reader
 
 import android.app.Application
 import com.audnext.reader.data.Accounts
+import com.audnext.reader.data.DevicePresence
 import com.audnext.reader.data.ReaderDao
 import com.audnext.reader.data.attempt
 import com.audnext.reader.download.Downloads
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.collectLatest
 @HiltAndroidApp
 class AudnextApplication : Application() {
     @Inject lateinit var accounts: Accounts
+    @Inject lateinit var presence: DevicePresence
     @Inject lateinit var sync: SyncEngine
     @Inject lateinit var downloads: Downloads
     @Inject lateinit var dao: ReaderDao
@@ -25,7 +27,13 @@ class AudnextApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         widget.observe()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope.launch {
+            // Keep the long-lived observer inside collectLatest so account
+            // changes cancel both the timer and any in-flight PUT.
+            accounts.current.collectLatest { connection -> connection?.let { presence.observe(it) } }
+        }
+        scope.launch {
             accounts.current.collectLatest { connection ->
                 if (connection != null) {
                     try {
