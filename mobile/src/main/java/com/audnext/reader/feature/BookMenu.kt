@@ -46,7 +46,7 @@ internal fun BookMenu(selection: BookShortcuts) {
             }
             RowItem(R.drawable.ic_auto_stories, "书籍详情") {
                 dismiss()
-                r.book(book.itemId)
+                r.book(book)
             }
             if (detail.value != null || original.card != null) {
                 val liked = r.isFavorite(book)

@@ -6,10 +6,51 @@ import com.audnext.reader.domain.Page
 import com.audnext.reader.feature.*
 import java.io.IOException
 import kotlinx.coroutines.*
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.*
 import org.junit.Test
 
 class RefreshTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun rotationSharesAnOutstandingReadWhileRetryRefreshAndNewBooksReplaceIt() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val slot = LoadSlot<String>()
+            val keys = listOf("reader", "book")
+            val data = slot.select(keys)
+            val response = CompletableDeferred<String>()
+            val jobs = mutableListOf<Job>()
+            val load: suspend () -> String = {
+                jobs += currentCoroutineContext().job
+                response.await()
+            }
+            slot.start(data, 1, load)
+            slot.start(slot.select(keys), 1, load)
+            assertEquals(1, jobs.size)
+            assertTrue(jobs.single().isActive)
+
+            data.reload()
+            slot.start(data, 1, load)
+            assertTrue(jobs[0].isCancelled)
+            slot.start(data, 2, load)
+            assertTrue(jobs[1].isCancelled)
+            val next = slot.select(listOf("reader", "other"))
+            assertTrue(jobs[2].isCancelled)
+            slot.start(data, 2, load)
+            assertEquals(3, jobs.size)
+            slot.start(next, 2, load)
+            response.complete("new")
+            assertNull(data.value)
+            assertEquals("new", next.value)
+            assertFalse(next.busy)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test
     fun sameResourceKeepsContentAndDenialRemovesIt() = runBlocking {
         val slot = LoadSlot<String>()

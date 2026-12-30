@@ -408,7 +408,7 @@ fun BookRow(
                 .combinedClickable(
                     interactionSource = input,
                     indication = if (glass.clear) null else LocalIndication.current,
-                    onClick = { anchor?.open(); onOpen?.invoke() ?: r.book(book.itemId) },
+                    onClick = { anchor?.open(); onOpen?.invoke() ?: r.book(book) },
                     onLongClickLabel = "更多书籍操作",
                     onLongClick = { r.shortcuts = BookShortcuts(book, recentRevision) },
                 )
@@ -465,7 +465,7 @@ fun BookTile(
                 onClick = {
                     anchor?.open()
                     chosen()
-                    r.book(book.itemId)
+                    r.book(book)
                 },
                 onLongClickLabel = "更多书籍操作",
                 onLongClick = { r.shortcuts = BookShortcuts(book) },

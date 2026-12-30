@@ -578,7 +578,7 @@ private fun BookGrid(
                                 }),
                         onOpen = {
                             onChoose()
-                            r.book(book.itemId)
+                            r.book(book)
                         },
                     )
                 else BookTile(book, Modifier.fillMaxWidth(), sub, onChoose)

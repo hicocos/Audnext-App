@@ -3,15 +3,24 @@ package com.audnext.reader
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import com.audnext.reader.data.ApiFailure
 import com.audnext.reader.domain.Book
+import com.audnext.reader.domain.Card
+import com.audnext.reader.domain.Cover
+import com.audnext.reader.domain.Permissions
+import com.audnext.reader.domain.Person
 import com.audnext.reader.domain.Position
 import com.audnext.reader.domain.Timeline
 import com.audnext.reader.domain.Track
+import com.audnext.reader.feature.AlbumContent
 import com.audnext.reader.feature.AlbumScrollConnection
 import com.audnext.reader.feature.ChapterPosition
+import com.audnext.reader.feature.Load
 import com.audnext.reader.feature.albumDescription
+import com.audnext.reader.feature.albumPreview
 import com.audnext.reader.feature.chapterPosition
 import com.audnext.reader.playback.PlayState
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -21,6 +30,89 @@ class AlbumDetailTest {
     private val playing =
         PlayState(owner = "reader", book = book, playing = true, playRequested = true)
     private val saved = Position("v1", "b", 50, 1050)
+
+    @Test
+    fun aTappedBookCanPaintTheHeaderWithoutGrantingPlaybackOrRestoringProgress() {
+        val playerBook =
+            book.copy(
+                cover = Cover("/api/v1/media/v1/covers/a"),
+                permissions = Permissions(play = true, download = true),
+                authors = listOf(Person("a", "作者")),
+                narrators = listOf(Person("n", "演播者")),
+                favorite = true,
+            )
+        val preview = playerBook.albumPreview()
+        assertEquals(book.title, preview.title)
+        assertEquals(playerBook.cover, preview.cover)
+        assertEquals(timeline.durationMs, preview.durationMs)
+        assertEquals("作者", preview.authorLine)
+        assertEquals("演播者", preview.narratorLine)
+        assertNull(preview.timeline)
+        assertNull(preview.permissions)
+        assertFalse(preview.isFavorite)
+        val card = Card(authors = listOf("甲"), narrators = listOf("乙"), progressMs = 800)
+        val fromSearch = book.copy(card = card).albumPreview()
+        assertEquals("甲", fromSearch.authorLine)
+        assertEquals("乙", fromSearch.narratorLine)
+        assertNull(fromSearch.card?.progressMs)
+    }
+
+    @Test
+    fun aCardIsOnlyAHeaderWhileTheDetailAndLocalCopyArePending() {
+        val remote = Load<Book>()
+        val local = Load<Book?>()
+        val preview = book.albumPreview()
+        fun content(id: String = book.itemId) = AlbumContent(id, preview, remote, local, true)
+        assertSame(preview, content().header)
+        assertNull(content().book)
+        assertFalse(content().failed)
+        assertNull(content("another").header)
+        assertNull(AlbumContent(book.itemId, null, remote, local, true).header)
+        local.replace(null)
+        assertSame(preview, content().header)
+        val revised = Book(book.itemId, "新标题", mediaVersionId = "v2")
+        remote.replace(revised)
+        assertSame(revised, content().header)
+        assertSame(revised, content().book)
+    }
+
+    @Test
+    fun aDeniedDetailSuppressesEvenAnOutstandingOrValidOfflineCopy() = runBlocking {
+        for (status in listOf(401, 403, 404, 410)) {
+            val remote = Load<Book>()
+            val local = Load<Book?>()
+            fun content() = AlbumContent(book.itemId, book.albumPreview(), remote, local, true)
+            remote.run { throw ApiFailure(status, "DENIED") }
+            assertTrue(content().failed)
+            assertNull(content().header)
+            local.replace(book)
+            assertNull(content().book)
+            remote.run {
+                assertFalse(content().failed)
+                assertNull(content().header)
+                book
+            }
+            assertSame(book, content().book)
+        }
+    }
+
+    @Test
+    fun aTemporaryFailureWaitsForTheLocalReadAndNeverLeavesAPreviewStuck() = runBlocking {
+        val remote = Load<Book>()
+        val local = Load<Book?>()
+        fun content(valid: Boolean = true) =
+            AlbumContent(book.itemId, book.albumPreview(), remote, local, valid)
+        remote.run { throw ApiFailure(503, "UNAVAILABLE") }
+        assertFalse(content().failed)
+        assertNotNull(content().header)
+        local.replace(null)
+        assertTrue(content().failed)
+        assertNull(content().header)
+        local.replace(book)
+        assertSame(book, content().book)
+        assertTrue(content(valid = false).failed)
+        assertNull(content(valid = false).header)
+    }
 
     private class ScrollRange(private var remaining: Float) :
         ScrollableState by ScrollableState({ 0f }) {

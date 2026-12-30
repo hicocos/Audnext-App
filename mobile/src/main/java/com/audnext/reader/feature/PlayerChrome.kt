@@ -66,7 +66,7 @@ internal fun GlassPlayerHeader(state: PlayState) {
                 .padding(horizontal = small)
                 .clip(CircleShape)
                 .clickable(enabled = book != null, onClickLabel = "查看书籍详情") {
-                    book?.let { r.book(it.itemId) }
+                    book?.let(r::book)
                 }
                 .padding(top = top + 2.dp, bottom = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

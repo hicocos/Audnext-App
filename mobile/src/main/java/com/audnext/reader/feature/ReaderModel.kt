@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavHostController
@@ -320,7 +321,13 @@ class Reader internal constructor(
         go("find")
     }
 
-    fun book(item: String) = go("book/$item")
+    fun book(book: Book) = book(book.itemId, book)
+
+    fun book(item: String, preview: Book? = null) {
+        go("book/$item")
+        val entry = nav.currentBackStackEntry ?: return
+        ViewModelProvider(entry)[AlbumPreview::class.java].select(connection, preview)
+    }
 
     fun entity(kind: String, id: String, name: String) = go("entity/$kind/$id/${Uri.encode(name)}")
 

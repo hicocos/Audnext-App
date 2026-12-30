@@ -402,7 +402,7 @@ private fun FeaturedJacket(book: Book, width: Dp) {
         book,
         size.clickable(onClickLabel = "查看专辑") {
             anchor?.open()
-            r.book(book.itemId)
+            r.book(book)
         },
         large = true,
         fitJacket = true,
@@ -450,7 +450,7 @@ internal fun ContinueCard(book: Book, titleLines: Int = 1) {
             }
             Text(
                 book.title,
-                Modifier.clickable { if (same) r.go("player") else r.book(book.itemId) },
+                Modifier.clickable { if (same) r.go("player") else r.book(book) },
                 fontSize = 21.sp,
                 lineHeight = 27.sp,
                 fontWeight = FontWeight.Bold,
@@ -530,7 +530,7 @@ internal fun NewBookCard(book: Book) {
             )
             Hint(book.subtitle(), maxLines = 2)
             ReaderButton(
-                { r.book(book.itemId) },
+                { r.book(book) },
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 Text("查看详情")

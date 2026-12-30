@@ -120,8 +120,8 @@ internal fun Modifier.jacketFrame(
 }
 
 /**
- * Keep just one thumbnail, scoped to this account and viewport. On a slow detail request the normal
- * loading/error UI wins. A reversal picks up at the last displayed fraction.
+ * Keep just one thumbnail, scoped to this account and viewport. The preview header can receive it
+ * before the detail request completes. A reversal picks up at the last displayed fraction.
  */
 @Composable
 internal fun JacketOverlay(host: JacketTransition, route: String, albumId: String?) {

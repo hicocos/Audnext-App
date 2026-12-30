@@ -125,7 +125,7 @@ fun LinkDestination() {
     if (value.origin == r.connection.site) {
         LaunchedEffect(value, r) {
             r.sharedBook = value
-            r.go("book/${value.item}")
+            r.book(value.item)
             r.vm.incoming.value = null
         }
     } else {

@@ -71,7 +71,7 @@ internal fun albumHeroHeight(width: Dp, fontScale: Float): Dp {
 
 @Composable
 internal fun AlbumPane(
-    book: Book,
+    book: Book?,
     list: LazyListState,
     status: Dp,
     actions: @Composable RowScope.() -> Unit,
@@ -81,19 +81,21 @@ internal fun AlbumPane(
     val barHeight = status + 56.dp
     val density = LocalDensity.current
     val layer = rememberGlassSource(glass.clear && !useRasterGlass(Build.VERSION.SDK_INT))
-    val narrator = book.narrators.firstOrNull()
-    val lead = narrator ?: book.authors.firstOrNull()
+    val narrator = book?.narrators?.firstOrNull()
+    val lead = narrator ?: book?.authors?.firstOrNull()
     val kind = if (narrator == null) "authors" else "narrators"
     val portrait =
-        fetch(book.itemId, kind, lead?.id, refresh = r.online, slot = "album-portrait") {
-            if (lead == null || !r.online) null
-            else
-                r.api
-                    .entities(kind, lead.name, book.libraryId.ifBlank { null }, limit = 12)
-                    .items
-                    .firstOrNull { it.entityId == lead.id }
-                    ?.avatar
-        }
+        if (book == null || lead == null) null
+        else
+            fetch(book.itemId, kind, lead.id, refresh = r.online, slot = "album-portrait") {
+                if (!r.online) null
+                else
+                    r.api
+                        .entities(kind, lead.name, book.libraryId.ifBlank { null }, limit = 12)
+                        .items
+                        .firstOrNull { it.entityId == lead.id }
+                        ?.avatar
+            }
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val hero = albumHeroHeight(maxWidth, density.fontScale)
         val distance = with(density) { hero.toPx() }
@@ -142,7 +144,7 @@ internal fun AlbumPane(
                     Action(R.drawable.ic_arrow_back, "返回", Color.White) { r.back() }
                 }
                 Text(
-                    book.title,
+                    book?.title.orEmpty(),
                     Modifier.weight(1f)
                         .graphicsLayer { alpha = showName }
                         .then(if (!collapsed) Modifier.clearAndSetSemantics {} else Modifier),
@@ -155,7 +157,7 @@ internal fun AlbumPane(
                 AlbumGlass(layer, actions)
             }
             Box(Modifier.weight(1f)) {
-                content { AlbumTitle(book, portrait.value, hero) }
+                content { AlbumTitle(book, portrait?.value, hero) }
             }
         }
     }
@@ -209,20 +211,31 @@ internal fun AlbumHeart(liked: Boolean, click: () -> Unit) {
 }
 
 @Composable
-private fun AlbumArt(book: Book, layer: GlassSource?, modifier: Modifier, fade: () -> Float) {
+private fun AlbumArt(book: Book?, layer: GlassSource?, modifier: Modifier, fade: () -> Float) {
     val r = reader
-    val model = coverSource(book, true)
+    val model = book?.let { coverSource(it, true) }
     val context = LocalContext.current
-    val seed = remember(book.title) { illustrationSeed(book.title) }
+    val seed = remember(book?.title) { illustrationSeed(book?.title.orEmpty()) }
     val accent = colors.primary
     var ink by remember(model, accent) { mutableStateOf(lerp(nightInk, accent, .26f)) }
     val request =
         remember(context, model) {
-            model?.let { ImageRequest.Builder(context).data(it).allowHardware(false).build() }
+            model?.let {
+                ImageRequest.Builder(context)
+                    .data(it)
+                    .allowHardware(false)
+                    .apply {
+                        if (model is String && model.endsWith("/480"))
+                            placeholderMemoryCacheKey(model.removeSuffix("/480") + "/240")
+                    }
+                    .build()
+            }
         }
     Box(modifier.glassSource(layer)) {
-        Box(Modifier.fillMaxSize().padding(bottom = 44.dp).clipToBounds().albumFrame(book)) {
-            if (request == null) IllustratedCover(seed, Modifier.matchParentSize())
+        val frame = if (book == null) Modifier else Modifier.albumFrame(book)
+        Box(Modifier.fillMaxSize().padding(bottom = 44.dp).clipToBounds().then(frame)) {
+            if (book == null) Spacer(Modifier.matchParentSize().background(ink))
+            else if (request == null) IllustratedCover(seed, Modifier.matchParentSize())
             else {
                 var failed by remember(model) { mutableStateOf(false) }
                 if (failed) IllustratedCover(seed, Modifier.matchParentSize())
@@ -273,7 +286,19 @@ private fun AlbumArt(book: Book, layer: GlassSource?, modifier: Modifier, fade: 
 }
 
 @Composable
-private fun AlbumTitle(book: Book, avatar: Avatar?, height: Dp) {
+private fun AlbumTitle(book: Book?, avatar: Avatar?, height: Dp) {
+    if (book == null) {
+        Column(
+            Modifier.fillMaxWidth().height(height).padding(bottom = 24.dp)
+                .semantics { heading(); contentDescription = "书籍详情" },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom),
+        ) {
+            Spacer(Modifier.fillMaxWidth(.6f).height(21.dp).background(Color.White.copy(.26f), CircleShape))
+            Spacer(Modifier.fillMaxWidth(.36f).height(13.dp).background(Color.White.copy(.18f), CircleShape))
+        }
+        return
+    }
     val r = reader
     var showInfo by remember(book.itemId) { mutableStateOf(false) }
     val narrator = book.narrators.firstOrNull()
@@ -291,7 +316,23 @@ private fun AlbumTitle(book: Book, avatar: Avatar?, height: Dp) {
         verticalArrangement = Arrangement.Bottom,
     ) {
         AlbumHeading(book.title)
-        if (lead != null) {
+        if (lead == null && book.card != null) {
+            // Cards carry names without the entity IDs needed for portrait and profile links.
+            val credits =
+                listOfNotNull(
+                    book.card.narrators.firstOrNull(String::isNotBlank)?.let { "$it 演播" },
+                    book.card.authors.firstOrNull(String::isNotBlank)?.let { "$it 著" },
+                ).joinToString(" · ")
+            Box(Modifier.heightIn(min = 38.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    credits,
+                    color = Color.White.copy(alpha = .9f),
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else if (lead != null) {
             Row(
                 Modifier.heightIn(min = 38.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -479,17 +520,17 @@ private fun Portrait(person: Person, avatar: Avatar?) {
 
 @Composable
 internal fun AlbumPlayback(
-    book: Book,
+    book: Book?,
     at: Long,
     completed: Completion?,
     enabled: Boolean,
-    download: (Book) -> Unit,
+    previewDuration: Long? = null,
 ) {
     val r = reader
-    val local = r.local(book.itemId)
-    val playing = r.playingId == book.itemId
-    val layout = book.timeline
-    val duration = layout?.durationMs ?: book.durationMs
+    val local = book?.let { r.local(it.itemId) }
+    val playing = book != null && r.playingId == book.itemId
+    val layout = book?.timeline
+    val duration = layout?.durationMs ?: book?.durationMs ?: previewDuration
     val current = layout?.chapterIndex(at)?.takeIf { it >= 0 }
     val restart = layout != null && at >= layout.durationMs
     val shape = RoundedCornerShape(23.dp)
@@ -501,21 +542,24 @@ internal fun AlbumPlayback(
                 tint = colors.surfaceContainerLowest.copy(alpha = .90f),
             )
         else Modifier.background(colors.surfaceContainer, shape)
-    val hasCopyAction = local != null || r.mayDownload(book)
+    val hasCopyAction = book != null && (local != null || r.mayDownload(book))
     val stats: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val count = layout?.sections?.size
             val details =
                 listOfNotNull(count?.let { "全 ${it} 章" }, duration?.let { clock(it) })
                     .joinToString("  ·  ")
-            Text(
-                details.ifEmpty { "音频暂不可用" },
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 19.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (book == null && details.isEmpty())
+                Spacer(Modifier.width(104.dp).height(14.dp).background(muted.copy(.15f), CircleShape))
+            else
+                Text(
+                    details.ifEmpty { "音频暂不可用" },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 19.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             if (at > 0 || completed?.completed == true) {
                 val label =
                     when {
@@ -528,14 +572,19 @@ internal fun AlbumPlayback(
             }
         }
     }
-    val controls: @Composable RowScope.(Boolean) -> Unit = { fill ->
+    val controls: @Composable RowScope.(Boolean) -> Unit = controls@{ fill ->
+        if (book == null) {
+            val width = if (fill) Modifier.weight(1f) else Modifier.width(104.dp)
+            Spacer(width.height(48.dp).background(colors.primary.copy(.14f), CircleShape))
+            return@controls
+        }
         if (hasCopyAction) {
             Action(
                 if (local != null) R.drawable.ic_offline_pin else R.drawable.ic_download,
                 if (local != null) "本机副本" else "下载整书",
                 colors.primary,
             ) {
-                download(book)
+                r.download(book)
             }
         }
         ReaderButton(

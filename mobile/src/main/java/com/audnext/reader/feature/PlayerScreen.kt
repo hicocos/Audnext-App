@@ -101,7 +101,7 @@ fun PlayerScreen() {
                             Modifier.weight(1f).clickable(
                                 enabled = state.itemId != null && book != null
                             ) {
-                                book?.let { r.book(it.itemId) }
+                                book?.let(r::book)
                             },
                             fontSize = 16.sp,
                             textAlign = TextAlign.Center,
@@ -178,7 +178,7 @@ fun PlayerScreen() {
                                         ReaderIcon(R.drawable.ic_play_arrow, null)
                                         Text(if (at != null && at > 0L) "继续收听" else "开始收听")
                                     }
-                                    TextButton({ r.book(prior.itemId) }) { Text("查看书籍详情") }
+                                    TextButton({ r.book(prior) }) { Text("查看书籍详情") }
                                 }
                             }
                         } else if (waiting) Pending("正在连接播放器")

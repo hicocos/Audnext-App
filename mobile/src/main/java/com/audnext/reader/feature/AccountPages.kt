@@ -80,7 +80,7 @@ fun StatisticsScreen() {
                                 row.title,
                                 value = clock(row.listenedMs),
                             ) {
-                                row.itemId?.let { r.book(it) }
+                                row.itemId?.let { r.book(Book(it, row.title)) }
                             }
                         }
                     }

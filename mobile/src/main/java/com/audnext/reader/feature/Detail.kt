@@ -19,13 +19,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
@@ -44,10 +45,14 @@ internal fun albumDescription(source: String): String {
     return text.replace("`r`n", "\n").replace("`n`n", "\n\n").replace(singleBreak, "\n").trim()
 }
 
+// Opening a related book can replace the previous destination (launchSingleTop).
+// Restore the selected tab and list positions only for the same book.
 @Composable
-fun DetailScreen(id: String, topInset: Dp) {
+fun DetailScreen(id: String, topInset: Dp) = key(id) {
     val r = reader
-    val network by r.connection.network.collectAsStateWithLifecycle()
+    val connection = r.connection
+    val changes = r.changes
+    val network by connection.network.collectAsStateWithLifecycle()
     val row = r.local(id)
     val local =
         fetch(id, row?.version, row?.status, row?.validUntil, slot = "local-book") {
@@ -57,20 +62,26 @@ fun DetailScreen(id: String, topInset: Dp) {
             else null
         }
     val data =
-        fetch(id, refresh = listOf(network, r.foregroundGeneration), slot = "book") {
+        fetch(
+            id,
+            refresh = listOf(network, r.foregroundGeneration),
+            slot = "book",
+            retainInFlight = true,
+        ) {
             check(network != null) { "网络未连接，请在下载中心选择已有书籍" }
-            val beforeRead = r.changes.favorites
-            r.connection.detail(id).also { r.changes.reconcile(it, beforeRead) }
+            val beforeRead = changes.favorites
+            connection.detail(id).also { changes.reconcile(it, beforeRead) }
         }
+    val listening = listOf(network, r.listeningSignal)
     val progress =
-        fetch(id, refresh = listOf(network, r.listeningSignal), slot = "book-progress") {
+        fetch(id, refresh = listening, slot = "book-progress", retainInFlight = true) {
             check(network != null) { "网络未连接" }
-            r.api.progress(id)
+            connection.reader.progress(id)
         }
     val completion =
-        fetch(id, refresh = listOf(network, r.listeningSignal), slot = "book-completion") {
+        fetch(id, refresh = listening, slot = "book-completion", retainInFlight = true) {
             check(network != null) { "网络未连接" }
-            r.api.completion(id)
+            connection.reader.completion(id)
         }
     var sharing by remember(id) { mutableStateOf(false) }
     var expanded by rememberSaveable(id) { mutableStateOf(true) }
@@ -81,8 +92,20 @@ fun DetailScreen(id: String, topInset: Dp) {
     val completed = completion.value
     var tab by rememberSaveable(id) { mutableIntStateOf(0) }
     val live by r.controls.state.collectAsStateWithLifecycle()
-    val permittedOffline = data.failure?.let { it !is ApiFailure || it.temporary } != false
-    val book = data.value ?: local.value?.takeIf { permittedOffline && row?.valid() != false }
+    val selection = viewModel<AlbumPreview>()
+    val preview = selection.forReader(r.connection)
+    val content = AlbumContent(id, preview, data, local, row?.valid() != false)
+    val book = content.book
+    val headerBook = content.header
+    val accessLost = data.failure?.invalidatesContent() == true
+    // The thumbnail may have landed before the server reported a replacement cover.
+    if (accessLost || (book != null && preview?.itemId == id && preview.cover != book.cover)) {
+        val host = LocalJacketTransition.current
+        SideEffect {
+            if (preview?.itemId == id) selection.select(r.connection, null)
+            if (host?.visit?.item == id) host.visit = null
+        }
+    }
     val saved by
         remember(r.id, id) { r.vm.dao.watchBook(r.id, id) }.collectAsStateWithLifecycle(null)
     val cached = remember(saved) { saved?.position() }
@@ -90,13 +113,13 @@ fun DetailScreen(id: String, topInset: Dp) {
         when {
             saved?.unconfirmed == true &&
                 cached != null &&
-                cached.mediaVersionId == book?.mediaVersionId -> cached
-            progress.value?.position?.mediaVersionId == book?.mediaVersionId ->
+                cached.mediaVersionId == headerBook?.mediaVersionId -> cached
+            progress.value?.position?.mediaVersionId == headerBook?.mediaVersionId ->
                 progress.value?.position
             network == null || progress.busy || progress.error != null -> cached
             else -> null
         }
-    val chapterPosition = book?.chapterPosition(r.id, live, resume)
+    val chapterPosition = headerBook?.chapterPosition(r.id, live, resume)
     val position = chapterPosition?.ms ?: 0L
     // Extend only the album into the status area. Changing the scaffold padding
     // here would also displace the outgoing home page during navigation.
@@ -162,33 +185,24 @@ fun DetailScreen(id: String, topInset: Dp) {
                 }
             }
         }
-        if (book == null) {
+        if (content.failed) {
             Column(Modifier.fillMaxSize()) {
                 Spacer(Modifier.fillMaxWidth().background(Color(0xff1f2231)).height(topInset))
                 Header("书籍详情")
-                if (data.busy || local.busy) {
-                    if (LocalJacketTransition.current?.visit?.item == id) {
-                        BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            val hero = albumHeroHeight(maxWidth, LocalDensity.current.fontScale)
-                            Spacer(Modifier.height(hero))
-                        }
-                    }
-                    Pending("正在打开书籍")
+                StatusPanel(
+                    "暂时无法打开书籍",
+                    if (accessLost) data.error else local.error ?: data.error,
+                    R.drawable.ic_cloud_off,
+                    "重试",
+                ) {
+                    local.reload()
+                    data.reload()
+                    progress.reload()
+                    completion.reload()
                 }
-                else
-                    StatusPanel(
-                        "暂时无法打开书籍",
-                        local.error ?: data.error,
-                        R.drawable.ic_cloud_off,
-                        "重试",
-                    ) {
-                        local.reload()
-                        data.reload()
-                    }
             }
         } else {
-            val current = book
-            if (completeConfirm && completed != null)
+            if (completeConfirm && completed != null && book != null)
                 Confirm(
                     if (completed.completed) "取消听完" else "标为听完",
                     "更新《${book.title}》的完成状态，仍会保留收听历史。",
@@ -232,11 +246,12 @@ fun DetailScreen(id: String, topInset: Dp) {
                 val split = maxWidth >= 720.dp || (LocalHinge.current.split && maxWidth >= 570.dp)
                 val pages: @Composable (@Composable () -> Unit) -> Unit = { header ->
                     AlbumSections(section, active, tab, { tab = it }, header) {
-                        sections.SaveableStateProvider("$id/$tab") {
+                        if (book == null) AlbumSectionPlaceholder(tab)
+                        else sections.SaveableStateProvider("$id/$tab") {
                             when (tab) {
                                 0 ->
                                     ChapterDirectory(
-                                        current,
+                                        book,
                                         chapterPosition,
                                         inPlayer = false,
                                         list = directory,
@@ -244,25 +259,35 @@ fun DetailScreen(id: String, topInset: Dp) {
                                     ) {
                                         section.scrollToItem(1)
                                     }
-                                1 -> Marks(current, position, inPlayer = false, bookmarks, marks)
-                                else -> Related(current, related)
+                                1 -> Marks(book, position, inPlayer = false, bookmarks, marks)
+                                else -> Related(book, related)
                             }
                         }
                     }
                 }
                 val overviewScroll = if (split) info else section
                 val album: @Composable () -> Unit = {
-                    AlbumPane(current, overviewScroll, topInset, actions) { identity ->
-                        val overview =
-                            @Composable {
+                    AlbumPane(headerBook, overviewScroll, topInset, actions) { identity ->
+                        val overview: @Composable () -> Unit =
+                            overview@{
                                 identity()
-                                BookSummary(current, position, completed, expanded, overviewScroll) {
+                                if (book == null) {
+                                    AlbumPlayback(
+                                        book = null,
+                                        at = position,
+                                        completed = completed?.takeIf { headerBook != null },
+                                        enabled = false,
+                                        previewDuration = headerBook?.durationMs,
+                                    )
+                                    return@overview
+                                }
+                                BookSummary(book, position, completed, expanded, overviewScroll) {
                                     expanded = !expanded
                                 }
                                 r.sharedBook
                                     ?.takeIf { it.item == id && it.atMs != null }
                                     ?.let { link ->
-                                        val target = link.position(current.timeline)
+                                        val target = link.position(book.timeline)
                                         Row(
                                             Modifier.fillMaxWidth()
                                                 .padding(top = 8.dp)
@@ -279,7 +304,7 @@ fun DetailScreen(id: String, topInset: Dp) {
                                             )
                                             if (target != null)
                                                 TextButton({
-                                                    r.play(current, target, version = link.version)
+                                                    r.play(book, target, version = link.version)
                                                 }) {
                                                     Text("从这里听")
                                                 }
@@ -306,6 +331,34 @@ fun DetailScreen(id: String, topInset: Dp) {
                         right = { Box(Modifier.padding(top = topInset)) { pages {} } },
                     )
                 else album()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumSectionPlaceholder(tab: Int) {
+    val section = when (tab) {
+        1 -> "书签"
+        2 -> "相关作品"
+        else -> "目录"
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = indent)
+            .semantics { contentDescription = "正在加载$section" }
+    ) {
+        repeat(5) { index ->
+            Row(
+                Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.size(26.dp).background(muted.copy(.1f), CircleShape))
+                Spacer(
+                    Modifier.fillMaxWidth(if (index % 2 == 0) .6f else .45f)
+                        .height(13.dp)
+                        .background(muted.copy(.14f), CircleShape)
+                )
             }
         }
     }
@@ -356,7 +409,7 @@ private fun BookSummary(
     val playing = r.playingId == book.itemId
     val denied = book.permissions?.play != true || book.playbackProblem != null || layout == null
     val summary = remember(book.description) { book.description?.let(::albumDescription) }
-    AlbumPlayback(book, at, completed, playing || loaded || (book.canListen && !denied), r::download)
+    AlbumPlayback(book, at, completed, playing || loaded || (book.canListen && !denied))
     if (!book.canListen || denied && !loaded) {
         Hint(book.statusText.ifBlank { "此书暂无可用的音轨" }, Modifier.padding(top = 8.dp), colors.error)
         if (denied) TextButton({ r.go("connection/${book.itemId}") }) { Text("检查播放权限") }

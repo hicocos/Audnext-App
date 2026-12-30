@@ -2,13 +2,16 @@ package com.audnext.reader.feature
 
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.audnext.reader.data.ApiFailure
 import com.audnext.reader.data.attempt
 import com.audnext.reader.data.explain
 import com.audnext.reader.domain.Page
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 // A temporary failure may leave the current screen in place. A definitive loss of
 // access or a deleted resource must also remove the last successful result.
@@ -65,13 +68,27 @@ class Load<T> {
 internal class LoadSlot<T> : ViewModel() {
     private var query: List<Any?>? = null
     private var state = Load<T>()
+    private var request: Job? = null
+    private var signal: Pair<Int, Any?>? = null
 
     fun select(keys: List<Any?>): Load<T> {
         if (keys != query) {
+            request?.cancel()
             state = Load()
             query = keys
         }
         return state
+    }
+
+    // A recreated composition can rejoin a pending GET. A retry, new refresh signal,
+    // different query or popped destination must still cancel the previous read.
+    fun start(result: Load<T>, refresh: Any?, block: suspend () -> T) {
+        if (result !== state) return
+        val next = result.nonce to refresh
+        if (signal == next && request?.isActive == true) return
+        request?.cancel()
+        signal = next
+        request = viewModelScope.launch { result.run(block) }
     }
 }
 
@@ -80,16 +97,20 @@ fun <T> fetch(
     vararg keys: Any?,
     refresh: Any? = Unit,
     slot: String? = null,
+    retainInFlight: Boolean = false,
     block: suspend () -> T,
 ): Load<T> {
+    val store = slot?.let { viewModel<LoadSlot<T>>(key = "load-$it") { LoadSlot<T>() } }
     val result =
-        if (slot == null) remember(*keys) { Load<T>() }
+        if (store == null) remember(*keys) { Load<T>() }
         else {
             val owner = reader.connection
-            val store = viewModel<LoadSlot<T>>(key = "load-$slot") { LoadSlot<T>() }
             remember(store, owner, *keys) { store.select(listOf(owner, *keys)) }
         }
-    LaunchedEffect(result, result.nonce, refresh) { result.run(block) }
+    LaunchedEffect(result, result.nonce, refresh) {
+        if (retainInFlight && store != null) store.start(result, refresh, block)
+        else result.run(block)
+    }
     return result
 }
 

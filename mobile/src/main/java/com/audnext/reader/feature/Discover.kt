@@ -437,7 +437,7 @@ internal fun Spotlight(
                 else Modifier
             )
             .combinedClickable(
-                onClick = { r.book(book.itemId) },
+                onClick = { r.book(book) },
                 onLongClickLabel = "更多书籍操作",
                 onLongClick = { r.shortcuts = BookShortcuts(book) },
             )

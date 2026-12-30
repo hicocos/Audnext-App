@@ -181,7 +181,7 @@ internal fun BookmarkIndex() {
                 Paper {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).clickable {
-                            r.book(mark.bookId)
+                            r.book(mark.bookId, book)
                         },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(11.dp),

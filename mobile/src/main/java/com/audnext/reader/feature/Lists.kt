@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.audnext.reader.R
 import com.audnext.reader.data.*
 import com.audnext.reader.domain.*
+import com.audnext.reader.playback.trackPreview
 import kotlinx.coroutines.*
 
 internal suspend fun Reader.changeList(
@@ -321,7 +322,10 @@ fun ListScreen(id: String) {
                             }
                     }
                 items(list.items, key = Entry::listKey) { entry ->
-                    val book = remember(entry) { entry.book() }
+                    val book = remember(entry) {
+                        if (entry.track != null || entry.sourceTrackId != null) entry.trackPreview().book
+                        else entry.book()
+                    }
                     val detail =
                         when {
                             !entry.trackCurrent -> "音频已更换，请重新选集"

@@ -136,8 +136,9 @@ internal fun FavoriteTrackList(itemId: String? = null) {
             }
         }
     if (itemId != null) {
-        Header(entries.items.firstOrNull()?.item?.title ?: "收藏的音频") {
-            Action(R.drawable.ic_library_books, "查看专辑详情") { r.book(itemId) }
+        val album = entries.items.firstOrNull()?.item
+        Header(album?.title ?: "收藏的音频") {
+            Action(R.drawable.ic_library_books, "查看专辑详情") { r.book(itemId, album) }
         }
     }
     AudioResults(entries, key = { it.track.trackId }, albumId = itemId) {

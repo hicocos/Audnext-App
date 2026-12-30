@@ -157,7 +157,7 @@ private fun WidePlayer() {
                                     if (glass.clear) Modifier.liquid(GlassKind.Banner, 20.dp)
                                     else Modifier.clip(round).background(colors.secondaryContainer)
                                 )
-                                .clickable { r.book(book.itemId) }
+                                .clickable { r.book(book) }
                                 .padding(11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(13.dp),
@@ -193,7 +193,7 @@ private fun WidePlayer() {
                     } else {
                         BookArt(
                             book,
-                            Modifier.size(artSize).clickable { r.book(book.itemId) },
+                            Modifier.size(artSize).clickable { r.book(book) },
                             large = !compactArt,
                             fitJacket = true,
                         )

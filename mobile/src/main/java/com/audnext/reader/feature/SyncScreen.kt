@@ -83,16 +83,15 @@ fun SyncScreen() {
             if (finishes.isNotEmpty()) {
                 item { Section("待确认听完 · ${finishes.size} 本") }
                 items(finishes, key = { it.commandId }) { pendingBook ->
-                    val title =
-                        r.recent.find { it.bookId == pendingBook.bookId }?.book()?.title ?: "查看这本书"
+                    val book = r.recent.find { it.bookId == pendingBook.bookId }?.book()
                     Paper {
                         RowItem(
                             R.drawable.ic_check_circle,
-                            title,
+                            book?.title ?: "查看这本书",
                             if (pendingBook.error == null) "进度同步到结尾后会自动标记。"
                             else "账号状态或权限有变化，请在详情页重新确认。",
                         ) {
-                            r.book(pendingBook.bookId)
+                            r.book(pendingBook.bookId, book)
                         }
                         if (pendingBook.error != null)
                             TextButton({
