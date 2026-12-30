@@ -67,6 +67,7 @@ internal fun ChapterDirectory(
     inPlayer: Boolean,
     list: LazyListState = rememberLazyListState(),
     saved: List<SavedMark> = albumMarks(book.itemId),
+    actionsEnabled: Boolean = true,
     revealDirectory: suspend () -> Unit = {},
 ) {
     val r = reader
@@ -92,7 +93,7 @@ internal fun ChapterDirectory(
         }
     val marked = onlyMarked && markers.isNotEmpty()
     val words = remember(query) { query.trim() }
-    var options by remember { mutableStateOf<Chapter?>(null) }
+    var options by remember(layout, actionsEnabled) { mutableStateOf<Chapter?>(null) }
     val indices =
         remember(layout, words, reverse, markers, marked) {
             val selected =
@@ -238,6 +239,7 @@ internal fun ChapterDirectory(
                     Row(
                         Modifier.fillMaxWidth()
                             .combinedClickable(
+                                enabled = actionsEnabled,
                                 onLongClickLabel = "章节操作",
                                 onLongClick = { options = chapter },
                                 onClick = {

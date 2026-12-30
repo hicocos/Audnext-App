@@ -77,6 +77,58 @@ class AlbumDetailTest {
     }
 
     @Test
+    fun theCachedDirectoryIsReadOnlyUntilTheServerOrAValidDownloadTakesOver() = runBlocking {
+        val detail = Load<Book>()
+        val local = Load<Book?>()
+        val cached = Load<Book?>()
+        val old = book.copy(description = "上次的简介")
+        cached.replace(old)
+        fun content(valid: Boolean = true) =
+            AlbumContent(book.itemId, book.albumPreview(), detail, local, valid, cached)
+        assertSame(old, content().display)
+        assertSame(old, content().header)
+        assertNull(content().book)
+        assertFalse(content().failed)
+        detail.run { throw ApiFailure(503, "UNAVAILABLE") }
+        local.replace(null)
+        assertSame(old, content().display)
+        assertNull(content().book)
+        assertFalse(content().failed)
+        local.replace(book)
+        assertSame(book, content().book)
+        assertSame(old, content(valid = false).display)
+        val updated = book.copy(description = "最新简介", permissions = Permissions(play = true))
+        detail.replace(updated)
+        assertSame(updated, content().book)
+        assertSame(updated, content().display)
+        detail.run { throw ApiFailure(404, "NOT_FOUND") }
+        assertTrue(content().failed)
+        assertNull(content().book)
+        assertNull(content().display)
+        assertNull(content().header)
+    }
+
+    @Test
+    fun aNewItemLibraryOrMediaVersionCannotUseTheOldDirectory() {
+        val detail = Load<Book>()
+        val local = Load<Book?>()
+        val cached = Load<Book?>()
+        cached.replace(book.copy(libraryId = "library"))
+        for (card in
+            listOf(
+                book.copy(itemId = "other"),
+                book.copy(libraryId = "other"),
+                book.copy(mediaVersionId = "v2", timeline = null),
+            )) {
+            val preview = card.albumPreview()
+            val content = AlbumContent(card.itemId, preview, detail, local, true, cached)
+            assertNull(content.display)
+            assertNull(content.book)
+            assertSame(preview, content.header)
+        }
+    }
+
+    @Test
     fun aDeniedDetailSuppressesEvenAnOutstandingOrValidOfflineCopy() = runBlocking {
         for (status in listOf(401, 403, 404, 410)) {
             val remote = Load<Book>()

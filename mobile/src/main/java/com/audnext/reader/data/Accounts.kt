@@ -79,6 +79,7 @@ internal constructor(
     val id = profile.id
     val site = profile.siteUrl
     internal val homeCache = HomeCache(context.cacheDir, id)
+    internal val bookDetails = BookDetailCache(context.cacheDir, id)
     private val metered = connectivity.metered
     internal val downloadAccess = DownloadAccess()
     internal val trackEdits = FavoriteEdits()
@@ -159,16 +160,20 @@ internal constructor(
             try {
                 reader.book(id)
             } catch (failure: ApiFailure) {
-                if (!failure.temporary) downloadAccess.revoke(id, request)
+                if (!failure.temporary) {
+                    downloadAccess.revoke(id, request)
+                    bookDetails.remove(id)
+                }
                 throw failure
             }
+        check(book.itemId == id) { "书目信息已变化，请重新打开" }
         downloadAccess.record(rules.value, book, request)
         return if (book.permissions?.play == false && rules.value.webPlayback == false)
             book.copy(playbackProblem = "站点暂未开放在线播放，请联系站点管理员")
         else book
     }
 
-    internal fun dispose() {
+    internal suspend fun dispose() {
         downloadAccess.clear()
         credentials.invalidate()
         homeCache.close()
@@ -176,6 +181,7 @@ internal constructor(
         images.shutdown()
         http.dispatcher.cancelAll()
         http.connectionPool.evictAll()
+        bookDetails.close()
     }
 }
 
@@ -251,7 +257,7 @@ constructor(
     internal fun siteApi(origin: String, ca: String?) =
         publicApi(origin, ca, connectivity.localSite(origin))
 
-    private fun attach(profile: Profile, tokens: Tokens, newLogin: Boolean = false) {
+    private suspend fun attach(profile: Profile, tokens: Tokens, newLogin: Boolean = false) {
         check(tokens.matchesSite(profile.siteUrl))
         val public = siteApi(profile.siteUrl, profile.ca)
         lateinit var credentials: Credentials
@@ -265,7 +271,10 @@ constructor(
             }
         val connection = Connection(context, profile, credentials, public, connectivity)
         sessions.value?.dispose()
-        if (newLogin) connection.homeCache.clear()
+        if (newLogin) {
+            connection.homeCache.clear()
+            BookDetailCache.clear(context.cacheDir, profile.id)
+        }
         previousLogin = null
         sessions.value = connection
         profiles.value = vault.profiles()
@@ -275,7 +284,7 @@ constructor(
         }
     }
 
-    private fun detach() {
+    private suspend fun detach() {
         sessions.value?.dispose()
         sessions.value = null
         profiles.value = vault.profiles()
@@ -379,6 +388,7 @@ constructor(
                 if (active != null) detach()
                 else {
                     HomeCache(context.cacheDir, id).clear()
+                    BookDetailCache.clear(context.cacheDir, id)
                     profiles.value = vault.profiles()
                 }
                 if (profiles.value.none { it.siteUrl == profile.siteUrl })

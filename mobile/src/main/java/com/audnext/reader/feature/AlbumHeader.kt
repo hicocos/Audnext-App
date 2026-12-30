@@ -524,13 +524,14 @@ internal fun AlbumPlayback(
     at: Long,
     completed: Completion?,
     enabled: Boolean,
-    previewDuration: Long? = null,
+    preview: Book? = null,
 ) {
     val r = reader
     val local = book?.let { r.local(it.itemId) }
     val playing = book != null && r.playingId == book.itemId
-    val layout = book?.timeline
-    val duration = layout?.durationMs ?: book?.durationMs ?: previewDuration
+    val displayed = book ?: preview
+    val layout = displayed?.timeline
+    val duration = layout?.durationMs ?: displayed?.durationMs
     val current = layout?.chapterIndex(at)?.takeIf { it >= 0 }
     val restart = layout != null && at >= layout.durationMs
     val shape = RoundedCornerShape(23.dp)
@@ -573,12 +574,12 @@ internal fun AlbumPlayback(
         }
     }
     val controls: @Composable RowScope.(Boolean) -> Unit = controls@{ fill ->
-        if (book == null) {
+        if (book == null && layout == null) {
             val width = if (fill) Modifier.weight(1f) else Modifier.width(104.dp)
             Spacer(width.height(48.dp).background(colors.primary.copy(.14f), CircleShape))
             return@controls
         }
-        if (hasCopyAction) {
+        if (book != null && hasCopyAction) {
             Action(
                 if (local != null) R.drawable.ic_offline_pin else R.drawable.ic_download,
                 if (local != null) "本机副本" else "下载整书",
@@ -589,10 +590,11 @@ internal fun AlbumPlayback(
         }
         ReaderButton(
             {
-                if (playing) r.go("player") else r.play(book, at = if (restart) 0L else null, previewMs = at)
+                if (playing) r.go("player")
+                else if (book != null) r.play(book, at = if (restart) 0L else null, previewMs = at)
             },
             (if (fill) Modifier.weight(1f) else Modifier).heightIn(min = 48.dp),
-            enabled = enabled,
+            enabled = book != null && enabled,
             contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp),
         ) {
             ReaderIcon(

@@ -70,7 +70,10 @@ fun DetailScreen(id: String, topInset: Dp) = key(id) {
         ) {
             check(network != null) { "网络未连接，请在下载中心选择已有书籍" }
             val beforeRead = changes.favorites
-            connection.detail(id).also { changes.reconcile(it, beforeRead) }
+            connection.detail(id).also {
+                changes.reconcile(it, beforeRead)
+                connection.bookDetails.save(it)
+            }
         }
     val listening = listOf(network, r.listeningSignal)
     val progress =
@@ -94,8 +97,13 @@ fun DetailScreen(id: String, topInset: Dp) = key(id) {
     val live by r.controls.state.collectAsStateWithLifecycle()
     val selection = viewModel<AlbumPreview>()
     val preview = selection.forReader(r.connection)
-    val content = AlbumContent(id, preview, data, local, row?.valid() != false)
+    val savedDetail =
+        if (data.value == null && (data.failure as? ApiFailure)?.temporary != false)
+            cachedAlbum(connection.bookDetails, id)
+        else null
+    val content = AlbumContent(id, preview, data, local, row?.valid() != false, savedDetail)
     val book = content.book
+    val display = content.display
     val headerBook = content.header
     val accessLost = data.failure?.invalidatesContent() == true
     // The thumbnail may have landed before the server reported a replacement cover.
@@ -121,6 +129,13 @@ fun DetailScreen(id: String, topInset: Dp) = key(id) {
         }
     val chapterPosition = headerBook?.chapterPosition(r.id, live, resume)
     val position = chapterPosition?.ms ?: 0L
+    fun retry() {
+        local.reload()
+        data.reload()
+        progress.reload()
+        completion.reload()
+    }
+    val stale = book == null && display != null && !data.busy && data.failure != null
     // Extend only the album into the status area. Changing the scaffold padding
     // here would also displace the outgoing home page during navigation.
     Box(
@@ -194,12 +209,8 @@ fun DetailScreen(id: String, topInset: Dp) = key(id) {
                     if (accessLost) data.error else local.error ?: data.error,
                     R.drawable.ic_cloud_off,
                     "重试",
-                ) {
-                    local.reload()
-                    data.reload()
-                    progress.reload()
-                    completion.reload()
-                }
+                    ::retry,
+                )
             }
         } else {
             if (completeConfirm && completed != null && book != null)
@@ -246,21 +257,25 @@ fun DetailScreen(id: String, topInset: Dp) = key(id) {
                 val split = maxWidth >= 720.dp || (LocalHinge.current.split && maxWidth >= 570.dp)
                 val pages: @Composable (@Composable () -> Unit) -> Unit = { header ->
                     AlbumSections(section, active, tab, { tab = it }, header) {
-                        if (book == null) AlbumSectionPlaceholder(tab)
-                        else sections.SaveableStateProvider("$id/$tab") {
+                        if (display == null) AlbumSectionPlaceholder(tab)
+                        else if (book == null && tab != 0) {
+                            if (stale) StatusPanel("暂时无法刷新", action = "重试", onClick = ::retry)
+                            else AlbumSectionPlaceholder(tab)
+                        } else sections.SaveableStateProvider("$id/$tab") {
                             when (tab) {
                                 0 ->
                                     ChapterDirectory(
-                                        book,
+                                        display,
                                         chapterPosition,
                                         inPlayer = false,
                                         list = directory,
                                         saved = marks,
+                                        actionsEnabled = book != null,
                                     ) {
                                         section.scrollToItem(1)
                                     }
-                                1 -> Marks(book, position, inPlayer = false, bookmarks, marks)
-                                else -> Related(book, related)
+                                1 -> Marks(display, position, inPlayer = false, bookmarks, marks)
+                                else -> Related(display, related)
                             }
                         }
                     }
@@ -271,19 +286,28 @@ fun DetailScreen(id: String, topInset: Dp) = key(id) {
                         val overview: @Composable () -> Unit =
                             overview@{
                                 identity()
-                                if (book == null) {
+                                if (display == null) {
                                     AlbumPlayback(
                                         book = null,
                                         at = position,
                                         completed = completed?.takeIf { headerBook != null },
                                         enabled = false,
-                                        previewDuration = headerBook?.durationMs,
+                                        preview = headerBook,
                                     )
                                     return@overview
                                 }
-                                BookSummary(book, position, completed, expanded, overviewScroll) {
+                                BookSummary(
+                                    display,
+                                    position,
+                                    completed,
+                                    expanded,
+                                    overviewScroll,
+                                    readOnly = book == null,
+                                    retry = if (stale && tab == 0) ::retry else null,
+                                ) {
                                     expanded = !expanded
                                 }
+                                if (book == null) return@overview
                                 r.sharedBook
                                     ?.takeIf { it.item == id && it.atMs != null }
                                     ?.let { link ->
@@ -400,6 +424,8 @@ private fun BookSummary(
     completed: Completion?,
     expanded: Boolean,
     overview: LazyListState,
+    readOnly: Boolean,
+    retry: (() -> Unit)?,
     toggleIntro: () -> Unit,
 ) {
     val r = reader
@@ -409,8 +435,20 @@ private fun BookSummary(
     val playing = r.playingId == book.itemId
     val denied = book.permissions?.play != true || book.playbackProblem != null || layout == null
     val summary = remember(book.description) { book.description?.let(::albumDescription) }
-    AlbumPlayback(book, at, completed, playing || loaded || (book.canListen && !denied))
-    if (!book.canListen || denied && !loaded) {
+    AlbumPlayback(
+        book.takeUnless { readOnly },
+        at,
+        completed,
+        playing || loaded || (book.canListen && !denied),
+        preview = book,
+    )
+    if (retry != null) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Hint("未能刷新，显示上次的详情", Modifier.weight(1f))
+            TextButton(retry) { Text("重试") }
+        }
+    }
+    if (!readOnly && (!book.canListen || denied && !loaded)) {
         Hint(book.statusText.ifBlank { "此书暂无可用的音轨" }, Modifier.padding(top = 8.dp), colors.error)
         if (denied) TextButton({ r.go("connection/${book.itemId}") }) { Text("检查播放权限") }
     }
